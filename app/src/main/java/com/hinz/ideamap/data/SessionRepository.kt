@@ -1,0 +1,47 @@
+package com.hinz.ideamap.data
+
+import com.hinz.ideamap.audio.WavFile
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+
+class SessionRepository(private val dao: SessionDao, private val audioDirectory: File) {
+    val sessions = dao.observeAll()
+    suspend fun create(sampleRate: Int): Session {
+        check(audioDirectory.isDirectory || audioDirectory.mkdirs()) { "Cannot create audio directory." }
+        check(audioDirectory.usableSpace > 2 * 1024 * 1024) { "Storage is full. Free space before recording." }
+        val id = UUID.randomUUID().toString()
+        val session = Session(id, System.currentTimeMillis(), File(audioDirectory, "$id.wav").absolutePath, sampleRate)
+        dao.insert(session) // Persist identity before touching the microphone.
+        return session
+    }
+    suspend fun finish(session: Session, error: String? = null): Session {
+        var failure = error
+        val bytes = try { WavFile.repair(File(session.audioPath), session.sampleRate) }
+        catch (e: Exception) { failure = listOfNotNull(failure, e.message ?: "Audio could not be finalized.").joinToString(" "); 0L }
+        if (bytes == 0L && failure == null) failure = "No audio was captured. Try recording again."
+        return session.copy(durationMs = WavFile.durationMs(bytes, session.sampleRate),
+            status = RecordingRules.completed(bytes, failure), errorMessage = failure).also { dao.update(it) }
+    }
+    /** Finish an approved deletion even if the screen rotates or leaves composition. */
+    suspend fun delete(id: String) = withContext(NonCancellable + Dispatchers.IO) {
+        val session = dao.get(id) ?: return@withContext
+        check(session.status != RecordingStatus.RECORDING) { "Stop the recording before deleting it." }
+        val file = File(session.audioPath).canonicalFile
+        check(file.parentFile == audioDirectory.canonicalFile && file.name == "${session.id}.wav") {
+            "The recording has an unexpected file location. Nothing was deleted."
+        }
+        // Keep the row if removal fails so the user can see the error and retry.
+        // Missing audio is allowed: interrupted sessions can have no file.
+        check(!file.exists() || (file.isFile && file.delete())) {
+            "Could not delete the audio file. The recording is still listed; try again."
+        }
+        dao.delete(id)
+        Unit
+    }
+    suspend fun recoverInterrupted() {
+        dao.unfinished().forEach { finish(it, "Recording was interrupted. Any recoverable audio has been kept.") }
+    }
+}

@@ -1,0 +1,18 @@
+.gradle/
+.idea/
+**/build/
+local.properties
+*.iml
+.kotlin/
+
+# Local audio, build packages and credentials
+recordings/
+*.wav
+*.pcm
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+.env
+.env.*

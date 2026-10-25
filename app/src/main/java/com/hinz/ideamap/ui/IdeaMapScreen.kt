@@ -1,0 +1,211 @@
+package com.hinz.ideamap.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.MediaPlayer
+import androidx.core.net.toUri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hinz.ideamap.IdeaMapApp
+import com.hinz.ideamap.audio.*
+import com.hinz.ideamap.data.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.*
+
+private val colors = lightColorScheme(primary = Color(0xFF286752), secondary = Color(0xFF52665C), background = Color(0xFFF6F8F4), surface = Color(0xFFF6F8F4))
+fun duration(value: Long): String { val seconds = value / 1000; return "%02d:%02d".format(seconds / 60, seconds % 60) }
+private fun date(value: Long) = SimpleDateFormat("EEE d MMM, HH:mm", Locale.getDefault()).format(Date(value))
+
+@Composable
+fun IdeaMapScreen(app: IdeaMapApp) {
+    val context = LocalContext.current
+    val recorder = remember { ServiceRecorder(app) }
+    val capture by recorder.state.collectAsStateWithLifecycle()
+    val sessions by app.repository.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var confirmDelete by rememberSaveable(selectedId) { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
+    var initialized by remember { mutableStateOf(false) }
+    var initializationError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(app) {
+        try { app.ready.await(); initialized = true }
+        catch (e: Exception) { initializationError = "Cannot open your recordings: ${e.message}. Reopen the app to retry." }
+    }
+    val busy = capture.phase != CapturePhase.IDLE
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) recorder.start() else message = "Microphone permission is needed to record. Enable it in app settings."
+    }
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) message = "Notifications are disabled. You can still stop recording inside IdeaMap."
+    }
+    var notificationAsked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(initialized) {
+        if (initialized && Build.VERSION.SDK_INT >= 33 && !notificationAsked &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationAsked = true; notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    val selected = sessions.firstOrNull { it.id == selectedId }
+    BackHandler(selectedId != null && !deleting) { selectedId = null }
+    MaterialTheme(colorScheme = colors) {
+        if (confirmDelete && selected != null) AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete recording?") },
+            text = { Text("Permanently delete the recording from ${date(selected.createdAt)} (${duration(selected.durationMs)}) and its audio from this phone? This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    deleting = true
+                    scope.launch {
+                        try {
+                            app.repository.delete(selected.id)
+                            selectedId = null
+                            message = null
+                        } catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { message = e.message ?: "Could not delete this recording. Try again." }
+                        finally { deleting = false }
+                    }
+                }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+        Scaffold { padding ->
+            LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                item {
+                    Spacer(Modifier.height(20.dp))
+                    Text("IdeaMap", style = MaterialTheme.typography.headlineLarge)
+                    Text("A little space for your thoughts", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary)
+                }
+                item {
+                    val error = initializationError ?: message ?: capture.error
+                    if (error != null) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(error)
+                            if (message?.contains("permission") == true) TextButton(onClick = {
+                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
+                            }) { Text("Open app settings") }
+                        }
+                    }
+                }
+                if (selected != null) {
+                    item { TextButton(onClick = { selectedId = null }, enabled = !deleting) { Text("← All recordings") } }
+                    item { Text(date(selected.createdAt), style = MaterialTheme.typography.headlineSmall) }
+                    item { Text("${selected.status.name.lowercase().replaceFirstChar { it.uppercase() }} · ${duration(selected.durationMs)} · ${selected.sampleRate} Hz mono") }
+                    selected.errorMessage?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
+                    // Disposing playback before confirmation releases the file and stops sound.
+                    if (!confirmDelete && !deleting) item { AudioPlayback(selected, enabled = !busy) }
+                    item {
+                        TextButton(onClick = { confirmDelete = true },
+                            enabled = initialized && !busy && !deleting && selected.status != RecordingStatus.RECORDING,
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                            Text(if (deleting) "Deleting…" else "Delete recording")
+                        }
+                    }
+                    item { Text("Saved on this phone. Transcription arrives in the next milestone.", style = MaterialTheme.typography.bodyMedium) }
+                } else {
+                    item {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Text(duration(capture.elapsedMs), style = MaterialTheme.typography.displayMedium)
+                            Button(onClick = {
+                                message = null
+                                if (busy) recorder.stop()
+                                else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) recorder.start()
+                                else permission.launch(Manifest.permission.RECORD_AUDIO)
+                            }, enabled = initialized && capture.phase !in listOf(CapturePhase.STARTING, CapturePhase.STOPPING),
+                                shape = CircleShape, modifier = Modifier.size(156.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = if (busy) Color(0xFFA43D37) else MaterialTheme.colorScheme.primary)) {
+                                Text(when(capture.phase) { CapturePhase.IDLE -> "Record"; CapturePhase.STARTING -> "Starting…"; CapturePhase.RECORDING -> "Stop"; CapturePhase.STOPPING -> "Saving…" }, style = MaterialTheme.typography.titleLarge)
+                            }
+                            Text(if (busy) "● Recording stays on this phone" else "Tap to capture a thought", color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                    item { Text("Your recordings", style = MaterialTheme.typography.titleLarge) }
+                    if (sessions.isEmpty()) item { Text("Your first thought starts here. Audio is saved locally as you speak.") }
+                    items(sessions, key = { it.id }) { session ->
+                        Card(onClick = { selectedId = session.id }, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(date(session.createdAt), style = MaterialTheme.typography.titleMedium)
+                                Text("${session.status.name.lowercase().replaceFirstChar { it.uppercase() }} · ${duration(if (session.status == RecordingStatus.RECORDING) capture.elapsedMs else session.durationMs)}")
+                                if (session.errorMessage != null) Text("Interrupted audio kept · Tap for details", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(24.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioPlayback(session: Session, enabled: Boolean) {
+    var player by remember(session.id) { mutableStateOf<MediaPlayer?>(null) }
+    var playing by remember(session.id) { mutableStateOf(false) }
+    var position by remember(session.id) { mutableLongStateOf(0) }
+    var error by remember(session.id) { mutableStateOf<String?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(session.id, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) { player?.pause(); playing = false }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); player?.release(); player = null }
+    }
+    LaunchedEffect(enabled) { if (!enabled) { player?.pause(); playing = false } }
+    LaunchedEffect(playing) { while (playing) { position = player?.currentPosition?.toLong() ?: 0; delay(250) } }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("${duration(position)} / ${duration(session.durationMs)}")
+        Slider(value = position.toFloat().coerceIn(0f, session.durationMs.coerceAtLeast(1).toFloat()),
+            onValueChange = { position = it.toLong(); player?.seekTo(it.toInt()) },
+            valueRange = 0f..session.durationMs.coerceAtLeast(1).toFloat(), enabled = enabled && player != null)
+        Button(enabled = enabled && session.status != RecordingStatus.RECORDING && session.durationMs > 0,
+            onClick = {
+                try {
+                    if (playing) { player?.pause(); playing = false }
+                    else {
+                        if (player == null) {
+                            check(File(session.audioPath).isFile) { "The audio file is missing." }
+                            val created = MediaPlayer()
+                            try {
+                                created.setDataSource(session.audioPath); created.prepare()
+                                created.setOnCompletionListener { playing = false; position = 0; it.seekTo(0) }
+                                created.setOnErrorListener { _, _, _ -> error = "Audio playback failed."; playing = false; true }
+                                player = created
+                            } catch (e: Exception) { created.release(); throw e }
+                        }
+                        player?.start(); playing = true; error = null
+                    }
+                } catch (e: Exception) { error = e.message ?: "Cannot play this audio."; playing = false }
+            }) { Text(if (playing) "Pause" else "Play recording") }
+        if (!enabled) Text("Playback is available after recording stops.")
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+}
