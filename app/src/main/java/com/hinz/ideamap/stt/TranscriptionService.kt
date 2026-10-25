@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.*
 import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
 import com.hinz.ideamap.IdeaMapApp
 import com.hinz.ideamap.MainActivity
 import com.hinz.ideamap.R
@@ -47,7 +46,8 @@ class TranscriptionService : Service() {
         if (id == null || CaptureBus.state.value.phase != CapturePhase.IDLE) { stopSelf(); return START_NOT_STICKY }
         try {
             val type = if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            ServiceCompat.startForeground(this, NOTIFICATION, notification(0, true), type)
+            // ServiceCompat masks out mediaProcessing; minSdk 29 supports this native overload.
+            startForeground(NOTIFICATION, notification(0, true), type)
             job = scope.launch { transcribe(id) }
         } catch (e: Exception) {
             finalError = e.message ?: "Cannot start local transcription."

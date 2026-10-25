@@ -1,6 +1,6 @@
-# IdeaMap 0.2.0 — Milestone 2 phone tests
+# IdeaMap 0.2.1 — Milestone 2 phone tests
 
-Install IdeaMap-0.2.0-debug.apk on the Samsung S26 Ultra **over the existing app**.
+Install IdeaMap-0.2.1-debug.apk on the Samsung S26 Ultra **over the existing app**.
 Do not uninstall or clear data: existing recordings should remain. The APK is larger
 because Whisper base is bundled; it works without internet or a model download.
 

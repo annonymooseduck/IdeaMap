@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-Version **0.2.0** records, plays and deletes local voice notes, and transcribes saved
+Version **0.2.1** records, plays and deletes local voice notes, and transcribes saved
 audio on the phone with Whisper base. Kotlin, Jetpack Compose, Room and sherpa-onnx.
 Milestone 1 and list deletion were confirmed on the owner's Samsung S26 Ultra
 (Android 17). Milestone 2 is implemented; phone benchmarks and acceptance remain pending.
@@ -78,7 +78,7 @@ usually has about 6 GB free despite its 12 GB total. Later STT and cleanup stay 
 
 ## Verification and milestone gate
 
-[Phone checklist](PHONE_TEST_CHECKLIST.md) · [0.2.0 verification](docs/V0.2.0_VERIFICATION.md)
+[Phone checklist](PHONE_TEST_CHECKLIST.md) · [0.2.1 verification](docs/V0.2.1_VERIFICATION.md)
 · [roadmap](docs/ROADMAP.md) · [original architecture](docs/VOICE_TO_MAP_PLAN.md).
 
 Host tests cover WAV recovery, recording/transcription state, chunk boundaries,
@@ -98,3 +98,9 @@ Remove superseded APKs, temporary downloads/logs and rebuildable app/build outpu
 after packaging and pushing. Keep the working source, one copy of model/runtime inputs,
 Android SDK, useful Gradle caches and the original debug signing key. Git history
 preserves earlier source versions; no duplicate source ZIPs are needed.
+
+## Version 0.2.1
+
+Fixes Android rejecting transcription startup with foreground service type NONE.
+Uses the native typed startForeground API so mediaProcessing reaches Android unchanged.
+Install over the existing app and retry Transcribe; no data reset is needed.
