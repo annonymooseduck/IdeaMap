@@ -50,7 +50,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
     val sessions by app.repository.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    var confirmDelete by rememberSaveable(selectedId) { mutableStateOf(false) }
+    var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     var initialized by remember { mutableStateOf(false) }
@@ -74,20 +74,21 @@ fun IdeaMapScreen(app: IdeaMapApp) {
         }
     }
     val selected = sessions.firstOrNull { it.id == selectedId }
+    val pendingDelete = sessions.firstOrNull { it.id == pendingDeleteId }
     BackHandler(selectedId != null && !deleting) { selectedId = null }
     MaterialTheme(colorScheme = colors) {
-        if (confirmDelete && selected != null) AlertDialog(
-            onDismissRequest = { confirmDelete = false },
+        if (pendingDelete != null) AlertDialog(
+            onDismissRequest = { pendingDeleteId = null },
             title = { Text("Delete recording?") },
-            text = { Text("Permanently delete the recording from ${date(selected.createdAt)} (${duration(selected.durationMs)}) and its audio from this phone? This cannot be undone.") },
+            text = { Text("Permanently delete the recording from ${date(pendingDelete.createdAt)} (${duration(pendingDelete.durationMs)}) and its audio from this phone? This cannot be undone.") },
             confirmButton = {
                 TextButton(onClick = {
-                    confirmDelete = false
+                    pendingDeleteId = null
                     deleting = true
                     scope.launch {
                         try {
-                            app.repository.delete(selected.id)
-                            selectedId = null
+                            app.repository.delete(pendingDelete.id)
+                            if (selectedId == pendingDelete.id) selectedId = null
                             message = null
                         } catch (e: CancellationException) { throw e }
                         catch (e: Exception) { message = e.message ?: "Could not delete this recording. Try again." }
@@ -95,7 +96,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                     }
                 }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Delete") }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pendingDeleteId = null }) { Text("Cancel") } },
         )
         Scaffold { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -121,9 +122,9 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                     item { Text("${selected.status.name.lowercase().replaceFirstChar { it.uppercase() }} · ${duration(selected.durationMs)} · ${selected.sampleRate} Hz mono") }
                     selected.errorMessage?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
                     // Disposing playback before confirmation releases the file and stops sound.
-                    if (!confirmDelete && !deleting) item { AudioPlayback(selected, enabled = !busy) }
+                    if (pendingDeleteId != selected.id && !deleting) item { AudioPlayback(selected, enabled = !busy) }
                     item {
-                        TextButton(onClick = { confirmDelete = true },
+                        TextButton(onClick = { pendingDeleteId = selected.id },
                             enabled = initialized && !busy && !deleting && selected.status != RecordingStatus.RECORDING,
                             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                             Text(if (deleting) "Deleting…" else "Delete recording")
@@ -150,10 +151,19 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                     item { Text("Your recordings", style = MaterialTheme.typography.titleLarge) }
                     if (sessions.isEmpty()) item { Text("Your first thought starts here. Audio is saved locally as you speak.") }
                     items(sessions, key = { it.id }) { session ->
-                        Card(onClick = { selectedId = session.id }, modifier = Modifier.fillMaxWidth()) {
+                        Card(onClick = { selectedId = session.id }, enabled = !deleting, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(date(session.createdAt), style = MaterialTheme.typography.titleMedium)
-                                Text("${session.status.name.lowercase().replaceFirstChar { it.uppercase() }} · ${duration(if (session.status == RecordingStatus.RECORDING) capture.elapsedMs else session.durationMs)}")
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(date(session.createdAt), style = MaterialTheme.typography.titleMedium)
+                                        Text("${session.status.name.lowercase().replaceFirstChar { it.uppercase() }} · ${duration(if (session.status == RecordingStatus.RECORDING) capture.elapsedMs else session.durationMs)}")
+                                    }
+                                    TextButton(onClick = { pendingDeleteId = session.id },
+                                        enabled = initialized && !busy && !deleting && session.status != RecordingStatus.RECORDING,
+                                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                                        Text("Delete")
+                                    }
+                                }
                                 if (session.errorMessage != null) Text("Interrupted audio kept · Tap for details", color = MaterialTheme.colorScheme.error)
                             }
                         }

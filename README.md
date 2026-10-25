@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-IdeaMap is a personal Android app being built in milestones. Version **0.1.1**
+IdeaMap is a personal Android app being built in milestones. Version **0.1.2**
 provides reliable local recording, playback, interrupted-recording recovery and
 confirmed deletion. Transcription and mind maps are planned; they are not yet
 implemented. Built with Kotlin, Jetpack Compose, Room and recoverable PCM WAV files.
@@ -16,7 +16,7 @@ implemented. Built with Kotlin, Jetpack Compose, Room and recoverable PCM WAV fi
 - Keep all notes on the phone, with no internet permission and no cloud backup.
 
 The initial phone checklist was completed by the project owner on a Samsung S26
-Ultra running Android 17. The new deletion flow still needs phone verification.
+Ultra running Android 17. Deletion from session details has also been confirmed on the phone. List deletion in 0.1.2 still needs verification.
 See [the roadmap](docs/ROADMAP.md) and [phone testing](PHONE_TEST_CHECKLIST.md).
 
 ## Open and build
@@ -109,3 +109,10 @@ configure your own Android SDK location, then follow the build instructions abov
 To update an installed APK from the same signer, install the new version over the
 existing app; uninstalling clears notes. Independently built debug APKs may use a
 different signing key and cannot update the original installed build.
+
+## Version 0.1.2: delete from the list
+
+Each recording card now has a **Delete** button. Confirm or cancel directly from
+the list without opening the recording. The same confirmation dialog and repository
+protections are used by both the list and details screen. Deletion remains disabled
+during capture. Install over the existing version to keep recordings.

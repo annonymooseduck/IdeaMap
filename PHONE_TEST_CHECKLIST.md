@@ -42,7 +42,7 @@ IdeaMap battery use set to Unrestricted; report both results before changing def
 
 ## Results to send back
 
-- APK version: 0.1.1
+- APK version: 0.1.2
 - Android build number:
 - One-minute / five-minute playback:
 - Screen lock / other app / notification stop:
@@ -62,3 +62,14 @@ Milestone 2 starts only after these results have been reviewed.
 - [ ] While capturing, deletion is disabled. Stop/save, then delete successfully.
 
 Install this update over the existing app; do not uninstall or clear app data.
+
+## List deletion (0.1.2)
+
+- [ ] From the main list, tap Delete on a recording. Details do not open.
+- [ ] Cancel: the recording stays listed and playable.
+- [ ] Confirm: only the chosen recording disappears, and the list stays open.
+- [ ] Reopen the app: the deletion persists; other recordings still play.
+- [ ] While recording, list Delete buttons are disabled; stop/save and retry.
+- [ ] Delete from session details still works.
+
+The user confirmed that deletion from details in 0.1.1 works on the phone.

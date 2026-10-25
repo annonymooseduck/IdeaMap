@@ -10,7 +10,8 @@ its result. One Gemini call per session; layouts reuse cached map JSON.
 ## Milestones
 
 - [x] 1. Reliable recording, playback, Room sessions and recovery.
-- [x] 1.1. Individual recording deletion (phone test pending).
+- [x] 1.1. Individual recording deletion (confirmed on phone).
+- [x] 1.2. Delete directly from the recording list (phone test pending).
 - [ ] 2. On-device speech-to-text and phone performance benchmarks.
 - [ ] 3. Gemini JSON round trip using synthetic test text only.
 - [ ] 4. Mind-map rendering with bundled markmap in a WebView.
