@@ -10,13 +10,15 @@ android {
     defaultConfig {
         applicationId = "com.hinz.ideamap"
         minSdk = 29
+        ndk { abiFilters += "arm64-v8a" }
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         javaCompileOptions { annotationProcessorOptions { arguments["room.schemaLocation"] = "$projectDir/schemas" } }
     }
     buildFeatures { compose = true }
+    androidResources { noCompress += "onnx" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -25,6 +27,7 @@ android {
 // Use the installed JDK to compile Java 17 bytecode without downloading another JDK.
 kotlin { jvmToolchain(21); compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
+    implementation(files("libs/sherpa-onnx-2.0.0.aar"))
     implementation(platform("androidx.compose:compose-bom:2025.12.00"))
     implementation("androidx.activity:activity-compose:1.12.2")
     implementation("androidx.compose.material3:material3")
@@ -41,3 +44,12 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.room:room-testing:2.8.4")
 }
+
+tasks.register("checkSttInputs") {
+    doLast {
+        listOf("libs/sherpa-onnx-2.0.0.aar", "src/main/assets/whisper-base/base-encoder.int8.onnx", "src/main/assets/whisper-base/base-decoder.int8.onnx", "src/main/assets/whisper-base/base-tokens.txt").forEach {
+            check(file(it).isFile) { "Missing offline STT dependency: $it. Run python tools/fetch_stt.py from the project root." }
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn("checkSttInputs") }

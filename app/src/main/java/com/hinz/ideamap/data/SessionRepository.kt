@@ -9,6 +9,20 @@ import kotlinx.coroutines.withContext
 
 class SessionRepository(private val dao: SessionDao, private val audioDirectory: File) {
     val sessions = dao.observeAll()
+    suspend fun get(id: String) = dao.get(id)
+    suspend fun beginTranscription(id: String, model: String, battery: Int?): Session {
+        val session = checkNotNull(dao.get(id)) { "This recording no longer exists." }
+        check(session.transcriptionModel == null || session.transcriptionModel == model) { "This partial transcript uses a different model." }
+        check(dao.claimTranscription(id, model, battery) == 1) { "This recording cannot be transcribed right now." }
+        return checkNotNull(dao.get(id))
+    }
+    suspend fun saveTranscript(id: String, text: String, frames: Long, elapsed: Long, memoryKb: Long, battery: Int?) {
+        check(dao.saveTranscript(id, text, frames, elapsed, memoryKb, battery) == 1) { "Could not save transcript progress." }
+    }
+    suspend fun endTranscription(id: String, state: TranscriptionStatus, error: String?) {
+        require(state in listOf(TranscriptionStatus.DONE, TranscriptionStatus.CANCELLED, TranscriptionStatus.INTERRUPTED, TranscriptionStatus.FAILED))
+        dao.endTranscription(id, state, error)
+    }
     suspend fun create(sampleRate: Int): Session {
         check(audioDirectory.isDirectory || audioDirectory.mkdirs()) { "Cannot create audio directory." }
         check(audioDirectory.usableSpace > 2 * 1024 * 1024) { "Storage is full. Free space before recording." }
@@ -29,6 +43,7 @@ class SessionRepository(private val dao: SessionDao, private val audioDirectory:
     suspend fun delete(id: String) = withContext(NonCancellable + Dispatchers.IO) {
         val session = dao.get(id) ?: return@withContext
         check(session.status != RecordingStatus.RECORDING) { "Stop the recording before deleting it." }
+        check(session.transcriptionStatus != TranscriptionStatus.RUNNING) { "Stop transcription before deleting this recording." }
         val file = File(session.audioPath).canonicalFile
         check(file.parentFile == audioDirectory.canonicalFile && file.name == "${session.id}.wav") {
             "The recording has an unexpected file location. Nothing was deleted."
@@ -43,5 +58,6 @@ class SessionRepository(private val dao: SessionDao, private val audioDirectory:
     }
     suspend fun recoverInterrupted() {
         dao.unfinished().forEach { finish(it, "Recording was interrupted. Any recoverable audio has been kept.") }
+        dao.recoverTranscriptions()
     }
 }

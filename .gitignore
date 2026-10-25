@@ -16,3 +16,8 @@ recordings/
 keystore.properties
 .env
 .env.*
+
+# Pinned dependencies fetched by tools/fetch_stt.py
+app/libs/*.aar
+app/src/main/assets/whisper-base/
+*.part

@@ -1,5 +1,6 @@
 package com.hinz.ideamap.audio
 
+import com.hinz.ideamap.stt.TranscriptionBus
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
@@ -18,6 +19,7 @@ object CaptureBus { val state = MutableStateFlow(CaptureState()) }
 class ServiceRecorder(private val context: Context) : Recorder {
     override val state: StateFlow<CaptureState> = CaptureBus.state
     override fun start() {
+        if (TranscriptionBus.state.value.busy) return
         if (!CaptureBus.state.compareAndSet(state.value.takeIf { it.phase == CapturePhase.IDLE } ?: return,
                 CaptureState(CapturePhase.STARTING))) return
         try { ContextCompat.startForegroundService(context, Intent(context, RecordingService::class.java)) }

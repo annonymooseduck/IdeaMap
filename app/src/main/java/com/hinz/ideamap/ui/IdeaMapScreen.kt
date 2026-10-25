@@ -10,7 +10,8 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
+import androidx.compose.foundation.text.selection.SelectionContainer
+import com.hinz.ideamap.stt.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -46,6 +47,8 @@ private fun date(value: Long) = SimpleDateFormat("EEE d MMM, HH:mm", Locale.getD
 fun IdeaMapScreen(app: IdeaMapApp) {
     val context = LocalContext.current
     val recorder = remember { ServiceRecorder(app) }
+    val transcriber = remember { TranscriptionController(app) }
+    val transcription by TranscriptionBus.state.collectAsStateWithLifecycle()
     val capture by recorder.state.collectAsStateWithLifecycle()
     val sessions by app.repository.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -59,7 +62,8 @@ fun IdeaMapScreen(app: IdeaMapApp) {
         try { app.ready.await(); initialized = true }
         catch (e: Exception) { initializationError = "Cannot open your recordings: ${e.message}. Reopen the app to retry." }
     }
-    val busy = capture.phase != CapturePhase.IDLE
+    val recordingBusy = capture.phase != CapturePhase.IDLE
+    val busy = recordingBusy || transcription.busy
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) recorder.start() else message = "Microphone permission is needed to record. Enable it in app settings."
     }
@@ -106,13 +110,28 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                     Text("A little space for your thoughts", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary)
                 }
                 item {
-                    val error = initializationError ?: message ?: capture.error
+                    val error = initializationError ?: message ?: transcription.error ?: capture.error
                     if (error != null) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                         Column(Modifier.padding(16.dp)) {
                             Text(error)
                             if (message?.contains("permission") == true) TextButton(onClick = {
                                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
                             }) { Text("Open app settings") }
+                        }
+                    }
+                }
+                if (transcription.busy) item {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(when (transcription.phase) {
+                                TranscriptionPhase.STARTING -> "Loading local speech model…"
+                                TranscriptionPhase.STOPPING -> "Stopping after the current section…"
+                                else -> "Transcribing on this phone · ${transcription.progress}%"
+                            }, style = MaterialTheme.typography.titleMedium)
+                            if (transcription.phase == TranscriptionPhase.STARTING) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            else LinearProgressIndicator(progress = { transcription.progress / 100f }, modifier = Modifier.fillMaxWidth())
+                            Text("Completed sections are saved. You can lock the screen or leave the app.")
+                            TextButton(onClick = { transcriber.stop() }, enabled = transcription.phase != TranscriptionPhase.STOPPING) { Text("Stop transcription") }
                         }
                     }
                 }
@@ -130,22 +149,22 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                             Text(if (deleting) "Deleting…" else "Delete recording")
                         }
                     }
-                    item { Text("Saved on this phone. Transcription arrives in the next milestone.", style = MaterialTheme.typography.bodyMedium) }
+                    item { TranscriptPanel(selected, canStart = initialized && !busy && !deleting, onTranscribe = { message = null; transcriber.start(selected.id) }) }
                 } else {
                     item {
                         Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Text(duration(capture.elapsedMs), style = MaterialTheme.typography.displayMedium)
                             Button(onClick = {
                                 message = null
-                                if (busy) recorder.stop()
+                                if (recordingBusy) recorder.stop()
                                 else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) recorder.start()
                                 else permission.launch(Manifest.permission.RECORD_AUDIO)
-                            }, enabled = initialized && capture.phase !in listOf(CapturePhase.STARTING, CapturePhase.STOPPING),
+                            }, enabled = initialized && !transcription.busy && !deleting && capture.phase !in listOf(CapturePhase.STARTING, CapturePhase.STOPPING),
                                 shape = CircleShape, modifier = Modifier.size(156.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = if (busy) Color(0xFFA43D37) else MaterialTheme.colorScheme.primary)) {
+                                colors = ButtonDefaults.buttonColors(containerColor = if (recordingBusy) Color(0xFFA43D37) else MaterialTheme.colorScheme.primary)) {
                                 Text(when(capture.phase) { CapturePhase.IDLE -> "Record"; CapturePhase.STARTING -> "Starting…"; CapturePhase.RECORDING -> "Stop"; CapturePhase.STOPPING -> "Saving…" }, style = MaterialTheme.typography.titleLarge)
                             }
-                            Text(if (busy) "● Recording stays on this phone" else "Tap to capture a thought", color = MaterialTheme.colorScheme.secondary)
+                            Text(if (recordingBusy) "● Recording stays on this phone" else if (transcription.busy) "Recording is available after transcription stops" else "Tap to capture a thought", color = MaterialTheme.colorScheme.secondary)
                         }
                     }
                     item { Text("Your recordings", style = MaterialTheme.typography.titleLarge) }
@@ -164,6 +183,12 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                                         Text("Delete")
                                     }
                                 }
+                                if (session.transcriptionStatus != TranscriptionStatus.NOT_STARTED) Text(
+                                    when (session.transcriptionStatus) {
+                                        TranscriptionStatus.DONE -> "Transcript ready"
+                                        TranscriptionStatus.RUNNING -> "Transcribing…"
+                                        else -> "Transcription paused · Tap to resume"
+                                    }, color = MaterialTheme.colorScheme.secondary)
                                 if (session.errorMessage != null) Text("Interrupted audio kept · Tap for details", color = MaterialTheme.colorScheme.error)
                             }
                         }
@@ -215,7 +240,31 @@ private fun AudioPlayback(session: Session, enabled: Boolean) {
                     }
                 } catch (e: Exception) { error = e.message ?: "Cannot play this audio."; playing = false }
             }) { Text(if (playing) "Pause" else "Play recording") }
-        if (!enabled) Text("Playback is available after recording stops.")
+        if (!enabled) Text("Playback is available after recording or transcription stops.")
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+
+@Composable
+private fun TranscriptPanel(session: Session, canStart: Boolean, onTranscribe: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Transcript", style = MaterialTheme.typography.titleLarge)
+        Text("Whisper base · on this phone · automatic language detection", style = MaterialTheme.typography.bodySmall)
+        if (session.transcriptionStatus != TranscriptionStatus.DONE) Button(onClick = onTranscribe,
+            enabled = canStart && session.status != RecordingStatus.RECORDING && session.durationMs > 0 && session.transcriptionStatus != TranscriptionStatus.RUNNING) {
+            Text(if (session.transcribedFrames > 0) "Resume transcription" else if (session.transcriptionStatus == TranscriptionStatus.NOT_STARTED) "Transcribe" else "Retry transcription")
+        }
+        session.transcriptionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        val text = session.rawTranscript
+        if (!text.isNullOrBlank()) {
+            if (session.transcriptionStatus != TranscriptionStatus.DONE) Text("Saved partial transcript", style = MaterialTheme.typography.labelLarge)
+            SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge) }
+        } else Text(if (session.transcriptionStatus == TranscriptionStatus.DONE) "No speech was recognized." else "Your spoken words will appear here. Audio and text stay on this phone.")
+        if (session.transcriptionMs > 0) {
+            Text("Processing time: ${duration(session.transcriptionMs)} · Highest sampled app memory: ${session.transcriptionMemoryKb / 1024} MB", style = MaterialTheme.typography.bodySmall)
+            if (session.transcriptionBatteryStart != null && session.transcriptionBatteryEnd != null)
+                Text("Battery: ${session.transcriptionBatteryStart}% → ${session.transcriptionBatteryEnd}% (coarse reading)", style = MaterialTheme.typography.bodySmall)
+        }
     }
 }

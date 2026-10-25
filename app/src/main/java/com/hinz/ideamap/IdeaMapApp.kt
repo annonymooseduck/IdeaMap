@@ -12,7 +12,7 @@ class IdeaMapApp : Application() {
     lateinit var ready: Deferred<Unit>; private set
     override fun onCreate() {
         super.onCreate()
-        val database = Room.databaseBuilder(this, IdeaMapDatabase::class.java, "ideamap.db").build()
+        val database = Room.databaseBuilder(this, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2).build()
         repository = SessionRepository(database.sessions(), File(filesDir, "recordings"))
         ready = scope.async { repository.recoverInterrupted() }
     }

@@ -1,0 +1,36 @@
+package com.hinz.ideamap.data
+
+import androidx.room.Room
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MigrationTest {
+    @Test fun versionOneRecordingSurvivesUpgradeWithFreshTranscriptionState() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "migration-${System.nanoTime()}.db"
+        context.openOrCreateDatabase(name, 0, null).use { old ->
+            old.execSQL("CREATE TABLE sessions (id TEXT NOT NULL PRIMARY KEY, createdAt INTEGER NOT NULL, audioPath TEXT NOT NULL, sampleRate INTEGER NOT NULL, durationMs INTEGER NOT NULL, status TEXT NOT NULL, errorMessage TEXT, channels INTEGER NOT NULL, bitsPerSample INTEGER NOT NULL)")
+            old.execSQL("INSERT INTO sessions VALUES ('existing', 123, '/existing.wav', 16000, 1000, 'RECORDED', NULL, 1, 16)")
+            old.version = 1
+        }
+        val database = Room.databaseBuilder(context, IdeaMapDatabase::class.java, name).addMigrations(MIGRATION_1_2).build()
+        try {
+            val kept = database.sessions().get("existing")!!
+            assertEquals("/existing.wav", kept.audioPath)
+            assertEquals(RecordingStatus.RECORDED, kept.status)
+            assertEquals(TranscriptionStatus.NOT_STARTED, kept.transcriptionStatus)
+            assertNull(kept.rawTranscript); assertEquals(0L, kept.transcribedFrames)
+            assertEquals(1, database.sessions().claimTranscription("existing", "base", 80))
+            database.sessions().saveTranscript("existing", "Retained words", 8000, 400, 10000, 79)
+            assertEquals(0, database.sessions().delete("existing"))
+            database.sessions().recoverTranscriptions()
+            assertEquals("Retained words", database.sessions().get("existing")!!.rawTranscript)
+            assertEquals(TranscriptionStatus.INTERRUPTED, database.sessions().get("existing")!!.transcriptionStatus)
+        } finally { database.close(); context.deleteDatabase(name) }
+    }
+}

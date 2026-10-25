@@ -1,75 +1,39 @@
-# IdeaMap Milestone 1 — phone test gate
+# IdeaMap 0.2.0 — Milestone 2 phone tests
 
-Device: Samsung S26 Ultra, Android 17, 12 GB RAM (about 6 GB available).
-Install the debug APK and grant microphone and notification permissions.
-Use disposable test speech first. Record results and any error text below.
+Install IdeaMap-0.2.0-debug.apk on the Samsung S26 Ultra **over the existing app**.
+Do not uninstall or clear data: existing recordings should remain. The APK is larger
+because Whisper base is bundled; it works without internet or a model download.
 
-- [ ] Deny microphone permission. Recording does not start; the app explains how
-  to enable it. Enable permission in app settings and retry successfully.
-- [ ] Record one minute, speaking at the beginning and end. Stop, open the session,
-  play it, pause/resume and seek. Duration and both ends of the audio are correct.
-- [ ] Record five minutes. Lock the screen for at least two minutes and then unlock.
-  Stop from the notification. Listen to speech from before/during/after screen lock.
-- [ ] Record while another app is visible. Return to IdeaMap and confirm the timer
-  and recording continue. Stop and play the complete recording.
-- [ ] Rotate while recording and return from Home. Only one recording continues.
-- [ ] Tap Record/Stop repeatedly. No duplicate session/capture appears, no crash
-  occurs, and the UI returns to a usable state after saving.
-- [ ] Close/reopen after a normal stop. All recorded sessions and playback remain.
-- [ ] Disable notifications, then record/stop inside the app successfully.
-- [ ] During a disposable recording, use Android app settings → Force stop (or the
-  adb command below). Reopen. The session is Interrupted, available audio plays,
-  and no recording restarts automatically. Reopen again: recovery is unchanged.
-- [ ] Disable microphone access during a disposable recording. The app stops or
-  reports the interruption and keeps captured audio. Restore access and retry.
-- [ ] During a disposable recording, let another app/call take the microphone.
-  Check whether Android silences/stops capture; verify the app reports detected
-  interruption and retains audio already captured.
-- [ ] With airplane mode enabled, recording and playback work normally.
-- [ ] Optional: on a spare test device/emulator with low storage, verify a visible
-  error and retained partial recording. Do not fill your everyday phone for this.
+## Tests
 
-Force-stop test (replace adb with its full path if needed):
+- [ ] Upgrade preserves old recordings; playback and list deletion still work.
+- [ ] Enable airplane mode, open a saved note and tap Transcribe. Text appears and remains after restarting the app.
+- [ ] Record and transcribe a one-minute note. Compare text with audio, including names and the start/end.
+- [ ] Repeat with a five-minute note. Check for missing/repeated words near section boundaries.
+- [ ] Lock the screen or open another app during transcription; it continues with a notification.
+- [ ] Stop from that notification. It may take until the current section finishes. Resume and check that saved text is not duplicated or lost.
+- [ ] During a separate run, wait for some text, force-stop IdeaMap in Android Settings, then reopen. Saved text/audio remain, nothing restarts automatically, and Resume finishes the note.
+- [ ] Rotate/reopen the UI during processing; progress remains consistent. Repeated taps do not start duplicate jobs.
+- [ ] Recording/deletion are disabled during transcription; transcription is disabled during recording. Both become available afterward.
+- [ ] Play the original audio after transcription, then verify deletion removes the session with confirmation.
 
-```powershell
-adb shell am force-stop com.hinz.ideamap
-```
+## Benchmark results to send back
 
-The manifest/APK audit checks no network permission and backup exclusions.
-Airplane mode alone is not proof of the absence of network access.
-If screen-off capture fails, note the Samsung battery setting and test once with
-IdeaMap battery use set to Unrestricted; report both results before changing defaults.
+Run unplugged under normal phone load; keep other app use similar for both clips.
+For each, report the processing time, highest sampled app memory and battery readings
+shown below the transcript, plus accuracy and how warm the phone became.
 
-## Results to send back
+| Clip | Processing time | Sampled memory MB | Battery before -> after | Accuracy / heat / issues |
+|---|---|---|---|---|
+| 1 minute | | | | |
+| 5 minutes | | | | |
 
-- APK version: 0.1.2
-- Android build number:
-- One-minute / five-minute playback:
-- Screen lock / other app / notification stop:
-- Force-stop recovery:
-- Permission and microphone interruption behavior:
-- Any failures, error text or unexpected battery behavior:
+Battery percentages are coarse; a small change or zero change is not a precise energy
+measurement. Sampled memory can miss peaks. Cancellation/resume accumulates saved
+processing time and preserves the first battery reading, so use uninterrupted runs
+for the comparison. A force-stop can lose timing for the unfinished section.
 
-Milestone 2 starts only after these results have been reviewed.
+Whisper base int8 is the starting candidate. We will keep it or choose a smaller
+model based on these results. Milestone 3 is not started; real notes stay local.
 
-## Recording deletion (0.1.1)
-
-- [ ] Install 0.1.1 over the existing app. Existing recordings remain available.
-- [ ] Open an old recording, tap Delete recording, then Cancel. It remains playable.
-- [ ] Start playback, tap Delete recording, confirm. Playback stops and the recording disappears.
-- [ ] Reopen the app. The deleted recording stays gone; other recordings still play.
-- [ ] Delete an interrupted recording, including one with missing audio.
-- [ ] While capturing, deletion is disabled. Stop/save, then delete successfully.
-
-Install this update over the existing app; do not uninstall or clear app data.
-
-## List deletion (0.1.2)
-
-- [ ] From the main list, tap Delete on a recording. Details do not open.
-- [ ] Cancel: the recording stays listed and playable.
-- [ ] Confirm: only the chosen recording disappears, and the list stays open.
-- [ ] Reopen the app: the deletion persists; other recordings still play.
-- [ ] While recording, list Delete buttons are disabled; stop/save and retry.
-- [ ] Delete from session details still works.
-
-The user confirmed that deletion from details in 0.1.1 works on the phone.
+If installation or transcription fails, send the exact message. Do not clear data.

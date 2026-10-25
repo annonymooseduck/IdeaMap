@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <application android:name=".IdeaMapApp" android:label="IdeaMap"
         android:icon="@drawable/ic_mic" android:theme="@style/Theme.IdeaMap"
         android:allowBackup="false" android:fullBackupContent="@xml/backup_rules"
@@ -16,5 +18,7 @@
         </activity>
         <service android:name=".audio.RecordingService" android:exported="false"
             android:foregroundServiceType="microphone" android:stopWithTask="false" />
+        <service android:name=".stt.TranscriptionService" android:exported="false"
+            android:foregroundServiceType="mediaProcessing|dataSync" android:stopWithTask="false" />
     </application>
 </manifest>
