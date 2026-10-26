@@ -12,3 +12,11 @@ Upstream license texts are distributed in APK assets/licenses and in this source
 Exact download URLs and SHA-256 hashes are in tools/stt-dependencies.json.
 Run tools/fetch_stt.py to reproduce ignored build inputs. Recordings and transcripts
 are never uploaded by this script. See upstream projects for additional dependencies.
+
+## HTTP client (0.3.0)
+
+Retrofit 2.11.0, OkHttp 4.12.0 and Okio are Apache-2.0 software from Square and
+their contributors. The Apache-2.0 license text is included in assets/licenses/sherpa-onnx-LICENSE.txt.
+Upstream sources: https://github.com/square/retrofit and https://github.com/square/okhttp
+and https://github.com/square/okio. Build dependencies use Maven Central artifacts.
+org.json:json:20240303 and MockWebServer are host-test-only dependencies, not bundled in the application APK.

@@ -1,39 +1,45 @@
-# IdeaMap 0.2.1 — Milestone 2 phone tests
+# IdeaMap 0.3.0 — Milestone 3 phone tests
 
-Install IdeaMap-0.2.1-debug.apk on the Samsung S26 Ultra **over the existing app**.
-Do not uninstall or clear data: existing recordings should remain. The APK is larger
-because Whisper base is bundled; it works without internet or a model download.
+Install IdeaMap-0.3.0-debug.apk over your existing app. Do not uninstall or clear data.
+Existing recordings and transcripts should remain. This version enables internet
+access only for the explicit synthetic Gemini test flow.
 
-## Tests
+## Setup on the phone
 
-- [ ] Upgrade preserves old recordings; playback and list deletion still work.
-- [ ] Enable airplane mode, open a saved note and tap Transcribe. Text appears and remains after restarting the app.
-- [ ] Record and transcribe a one-minute note. Compare text with audio, including names and the start/end.
-- [ ] Repeat with a five-minute note. Check for missing/repeated words near section boundaries.
-- [ ] Lock the screen or open another app during transcription; it continues with a notification.
-- [ ] Stop from that notification. It may take until the current section finishes. Resume and check that saved text is not duplicated or lost.
-- [ ] During a separate run, wait for some text, force-stop IdeaMap in Android Settings, then reopen. Saved text/audio remain, nothing restarts automatically, and Resume finishes the note.
-- [ ] Rotate/reopen the UI during processing; progress remains consistent. Repeated taps do not start duplicate jobs.
-- [ ] Recording/deletion are disabled during transcription; transcription is disabled during recording. Both become available afterward.
-- [ ] Play the original audio after transcription, then verify deletion removes the session with confirmation.
+1. Create/view your own Gemini key at https://aistudio.google.com/apikey.
+   Use a project with free-tier quota; do not enable billing for this test. The app
+   cannot guarantee free usage for a billing-enabled project. Do not post the key in chat.
+2. Open IdeaMap -> Gemini test lab. Enter the key and tap Save settings.
+   The default model is gemini-3.5-flash-lite. If unavailable for your account,
+   enter an available text Gemini model ID and save before creating a new test.
+3. Choose Fictional community garden. Review the built-in text, then tap
+   Send fictional text to Google once. Keep the app open until it finishes.
 
-## Benchmark results to send back
+## Acceptance checks
 
-Run unplugged under normal phone load; keep other app use similar for both clips.
-For each, report the processing time, highest sampled app memory and battery readings
-shown below the transcript, plus accuracy and how warm the phone became.
+- [ ] The garden test reaches SUCCEEDED and shows saved map JSON with a title,
+      summary, nodes, cross_links, gaps and suggested_layout. Report any quote warnings.
+- [ ] Tap Send repeatedly: one test creates only one request; no automatic repeat occurs.
+- [ ] Rotate during a send; it continues without starting another request.
+- [ ] Restart the app, open Saved tests and inspect the result in airplane mode.
+      Cached results remain available and do not need a new request.
+- [ ] Try the fictional robot example. Confirm placeholders such as [PERSON_1]
+      remain placeholders and the map reflects the supplied text.
+- [ ] Create a new test offline and send. It shows an error, preserves the input,
+      and does not automatically resend when connectivity returns.
+- [ ] If you stop the app during a send, reopening shows INTERRUPTED when unfinished.
+      Delivery may be uncertain; the app does not resend that test. A very fast
+      request may already have completed before force-stop.
+- [ ] Save an invalid key and create/send a new test: access fails clearly.
+      Restore the correct key. Remove key clears it and disables Send until saved again.
+- [ ] Delete a saved synthetic test from its list; recordings are unaffected.
+- [ ] Confirm recording, offline transcription, playback and list deletion still work.
+- [ ] No screen offers to send an actual recording or transcript to Gemini.
 
-| Clip | Processing time | Sampled memory MB | Battery before -> after | Accuracy / heat / issues |
-|---|---|---|---|---|
-| 1 minute | | | | |
-| 5 minutes | | | | |
+Each new test can use quota once. Failed/invalid/interrupted tests are terminal;
+another attempt requires an explicitly created new test. Model changes apply to
+new tests, not the saved test currently selected. There is no free-text test input.
 
-Battery percentages are coarse; a small change or zero change is not a precise energy
-measurement. Sampled memory can miss peaks. Cancellation/resume accumulates saved
-processing time and preserves the first battery reading, so use uninterrupted runs
-for the comparison. A force-stop can lose timing for the unfinished section.
-
-Whisper base int8 is the starting candidate. We will keep it or choose a smaller
-model based on these results. Milestone 3 is not started; real notes stay local.
-
-If installation or transcription fails, send the exact message. Do not clear data.
+Send back: app version, model used, whether the garden/robot tests succeeded,
+any warning/error text, and whether restart/offline checks passed. Do not send your
+API key. Map rendering is Milestone 4 and has not started.

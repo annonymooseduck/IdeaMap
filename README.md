@@ -2,28 +2,87 @@
 
 Speak a thought now; turn it into a structured map later.
 
-Version **0.2.1** records, plays and deletes local voice notes, and transcribes saved
-audio on the phone with Whisper base. Kotlin, Jetpack Compose, Room and sherpa-onnx.
-Milestone 1 and list deletion were confirmed on the owner's Samsung S26 Ultra
-(Android 17). Milestone 2 is implemented; phone benchmarks and acceptance remain pending.
+**0.3.0** adds a Gemini test lab using built-in fictional text only. Recording,
+playback, list deletion and offline Whisper transcription remain local. Kotlin,
+Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
 
-## Use
+## Current milestone
 
-Record a note, stop recording, open it and tap **Transcribe**. The model is included;
-no download, account or connection is needed on the phone. Text appears as sections
-finish. Stop from the app or notification, then **Resume transcription** to continue.
-Select transcript text to copy it. Delete from the recording list or details with confirmation.
+Milestones 1 and 2 passed the owner's phone checklist on Samsung S26 Ultra / Android 17.
+Reported benchmark: two minutes of audio transcribed in six seconds, about 900 MB
+highest sampled app memory, no coarse battery-percentage change. Whisper base int8
+remains the selected default. These are one reported run, not separate one/five-minute measurements.
 
-Install updates over the existing app to preserve notes. Do not uninstall or clear
-storage. Debug APK updates must use the same signing key. Audio and transcripts
-are app-private and excluded from cloud/device-transfer backups. There is no
-INTERNET permission, analytics, Gemini integration or cleanup model in this version.
+Milestone 3 is implemented and awaiting a live phone round trip. Open **Gemini test
+lab**, enter your own key, save settings, choose a fictional example, review its text,
+and tap **Send fictional text to Google once**. A validated JSON result is saved and
+displayed as text. Rendering follows in Milestone 4.
 
-## Build
+## Privacy and requests
 
-Use JDK 21, Python 3.11+, Android SDK Platform 36, Build Tools 35.0.0 and Platform
-Tools. Set your SDK path in untracked `local.properties` (`sdk.dir=...`), or open the
-project in Android Studio. The GUI is optional.
+This version adds INTERNET permission for Gemini. The network client accepts only
+known synthetic fixture IDs, builds the prompt from bundled text, and has no access
+to recordings or the session repository. The synthetic repository also rejects rows
+whose text differs from the fixture. There is no editable note input or real-session
+send action. Real audio/transcripts stay local until Milestone 6 redaction and approval.
+
+Requests go only to https://generativelanguage.googleapis.com over TLS. API keys go
+in the x-goog-api-key header, never the URL, result database or logs. No HTTP logging,
+analytics, redirects or automatic repeat requests are enabled. Each saved test has
+one durable READY -> SENDING claim. Success, invalid output, failure and interrupted
+delivery are terminal; create a new test explicitly if another request is wanted.
+Reopening results is offline. A timeout/process death can leave delivery uncertain;
+reopening marks the attempt INTERRUPTED without resending. This is at-most-one
+client HTTP exchange per test, not a promise of server-side exactly-once execution.
+Queueing, backoff and daily limits remain Milestone 7.
+
+The API key is encrypted with AES-256-GCM using Android Keystore; only ciphertext
+is saved in app-private preferences. The key edit field is masked, excluded from
+saved UI state, and cleared after saving; screenshots are blocked in the test lab.
+Remove key deletes its saved ciphertext. If the key becomes unreadable, remove and
+re-enter it. Android Keystore is used directly instead of the proposal's suggested
+EncryptedSharedPreferences library. All app data remains excluded from cloud and
+device-transfer backups. Uninstalling or clearing data deletes notes and settings.
+
+The default model is `gemini-3.5-flash-lite`, configurable by model ID. Google's
+[pricing](https://ai.google.dev/gemini-api/docs/pricing) lists free-tier access as of
+26 October 2026, subject to account/project availability and limits. No fixed daily
+quota is assumed. A billing-enabled project may incur charges; the app does not
+enable billing. Review [Google's terms](https://ai.google.dev/gemini-api/terms) for
+your project; this milestone sends only fictional samples.
+
+## Validation and storage
+
+Structured JSON output is requested, then validated locally: types and bounds,
+unique IDs, one tier-0 root, existing parents, acyclic tree, consistent tiers,
+valid cross-link/gap references, supported layouts and confidence values.
+Source quotes absent from the exact input are visibly flagged. Structural failures
+are marked INVALID, retaining the rejected map text for inspection.
+
+Room migration 2 -> 3 adds a separate synthetic_tests table without changing
+recordings or transcripts. Each test stores fixture ID, input, model, state and
+result/warnings/error. It has no recording/session foreign key. Tests can be deleted
+from the list with confirmation except while sending. Saved models belong to each
+test; changing settings affects newly created tests.
+
+## Record and transcribe
+
+Record, stop, open the note and tap Transcribe. Whisper base multilingual int8 is
+bundled and works offline. PCM16 mono WAV capture requests 16 kHz and falls back
+to 48/44.1 kHz. A foreground microphone service writes incrementally; recovery
+repairs complete samples after interruption and never restarts capture automatically.
+
+STT reads bounded sections (at most 25 seconds), preferring quiet boundaries. It
+atomically saves raw text and its audio-frame cursor after each section. Stop waits
+for the current decode; Resume continues from the last saved section. An unfinished
+section is repeated after process death. The engine is released after the job;
+recording and transcription cannot run together. Later local cleanup also stays
+sequential. Reported processing time, sampled PSS and battery percentages are approximate.
+
+## Build and install
+
+JDK 21, Python 3.11+, Android SDK Platform 36, Build Tools 35.0.0 and Platform Tools.
+Set your SDK in untracked local.properties, or open the project in Android Studio.
 
 ```powershell
 $env:JAVA_HOME = 'C:\Path\To\jdk-21'
@@ -32,75 +91,25 @@ python tools/fetch_stt.py
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The fetch script downloads and checks pinned runtime/model files (about 200 MB).
-They are build inputs ignored by Git; the resulting APK includes the model.
-Gradle 8.13, AGP 8.13.2, Kotlin 2.3.21, Compose BOM 2025.12.00 and Room 2.8.4 are
-pinned. Minimum API 29, compile/target 36, Java 17 bytecode. This APK targets
-**arm64-v8a phones**; x86 emulators are not supported by this build configuration.
-See [third-party notices](THIRD_PARTY_NOTICES.md).
+Install over the existing app using the same signing key; do not uninstall to update.
+Pinned Gradle 8.13, AGP 8.13.2, Kotlin 2.3.21, Compose BOM 2025.12.00, Room 2.8.4,
+Retrofit 2.11.0 and OkHttp 4.12.0. Minimum API 29, compile/target 36, arm64-v8a only.
+Model/runtime inputs are checksum-verified downloads ignored by Git. No API key is
+required to build. Host network tests use a local mock server and fake keys.
 
-## Recording and recovery
+`./gradlew connectedDebugAndroidTest` runs Room migration and isolated Keystore tests
+on a connected arm64 device. Device tests are compiled; execution requires a phone.
+Live Gemini access and device UI acceptance remain the owner's phone tests.
 
-A microphone foreground service writes PCM16 mono WAV incrementally to private
-storage, requesting 16 kHz with 48/44.1 kHz fallbacks. Room creates the session first
-and stores its actual sample rate. Capture syncs about once per second. Normal stop
-finalizes the WAV; reopening after process termination repairs its header from the
-available complete samples and marks the session INTERRUPTED. Capture never restarts
-automatically. Missing files and low storage produce visible errors. Uninstalling or
-clearing app data removes notes; hardware failure and unsynced buffers can lose audio.
+[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.3.0_VERIFICATION.md)
+· [Roadmap](docs/ROADMAP.md) · [Original architecture](docs/VOICE_TO_MAP_PLAN.md)
+· [Third-party notices](THIRD_PARTY_NOTICES.md).
 
-## Local transcription
+## Laptop storage and sharing
 
-The `stt` package exposes a replaceable SpeechEngine interface. Whisper base
-multilingual int8 is the initial benchmark candidate, with automatic language detection.
-The CPU uses up to four threads. One native engine is loaded for the active job and
-released afterward. Recording and transcription cannot run together.
-
-Audio is read in bounded sections of at most 25 seconds, preferring a low-energy
-boundary near the end. Original sample rates are passed to the engine for resampling.
-Each completed section atomically saves raw text and its exact audio-frame cursor.
-Cancellation waits for the current native decode; saved progress can be resumed.
-After process termination, RUNNING becomes INTERRUPTED on reopening. The current
-unsaved section must be decoded again; saved sections are not appended twice.
-Section boundaries can affect recognition quality, and Whisper may misrecognize words
-or invent text in background noise. Review raw text before relying on it.
-
-Transcription runs in a foreground service with progress/Stop notification and a
-bounded, renewed wake lock. API 35+ uses mediaProcessing; older supported versions
-use dataSync for local file processing. Android time limits can interrupt long jobs.
-Room migration 1 -> 2 adds separate transcription state without replacing existing
-recordings. Deletion is blocked during active work.
-
-Processing time, highest sampled app PSS memory and coarse battery percentages are
-shown below the text. These are diagnostics, not precise energy or peak-memory measurements.
-Choose the final model after the one-minute/five-minute phone benchmarks; the phone
-usually has about 6 GB free despite its 12 GB total. Later STT and cleanup stay sequential.
-
-## Verification and milestone gate
-
-[Phone checklist](PHONE_TEST_CHECKLIST.md) · [0.2.1 verification](docs/V0.2.1_VERIFICATION.md)
-· [roadmap](docs/ROADMAP.md) · [original architecture](docs/VOICE_TO_MAP_PLAN.md).
-
-Host tests cover WAV recovery, recording/transcription state, chunk boundaries,
-checkpoint/resume and failure preservation. Instrumentation tests exercise Room and
-the migration on Android; run `./gradlew connectedDebugAndroidTest` with a connected
-arm64 device. Do not advance to Milestone 3 until phone results are reviewed.
-Milestone 3 uses synthetic text only; real notes remain local until Milestone 6.
-
-## Version control and laptop storage
-
-The private GitHub repository stores source, tests, schemas, dependency hashes and
-instructions. It excludes APKs, recordings, models, runtime binaries, local SDK paths
-and signing keys. Share access by inviting collaborators; private links require access.
-
-Keep only the latest verified APK and phone guide in this chat's outputs folder.
-Remove superseded APKs, temporary downloads/logs and rebuildable app/build output
-after packaging and pushing. Keep the working source, one copy of model/runtime inputs,
-Android SDK, useful Gradle caches and the original debug signing key. Git history
-preserves earlier source versions; no duplicate source ZIPs are needed.
-
-## Version 0.2.1
-
-Fixes Android rejecting transcription startup with foreground service type NONE.
-Uses the native typed startForeground API so mediaProcessing reaches Android unchanged.
-Install over the existing app and retry Transcribe; no data reset is needed.
+Keep only the latest APK and phone guide in chat outputs. Delete superseded APKs,
+scratch downloads/logs and rebuildable app/build after verification and Git push.
+Keep source, one model/runtime copy, SDK, useful Gradle caches and the original
+debug signing key. Git tracks source/tests/schemas/docs, excluding recordings,
+keys, binaries and machine-local paths. Share the private repository by inviting
+collaborators. Never commit a personal Gemini key or bake it into a shared APK.

@@ -53,6 +53,6 @@ interface SessionDao {
     @Query("UPDATE sessions SET transcriptionStatus = 'INTERRUPTED', transcriptionError = 'Transcription was interrupted. Resume to continue from the saved section.' WHERE transcriptionStatus = 'RUNNING'")
     suspend fun recoverTranscriptions(): Int
 }
-@Database(entities = [Session::class], version = 2, exportSchema = true)
+@Database(entities = [Session::class, SyntheticTest::class], version = 3, exportSchema = true)
 @TypeConverters(Converters::class)
-abstract class IdeaMapDatabase : RoomDatabase() { abstract fun sessions(): SessionDao }
+abstract class IdeaMapDatabase : RoomDatabase() { abstract fun sessions(): SessionDao; abstract fun syntheticTests(): SyntheticTestDao }

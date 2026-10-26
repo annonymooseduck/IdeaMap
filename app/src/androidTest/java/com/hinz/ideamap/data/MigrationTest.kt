@@ -18,9 +18,16 @@ class MigrationTest {
             old.execSQL("INSERT INTO sessions VALUES ('existing', 123, '/existing.wav', 16000, 1000, 'RECORDED', NULL, 1, 16)")
             old.version = 1
         }
-        val database = Room.databaseBuilder(context, IdeaMapDatabase::class.java, name).addMigrations(MIGRATION_1_2).build()
+        val database = Room.databaseBuilder(context, IdeaMapDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
         try {
             val kept = database.sessions().get("existing")!!
+            val synthetic = SyntheticTest("test", "garden-v1", "fictional test", "gemini-test", 1)
+            database.syntheticTests().insert(synthetic)
+            assertEquals(1, database.syntheticTests().claim("test"))
+            assertEquals(0, database.syntheticTests().claim("test"))
+            assertEquals(0, database.syntheticTests().delete("test"))
+            database.syntheticTests().recover()
+            assertEquals("INTERRUPTED", database.syntheticTests().get("test")!!.status)
             assertEquals("/existing.wav", kept.audioPath)
             assertEquals(RecordingStatus.RECORDED, kept.status)
             assertEquals(TranscriptionStatus.NOT_STARTED, kept.transcriptionStatus)

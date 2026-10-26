@@ -12,8 +12,8 @@ its result. One Gemini call per session; layouts reuse cached map JSON.
 - [x] 1. Reliable recording, playback, Room sessions and recovery.
 - [x] 1.1. Individual recording deletion (confirmed on phone).
 - [x] 1.2. Delete directly from the recording list (confirmed on phone).
-- [ ] 2. On-device speech-to-text implemented in 0.2.0; phone benchmarks and final model choice pending.
-- [ ] 3. Gemini JSON round trip using synthetic test text only.
+- [x] 2. On-device speech-to-text; phone checklist passed. Whisper base retained (2 min audio / 6 sec processing, about 900 MB sampled memory).
+- [ ] 3. Synthetic-only Gemini JSON round trip implemented in 0.3.0; live phone acceptance pending.
 - [ ] 4. Mind-map rendering with bundled markmap in a WebView.
 - [ ] 5. Local cleanup model, fallback and phone benchmarks.
 - [ ] 6. Local redaction, placeholder restoration and approval preview.

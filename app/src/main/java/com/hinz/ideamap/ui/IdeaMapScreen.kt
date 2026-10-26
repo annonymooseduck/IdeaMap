@@ -51,6 +51,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
     val transcription by TranscriptionBus.state.collectAsStateWithLifecycle()
     val capture by recorder.state.collectAsStateWithLifecycle()
     val sessions by app.repository.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
+    var showGemini by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -81,6 +82,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
     val pendingDelete = sessions.firstOrNull { it.id == pendingDeleteId }
     BackHandler(selectedId != null && !deleting) { selectedId = null }
     MaterialTheme(colorScheme = colors) {
+        if (showGemini) { GeminiTestScreen(app, onBack = { showGemini = false }); return@MaterialTheme }
         if (pendingDelete != null) AlertDialog(
             onDismissRequest = { pendingDeleteId = null },
             title = { Text("Delete recording?") },
@@ -107,6 +109,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                 item {
                     Spacer(Modifier.height(20.dp))
                     Text("IdeaMap", style = MaterialTheme.typography.headlineLarge)
+                    TextButton(enabled = initialized && !busy && !deleting, onClick = { showGemini = true }) { Text("Gemini test lab · synthetic only") }
                     Text("A little space for your thoughts", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary)
                 }
                 item {

@@ -16,3 +16,9 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         db.execSQL("ALTER TABLE sessions ADD COLUMN transcriptionBatteryEnd INTEGER")
     }
 }
+
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS synthetic_tests (id TEXT NOT NULL, fixtureId TEXT NOT NULL, inputText TEXT NOT NULL, model TEXT NOT NULL, createdAt INTEGER NOT NULL, status TEXT NOT NULL, resultJson TEXT, warnings TEXT, error TEXT, PRIMARY KEY(id))")
+    }
+}
