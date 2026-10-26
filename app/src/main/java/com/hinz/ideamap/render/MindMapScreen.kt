@@ -48,6 +48,8 @@ fun MindMapScreen(test: SyntheticTest, onBack: () -> Unit) {
                     WebView(context).apply {
                         web = this
                         settings.javaScriptEnabled = true
+                        settings.useWideViewPort = true
+                        settings.loadWithOverviewMode = true
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
                         settings.allowFileAccessFromFileURLs = false

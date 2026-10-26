@@ -30,9 +30,14 @@
   function treeNode(token) {
     let found; walk(mm.state.data, item => { if (item.content.includes('href="#' + token + '"')) found = item; }); return found;
   }
-  function select(token) {
+  function showDetails(show) {
+    el('detail').hidden = !show;
+    el('details-button').setAttribute('aria-expanded', String(show));
+  }
+  function select(token, open = false) {
     const node = lookup.get(token); if (!node) return;
     selected = token;
+    if (open) showDetails(true);
     el('node-label').textContent = node.label;
     el('node-detail').textContent = node.detail || '';
     el('quote').textContent = node.source_quote;
@@ -55,7 +60,7 @@
   }
   async function load(data) {
     try {
-      model = data;
+      model = data; showDetails(false);
       const text = markdown(data.map);
       const transformer = new markmap.Transformer([]);
       transformer.md.set({html:false,linkify:false,typographer:false,maxNesting:500});
@@ -79,11 +84,13 @@
   el('map').addEventListener('click', event => {
     const link = event.target.closest('a'); if (!link) { requestAnimationFrame(() => { if (selected) select(selected); }); return; }
     event.preventDefault(); event.stopPropagation();
-    const href = link.getAttribute('href') || ''; if (/^#n-\d+$/.test(href)) select(href.slice(1));
+    const href = link.getAttribute('href') || ''; if (/^#n-\d+$/.test(href)) select(href.slice(1), true);
   });
-  el('fit').onclick = () => action(() => mm.fit());
-  el('expand').onclick = () => action(async () => { walk(mm.state.data, n => { n.payload = {...n.payload,fold:0}; }); await mm.setData(); await mm.fit(); });
-  el('collapse').onclick = () => action(async () => { walk(mm.state.data, (n,d) => { n.payload = {...n.payload,fold:d === 0 ? 0 : 1}; }); await mm.setData(); await mm.fit(); });
+  el('details-button').onclick = () => showDetails(el('detail').hidden);
+  el('hide-details').onclick = () => showDetails(false);
+  el('fit').onclick = () => { showDetails(false); action(() => mm.fit()); };
+  el('expand').onclick = () => action(async () => { showDetails(false); walk(mm.state.data, n => { n.payload = {...n.payload,fold:0}; }); await mm.setData(); await mm.fit(); });
+  el('collapse').onclick = () => action(async () => { showDetails(false); walk(mm.state.data, (n,d) => { n.payload = {...n.payload,fold:d === 0 ? 0 : 1}; }); await mm.setData(); await mm.fit(); });
   el('toggle').onclick = () => action(async () => { const item = treeNode(selected); if (item) { await mm.toggleNode(item); await mm.fit(); } });
   let resize;
   new ResizeObserver(() => { clearTimeout(resize); resize = setTimeout(() => action(() => mm.fit()), 120); }).observe(el('map'));

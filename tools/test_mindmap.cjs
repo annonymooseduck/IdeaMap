@@ -27,6 +27,13 @@ const server=http.createServer((req,res)=>{
  const data={source,map:{title:'Fictional garden',summary:'Safe offline map.',nodes,cross_links:[{from:'beds',to:'water',relation:'shares space with',confidence:'low'}],gaps:[{about_node:'water',question:'Who waters it?'}],suggested_layout:'mind_map'}};
  await page.evaluate(encoded=>window.ideaMap.loadBase64(encoded),Buffer.from(JSON.stringify(data)).toString('base64'));
  assert.equal(await page.locator('html').getAttribute('data-ready'),'true');
+ assert.equal(await page.locator('#detail').isVisible(),false);
+ const fullMapHeight=(await page.locator('#map').boundingBox()).height;
+ assert.ok(fullMapHeight>500);
+ await page.locator('#details-button').click();
+ assert.equal((await page.locator('#map').boundingBox()).height,fullMapHeight);
+ await page.locator('#hide-details').click();
+ assert.equal(await page.locator('#detail').isVisible(),false);
  assert.equal(await page.locator('svg a').count(),6);
  assert.equal(await page.locator('svg a[href="#n-5"]').textContent(),bad);
  assert.equal(await page.locator('img,iframe').count(),0);assert.equal(await page.evaluate(()=>window.injected),undefined);
@@ -48,7 +55,11 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator('svg a').count(),3);
  await page.setViewportSize({width:740,height:330});await page.waitForTimeout(250);
  assert.ok((await page.locator('#map').boundingBox()).height>=80);
+ assert.ok((await page.locator('#map').boundingBox()).height>200);
+ await page.locator('#details-button').click();
  const panel=await page.locator('#detail').boundingBox();assert.ok(panel.y+panel.height<=331);
+ assert.ok(panel.height<=149);
+ await page.locator('#hide-details').click();
  const deepNodes=Array.from({length:30},(_,i)=>({id:'d'+i,label:'Level '+i,detail:'',tags:[],parent_id:i?'d'+(i-1):null,tier:i,source_quote:'source'}));
  await page.evaluate(encoded=>window.ideaMap.loadBase64(encoded),Buffer.from(JSON.stringify({source:'source',map:{title:'Deep tree',summary:'Depth test',nodes:deepNodes,cross_links:[],gaps:[],suggested_layout:'mind_map'}})).toString('base64'));
  assert.equal(await page.locator('svg a').count(),30);

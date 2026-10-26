@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.4.0** adds interactive offline mind maps for saved synthetic Gemini results. Recording,
+**0.4.1** adds interactive offline mind maps for saved synthetic Gemini results. Recording,
 playback, list deletion and offline Whisper transcription remain local. Kotlin,
 Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
 
@@ -38,7 +38,7 @@ Queueing, backoff and daily limits remain Milestone 7.
 
 The API key is encrypted with AES-256-GCM using Android Keystore; only ciphertext
 is saved in app-private preferences. The key edit field is masked, excluded from
-saved UI state, and cleared after saving; screenshots are blocked in the test lab.
+saved UI state, and cleared after saving; screenshots are blocked only while an unsaved key is present in the settings editor; map screenshots are allowed.
 Remove key deletes its saved ciphertext. If the key becomes unreadable, remove and
 re-enter it. Android Keystore is used directly instead of the proposal's suggested
 EncryptedSharedPreferences library. All app data remains excluded from cloud and
@@ -101,7 +101,7 @@ required to build. Host network tests use a local mock server and fake keys.
 on a connected arm64 device. Device tests are compiled; execution requires a phone.
 Live Gemini access and device UI acceptance remain the owner's phone tests.
 
-[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.4.0_VERIFICATION.md)
+[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.4.1_VERIFICATION.md)
 · [Roadmap](docs/ROADMAP.md) · [Original architecture](docs/VOICE_TO_MAP_PLAN.md)
 · [Third-party notices](THIRD_PARTY_NOTICES.md).
 

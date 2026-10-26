@@ -1,11 +1,11 @@
-# IdeaMap 0.4.0 — Milestone 4 phone tests
+# IdeaMap 0.4.1 — Milestone 4 phone tests
 
-Install IdeaMap-0.4.0-debug.apk over the existing app. Do not uninstall or clear data.
+Install IdeaMap-0.4.1-debug.apk over the existing app. Do not uninstall or clear data.
 Your key, recordings, transcripts and successful synthetic tests should remain.
 
 1. Enable airplane mode before opening IdeaMap. No new Gemini request is needed.
 2. Open Gemini test lab, select a successful saved test and tap Open mind map · offline.
-3. Explore the map using the checks below. Repeat with your other saved example.
+3. Confirm the tree fills the available space and screenshots work. Tap a label or Details to open the optional panel; Hide details closes it. Explore the map using the checks below. Repeat with your other saved example.
 
 - [ ] The title and hierarchy match the saved JSON; the root and all expected branches are present.
 - [ ] Tap a node label: its detail and source quote appear below. Any quote warning stays visible.

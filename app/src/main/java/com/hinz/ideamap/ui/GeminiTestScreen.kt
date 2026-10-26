@@ -12,6 +12,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -28,6 +30,8 @@ import kotlinx.coroutines.*
 @Composable
 fun GeminiTestScreen(app: IdeaMapApp, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val tests by app.syntheticRepository.tests.collectAsStateWithLifecycle(initialValue = emptyList())
     val request by app.geminiController.state.collectAsStateWithLifecycle()
     val capture by CaptureBus.state.collectAsStateWithLifecycle()
@@ -43,8 +47,10 @@ fun GeminiTestScreen(app: IdeaMapApp, onBack: () -> Unit) {
     var ready by remember { mutableStateOf(false) }
     var deleteId by remember { mutableStateOf<String?>(null) }
     val window = LocalActivity.current?.window
-    DisposableEffect(window) {
-        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    val protectKey = mapId == null && keyInput.isNotEmpty()
+    DisposableEffect(window, protectKey) {
+        if (protectKey) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
     LaunchedEffect(app) {
@@ -127,7 +133,7 @@ fun GeminiTestScreen(app: IdeaMapApp, onBack: () -> Unit) {
                             else Text("This test cannot be sent again. Create a new test only if you want another API request.", style = MaterialTheme.typography.bodySmall)
                             selected.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                             selected.warnings?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                            if (selected.status == "SUCCEEDED") Button(onClick = { mapId = selected.id }) { Text("Open mind map · offline") }
+                            if (selected.status == "SUCCEEDED") Button(onClick = { focusManager.clearFocus(); keyboard?.hide(); mapId = selected.id }) { Text("Open mind map · offline") }
                             if (selected.status == "SUCCEEDED") Text(if (selected.warnings == null) "Map structure and source quotes validated" else "Map structure valid; source quotes need review")
                         }
                     }
