@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hinz.ideamap.IdeaMapApp
+import com.hinz.ideamap.render.MindMapScreen
 import com.hinz.ideamap.audio.CaptureBus
 import com.hinz.ideamap.audio.CapturePhase
 import com.hinz.ideamap.stt.TranscriptionBus
@@ -35,6 +36,7 @@ fun GeminiTestScreen(app: IdeaMapApp, onBack: () -> Unit) {
     // Never persist the plaintext edit buffer in saved state or the database.
     var keyInput by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(app.geminiSettings.hasKey()) }
+    var mapId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var changing by remember { mutableStateOf(false) }
@@ -50,6 +52,8 @@ fun GeminiTestScreen(app: IdeaMapApp, onBack: () -> Unit) {
         catch (_: Exception) { message = "Could not open saved tests. Reopen IdeaMap to retry." }
     }
     BackHandler { onBack() }
+    val mapTest = tests.firstOrNull { it.id == mapId }
+    if (mapTest != null) { MindMapScreen(mapTest, onBack = { mapId = null }); return }
     val selected = tests.firstOrNull { it.id == selectedId }
     val available = ready && !changing && !request.busy && capture.phase == CapturePhase.IDLE && !transcription.busy
     fun change(action: suspend () -> Unit) {
@@ -73,7 +77,7 @@ fun GeminiTestScreen(app: IdeaMapApp, onBack: () -> Unit) {
             item {
                 TextButton(onClick = onBack) { Text("← Recordings") }
                 Text("Gemini test lab", style = MaterialTheme.typography.headlineMedium)
-                Text("Milestone 3 · fictional examples only")
+                Text("Fictional examples · saved maps work offline")
                 Text("Only the built-in example and map instructions are sent to Google when you tap Send. Your recordings and transcripts are not connected to this screen.")
             }
             item {
@@ -123,6 +127,7 @@ fun GeminiTestScreen(app: IdeaMapApp, onBack: () -> Unit) {
                             else Text("This test cannot be sent again. Create a new test only if you want another API request.", style = MaterialTheme.typography.bodySmall)
                             selected.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                             selected.warnings?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                            if (selected.status == "SUCCEEDED") Button(onClick = { mapId = selected.id }) { Text("Open mind map · offline") }
                             if (selected.status == "SUCCEEDED") Text(if (selected.warnings == null) "Map structure and source quotes validated" else "Map structure valid; source quotes need review")
                         }
                     }

@@ -1,0 +1,95 @@
+/* All data is cached JSON. No fetch, external links, JS bridge or dynamic plugins. */
+(() => {
+  'use strict';
+  let mm, model, selected, lookup = new Map(), controlsBusy = false;
+  const el = id => document.getElementById(id);
+  function error() { el('status').textContent = 'Unable to render this saved map. Go back to view its JSON.'; el('status').classList.add('error'); }
+  function walk(node, fn, depth = 0) { fn(node, depth); (node.children || []).forEach(c => walk(c, fn, depth + 1)); }
+  // Numeric entities prevent labels becoming Markdown syntax, HTML, images or links.
+  const literal = text => Array.from(String(text).replace(/\s+/g, ' '), c => `&#${c.codePointAt(0)};`).join('');
+  function markdown(data) {
+    if (!Array.isArray(data.nodes) || data.nodes.length < 1 || data.nodes.length > 100) throw Error('nodes');
+    const byId = new Map(), children = new Map();
+    data.nodes.forEach((node, i) => {
+      if (byId.has(node.id)) throw Error('duplicate');
+      byId.set(node.id, {node, token: 'n-' + i});
+      const list = children.get(node.parent_id) || []; list.push(node); children.set(node.parent_id, list);
+    });
+    const roots = children.get(null) || []; if (roots.length !== 1) throw Error('root');
+    const seen = new Set(), lines = []; lookup = new Map();
+    function visit(node, depth) {
+      if (seen.has(node.id) || depth > 99) throw Error('cycle'); seen.add(node.id);
+      const token = byId.get(node.id).token; lookup.set(token, node);
+      const label = `[${literal(node.label)}](#${token})`;
+      lines.push(depth === 0 ? '# ' + label : '  '.repeat(depth - 1) + '- ' + label);
+      (children.get(node.id) || []).forEach(child => visit(child, depth + 1));
+    }
+    visit(roots[0], 0); if (seen.size !== data.nodes.length) throw Error('disconnected');
+    return lines.join('\n');
+  }
+  function treeNode(token) {
+    let found; walk(mm.state.data, item => { if (item.content.includes('href="#' + token + '"')) found = item; }); return found;
+  }
+  function select(token) {
+    const node = lookup.get(token); if (!node) return;
+    selected = token;
+    el('node-label').textContent = node.label;
+    el('node-detail').textContent = node.detail || '';
+    el('quote').textContent = node.source_quote;
+    el('warning').textContent = model.source.includes(node.source_quote) ? '' : 'This quote was not found in the original input. Review this node.';
+    const item = treeNode(token); el('toggle').hidden = !(item && item.children && item.children.length);
+    el('toggle').textContent = item && item.payload && item.payload.fold ? 'Expand branch' : 'Collapse branch';
+    el('related').replaceChildren();
+    (model.map.cross_links || []).filter(link => link.from === node.id || link.to === node.id).forEach(link => {
+      const otherId = link.from === node.id ? link.to : link.from;
+      const other = model.map.nodes.find(n => n.id === otherId);
+      const line = document.createElement('p');
+      line.textContent = `${link.from === node.id ? 'To' : 'From'} ${other ? other.label : otherId}: ${link.relation} (${link.confidence} confidence)`;
+      el('related').appendChild(line);
+    });
+  }
+  async function action(fn) {
+    if (!mm || controlsBusy) return; controlsBusy = true;
+    try { await fn(); if (selected) select(selected); } catch (_) { error(); }
+    finally { controlsBusy = false; }
+  }
+  async function load(data) {
+    try {
+      model = data;
+      const text = markdown(data.map);
+      const transformer = new markmap.Transformer([]);
+      transformer.md.set({html:false,linkify:false,typographer:false,maxNesting:500});
+      const { root } = transformer.transform(text);
+      let transformedCount = 0; walk(root, () => { transformedCount++; });
+      if (transformedCount !== data.map.nodes.length) throw Error('Incomplete hierarchy');
+      if (mm) mm.destroy();
+      mm = markmap.Markmap.create('#map', {duration:0,maxWidth:220,paddingX:12,spacingVertical:14,initialExpandLevel:-1,zoom:true,pan:true});
+      await mm.setData(root); await mm.fit();
+      el('title').textContent = data.map.title;
+      el('summary').textContent = data.map.summary;
+      el('gaps').replaceChildren();
+      (data.map.gaps || []).forEach(gap => { const li = document.createElement('li'); li.textContent = gap.question; el('gaps').appendChild(li); });
+      const warnings = data.map.nodes.filter(n => !data.source.includes(n.source_quote)).length;
+      el('status').textContent = `Offline · ${data.map.nodes.length} nodes · Pinch to zoom, drag to pan${warnings ? ' · Quote warnings' : ''}`;
+      el('status').classList.remove('error');
+      select(lookup.keys().next().value);
+      document.documentElement.dataset.ready = 'true';
+    } catch (_) { error(); document.documentElement.dataset.ready = 'error'; }
+  }
+  el('map').addEventListener('click', event => {
+    const link = event.target.closest('a'); if (!link) { requestAnimationFrame(() => { if (selected) select(selected); }); return; }
+    event.preventDefault(); event.stopPropagation();
+    const href = link.getAttribute('href') || ''; if (/^#n-\d+$/.test(href)) select(href.slice(1));
+  });
+  el('fit').onclick = () => action(() => mm.fit());
+  el('expand').onclick = () => action(async () => { walk(mm.state.data, n => { n.payload = {...n.payload,fold:0}; }); await mm.setData(); await mm.fit(); });
+  el('collapse').onclick = () => action(async () => { walk(mm.state.data, (n,d) => { n.payload = {...n.payload,fold:d === 0 ? 0 : 1}; }); await mm.setData(); await mm.fit(); });
+  el('toggle').onclick = () => action(async () => { const item = treeNode(selected); if (item) { await mm.toggleNode(item); await mm.fit(); } });
+  let resize;
+  new ResizeObserver(() => { clearTimeout(resize); resize = setTimeout(() => action(() => mm.fit()), 120); }).observe(el('map'));
+  window.ideaMap = {
+    loadBase64(encoded) { return load(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded), c => c.charCodeAt(0))))); },
+    // Pure conversion is also exercised by browser regression tests.
+    markdown
+  };
+})();

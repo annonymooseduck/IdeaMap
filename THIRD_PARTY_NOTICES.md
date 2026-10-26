@@ -20,3 +20,12 @@ their contributors. The Apache-2.0 license text is included in assets/licenses/s
 Upstream sources: https://github.com/square/retrofit and https://github.com/square/okhttp
 and https://github.com/square/okio. Build dependencies use Maven Central artifacts.
 org.json:json:20240303 and MockWebServer are host-test-only dependencies, not bundled in the application APK.
+
+## Offline map renderer (0.4.0)
+
+- markmap-lib and markmap-view 0.18.12: MIT, https://github.com/markmap/markmap
+- D3 7.9.0: ISC, https://github.com/d3/d3
+
+Exact upstream licenses are bundled alongside the scripts in assets/mindmap/vendor.
+tools/markmap-vendor.json records package integrity and bundle SHA-256 hashes.
+markmap-lib also includes bundled dependencies; see its package/source for credits.

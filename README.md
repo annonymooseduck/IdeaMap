@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.3.0** adds a Gemini test lab using built-in fictional text only. Recording,
+**0.4.0** adds interactive offline mind maps for saved synthetic Gemini results. Recording,
 playback, list deletion and offline Whisper transcription remain local. Kotlin,
 Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
 
@@ -13,10 +13,10 @@ Reported benchmark: two minutes of audio transcribed in six seconds, about 900 M
 highest sampled app memory, no coarse battery-percentage change. Whisper base int8
 remains the selected default. These are one reported run, not separate one/five-minute measurements.
 
-Milestone 3 is implemented and awaiting a live phone round trip. Open **Gemini test
+Milestone 3 passed the owner's full checklist on 0.3.0 with the default gemini-3.5-flash-lite. Milestone 4 rendering is implemented and awaiting phone acceptance. Open **Gemini test
 lab**, enter your own key, save settings, choose a fictional example, review its text,
 and tap **Send fictional text to Google once**. A validated JSON result is saved and
-displayed as text. Rendering follows in Milestone 4.
+displayed as text. Tap **Open mind map · offline** to view its cached hierarchy.
 
 ## Privacy and requests
 
@@ -101,7 +101,7 @@ required to build. Host network tests use a local mock server and fake keys.
 on a connected arm64 device. Device tests are compiled; execution requires a phone.
 Live Gemini access and device UI acceptance remain the owner's phone tests.
 
-[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.3.0_VERIFICATION.md)
+[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.4.0_VERIFICATION.md)
 · [Roadmap](docs/ROADMAP.md) · [Original architecture](docs/VOICE_TO_MAP_PLAN.md)
 · [Third-party notices](THIRD_PARTY_NOTICES.md).
 
@@ -113,3 +113,31 @@ Keep source, one model/runtime copy, SDK, useful Gradle caches and the original
 debug signing key. Git tracks source/tests/schemas/docs, excluding recordings,
 keys, binaries and machine-local paths. Share the private repository by inviting
 collaborators. Never commit a personal Gemini key or bake it into a shared APK.
+
+## Offline map viewer (Milestone 4)
+
+The saved validated JSON is converted locally to Markdown and transformed/rendered
+by bundled markmap-lib/view 0.18.12 and D3 7.9.0. No renderer assets are downloaded
+on the phone. Fit, Expand all and Collapse controls work without a Gemini call.
+Tap a label for detail/source quote; tap its circle or the branch button to fold it.
+Pinch/drag navigates the SVG. Cross-links are listed with confidence in node details;
+summary and open questions are available below. Alternative graph layouts remain M8.
+
+The viewer takes only one saved test, revalidates it and has no Gemini client.
+It does not modify the cached JSON or database schema. Back/reopen/rotation can reset
+pan, zoom and expansion; saved map content remains unchanged. Rejected JSON stays in
+the text view and cannot be rendered. Existing 0.3.0 successful results work as-is.
+
+WebView serves six allowlisted assets through a synthetic HTTPS origin, returning
+403 for everything else. Network loads, file/content access, storage, mixed content,
+popups and navigation are blocked. There is no JavaScript/native interface. The
+page's CSP disallows network connections, images and external scripts. Model labels
+become literal Markdown text, and details/quotes use textContent, never model HTML.
+Bundled Markdown plugins are disabled. Runtime JSON passes as Base64, not HTML.
+
+Renderer sources/licenses are tracked; tools/markmap-vendor.json pins archive
+integrity and bundle hashes. `python tools/fetch_markmap.py` restores exact copies.
+Optional browser regression: install Playwright in a temporary tools directory, set
+NODE_PATH to its node_modules, and run `node tools/test_mindmap.cjs`. It uses installed
+Edge headlessly, or IDEAMAP_TEST_BROWSER for another Chromium executable. No browser
+download is required. Set IDEAMAP_SCREENSHOTS_DIR to capture test screenshots.
