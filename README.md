@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.4.1** adds interactive offline mind maps for saved synthetic Gemini results. Recording,
+**0.4.2** adds interactive offline mind maps for saved synthetic Gemini results. Recording,
 playback, list deletion and offline Whisper transcription remain local. Kotlin,
 Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
 
@@ -101,7 +101,7 @@ required to build. Host network tests use a local mock server and fake keys.
 on a connected arm64 device. Device tests are compiled; execution requires a phone.
 Live Gemini access and device UI acceptance remain the owner's phone tests.
 
-[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.4.1_VERIFICATION.md)
+[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.4.2_VERIFICATION.md)
 · [Roadmap](docs/ROADMAP.md) · [Original architecture](docs/VOICE_TO_MAP_PLAN.md)
 · [Third-party notices](THIRD_PARTY_NOTICES.md).
 
@@ -141,3 +141,20 @@ Optional browser regression: install Playwright in a temporary tools directory, 
 NODE_PATH to its node_modules, and run `node tools/test_mindmap.cjs`. It uses installed
 Edge headlessly, or IDEAMAP_TEST_BROWSER for another Chromium executable. No browser
 download is required. Set IDEAMAP_SCREENSHOTS_DIR to capture test screenshots.
+
+## Version 0.4.2: native map host
+
+The map opens in a private Android activity with a native Back button, loading/error
+status, Reload and saved-JSON fallback. This replaces the Compose AndroidView host
+after a phone report of a completely blank screen. The renderer itself remains
+bundled markmap, and the rest of the application remains Compose. No recording,
+database, model, API or privacy architecture changes are involved.
+
+The native host loads only the selected cached synthetic test ID. It polls the local
+page's readiness without a JavaScript bridge, reports a fixed error code on failure
+or a 20-second timeout, and destroys WebView on exit/reload. Back and JSON do not depend
+on renderer JavaScript. There is no extra Gemini call. Screenshots are allowed here.
+
+Android host tests are in MindMapActivityTest: ready state, native controls, screenshot
+flag, cached JSON fallback, reload/recreation and missing-data errors. Run with a
+connected device; they are not substitutes for the owner's physical phone retest.

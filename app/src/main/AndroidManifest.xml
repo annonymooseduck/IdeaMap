@@ -17,6 +17,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".render.MindMapActivity" android:exported="false" />
         <service android:name=".audio.RecordingService" android:exported="false"
             android:foregroundServiceType="microphone" android:stopWithTask="false" />
         <service android:name=".stt.TranscriptionService" android:exported="false"

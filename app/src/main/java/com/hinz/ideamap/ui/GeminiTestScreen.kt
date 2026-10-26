@@ -20,7 +20,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hinz.ideamap.IdeaMapApp
-import com.hinz.ideamap.render.MindMapScreen
+import com.hinz.ideamap.render.MindMapActivity
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
 import com.hinz.ideamap.audio.CaptureBus
 import com.hinz.ideamap.audio.CapturePhase
 import com.hinz.ideamap.stt.TranscriptionBus
@@ -30,6 +32,7 @@ import kotlinx.coroutines.*
 @Composable
 fun GeminiTestScreen(app: IdeaMapApp, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val tests by app.syntheticRepository.tests.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -40,14 +43,13 @@ fun GeminiTestScreen(app: IdeaMapApp, onBack: () -> Unit) {
     // Never persist the plaintext edit buffer in saved state or the database.
     var keyInput by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(app.geminiSettings.hasKey()) }
-    var mapId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var changing by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     var deleteId by remember { mutableStateOf<String?>(null) }
     val window = LocalActivity.current?.window
-    val protectKey = mapId == null && keyInput.isNotEmpty()
+    val protectKey = keyInput.isNotEmpty()
     DisposableEffect(window, protectKey) {
         if (protectKey) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -58,8 +60,6 @@ fun GeminiTestScreen(app: IdeaMapApp, onBack: () -> Unit) {
         catch (_: Exception) { message = "Could not open saved tests. Reopen IdeaMap to retry." }
     }
     BackHandler { onBack() }
-    val mapTest = tests.firstOrNull { it.id == mapId }
-    if (mapTest != null) { MindMapScreen(mapTest, onBack = { mapId = null }); return }
     val selected = tests.firstOrNull { it.id == selectedId }
     val available = ready && !changing && !request.busy && capture.phase == CapturePhase.IDLE && !transcription.busy
     fun change(action: suspend () -> Unit) {
@@ -133,7 +133,7 @@ fun GeminiTestScreen(app: IdeaMapApp, onBack: () -> Unit) {
                             else Text("This test cannot be sent again. Create a new test only if you want another API request.", style = MaterialTheme.typography.bodySmall)
                             selected.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                             selected.warnings?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                            if (selected.status == "SUCCEEDED") Button(onClick = { focusManager.clearFocus(); keyboard?.hide(); mapId = selected.id }) { Text("Open mind map · offline") }
+                            if (selected.status == "SUCCEEDED") Button(onClick = { focusManager.clearFocus(); keyboard?.hide(); context.startActivity(Intent(context, MindMapActivity::class.java).putExtra(MindMapActivity.TEST_ID, selected.id)) }) { Text("Open mind map · offline") }
                             if (selected.status == "SUCCEEDED") Text(if (selected.warnings == null) "Map structure and source quotes validated" else "Map structure valid; source quotes need review")
                         }
                     }

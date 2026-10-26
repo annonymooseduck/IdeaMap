@@ -1,7 +1,13 @@
-# IdeaMap 0.4.1 — Milestone 4 phone tests
+# IdeaMap 0.4.2 — Milestone 4 phone tests
 
-Install IdeaMap-0.4.1-debug.apk over the existing app. Do not uninstall or clear data.
+Install IdeaMap-0.4.2-debug.apk over the existing app. Do not uninstall or clear data.
 Your key, recordings, transcripts and successful synthetic tests should remain.
+
+First retest for the blank-screen fix:
+- The map opens in its own screen with **Saved test**, **JSON**, **Reload** and a status line.
+- The status changes from Loading offline map to Offline map.
+- If it fails, report the exact MAP_* error code. JSON should still show the cached result and Back should work.
+- Reload should retry locally without contacting Gemini. Screenshots should work.
 
 1. Enable airplane mode before opening IdeaMap. No new Gemini request is needed.
 2. Open Gemini test lab, select a successful saved test and tap Open mind map · offline.

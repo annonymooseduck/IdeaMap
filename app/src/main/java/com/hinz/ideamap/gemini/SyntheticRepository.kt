@@ -7,6 +7,7 @@ import java.util.UUID
 
 class SyntheticRepository(private val dao: SyntheticTestDao, private val settings: GeminiPreferences, private val gateway: SyntheticGateway) {
     val tests = dao.observe()
+    suspend fun get(id: String): SyntheticTest? = dao.get(id)
     private val sendLock = Mutex()
     suspend fun recover() { dao.recover() }
     suspend fun create(fixtureId: String): String {
