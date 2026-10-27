@@ -65,25 +65,28 @@ class CleanupService:Service() {
             val path=app.models.verify(model)
             check(!stopped){"Cleanup stopped. Raw transcript is kept."}
             LocalCleanupEngine(File(path,"model.litertlm").absolutePath,cacheDir.absolutePath,if(model==ModelCatalog.large)2048 else 4096).use{engine ->
-                val text=mutableListOf<String>()
+                val text=mutableListOf<String>(); val warnings=mutableListOf<String>()
                 for((index,chunk) in chunks.withIndex()){
                     check(!stopped){"Cleanup stopped. Raw transcript is kept."}
                     val message="Cleaning section ${index+1} of ${chunks.size} on this phone"
                     CleanupBus.state.value=CleanupState(id,message)
                     if(!destroyed)getSystemService(NotificationManager::class.java).notify(5,notification(message))
-                    text+=engine.clean(chunk){stopped}
-                    result=checkNotNull(result).copy(cleanText=text.joinToString("\n\n"),completedChunks=index+1,elapsedMs=SystemClock.elapsedRealtime()-started,memoryKb=peak,batteryEnd=battery())
+                    val section=cleanSection(engine,chunk){stopped}
+                    text+=section.text
+                    if(section.warning!=null)warnings+="Section ${index+1}: ${section.warning} Original text kept."
+                    if(section.rejected!=null && result?.rejectedPreview==null)result=checkNotNull(result).copy(rejectedPreview="Original section:\n$chunk\n\nRejected Qwen output (not used):\n${section.rejected.take(4000)}")
+                    result=checkNotNull(result).copy(cleanText=text.joinToString("\n\n"),reviewNotes=warnings.takeIf{it.isNotEmpty()}?.joinToString("\n"),completedChunks=index+1,elapsedMs=SystemClock.elapsedRealtime()-started,memoryKb=peak,batteryEnd=battery())
                     app.cleanup.save(checkNotNull(result));lock.acquire(10*60_000L)
                 }
             }
             check(!stopped){"Cleanup stopped. Raw transcript is kept."}
-            result=checkNotNull(result).copy(status="DONE")
+            result=checkNotNull(result).copy(status=if(result?.reviewNotes==null)"DONE" else "REVIEW")
         }catch(e:Exception){error=if(e is com.google.ai.edge.litertlm.LiteRtLmJniException) "Local cleanup failed. Try a smaller model or use raw transcript." else e.message?:"Cleanup failed. Raw transcript is kept."}
         catch(_:OutOfMemoryError){error="Not enough memory. Use raw transcript or choose a smaller model."}
         catch(_:LinkageError){error="This phone could not load the cleanup runtime. Raw transcript is kept."}
         finally{
             monitor.cancel()
-            try{result?.let{app.cleanup.save(it.copy(status=if(error!=null)if(stopped)"CANCELLED" else "FAILED" else "DONE",error=error,elapsedMs=SystemClock.elapsedRealtime()-started,memoryKb=peak,batteryEnd=battery()))}}
+            try{result?.let{app.cleanup.save(it.copy(status=if(error!=null)if(stopped)"CANCELLED" else "FAILED" else it.status,error=error,elapsedMs=SystemClock.elapsedRealtime()-started,memoryKb=peak,batteryEnd=battery()))}}
             catch(_:Exception){error="Could not save cleanup status. Reopen the app; raw transcript is kept."}
             if(lock.isHeld)lock.release()
             withContext(Dispatchers.Main){CleanupBus.state.value=CleanupState(message=error);if(!destroyed){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}}

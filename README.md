@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.5.0** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
+**0.5.1** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
 playback, list deletion and offline Whisper transcription remain local. Kotlin,
 Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
 
@@ -101,7 +101,7 @@ required to build. Host network tests use a local mock server and fake keys.
 on a connected arm64 device. Device tests are compiled; execution requires a phone.
 Live Gemini access and device UI acceptance remain the owner's phone tests.
 
-[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.5.0_VERIFICATION.md)
+[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.5.1_VERIFICATION.md)
 · [Roadmap](docs/ROADMAP.md) · [Original architecture](docs/VOICE_TO_MAP_PLAN.md)
 · [Third-party notices](THIRD_PARTY_NOTICES.md).
 
@@ -196,3 +196,15 @@ Runtime API: https://ai.google.dev/edge/litert-lm/android
 Model provenance: https://huggingface.co/litert-community/Qwen3-1.7B and
 https://huggingface.co/litert-community/Qwen3-4B (Apache 2.0).
 Do not start Milestone 6 until the owner reports the phone results.
+
+## Cleanup rejection recovery (0.5.1)
+
+A rejected section retains its original text and processing continues. The result
+is marked REVIEW, with word counts/reasons and an expandable local preview of the
+first rejected response (up to 4,000 characters). Rejected text is never used as
+cleaned text. Room migration 4→5 adds nullable reviewNotes/rejectedPreview fields.
+The prompt includes short examples and allows unchanged text. Filler/repetition-only
+reductions can exceed 50%; substantive heavy deletions, additions, reordered words,
+number/negation changes and incomplete responses remain rejected. Runtime errors
+and cancellation still stop the job. Exact output from the reported 24-second failure
+was unavailable, so the changed prompt still requires phone testing.

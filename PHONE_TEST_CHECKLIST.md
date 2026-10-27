@@ -1,7 +1,18 @@
-# IdeaMap 0.5.0 — models and local cleanup
+# IdeaMap 0.5.1 — models and local cleanup
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
+
+## First retest for cleanup rejection
+
+- Previously downloaded models must remain installed; no redownload is needed.
+- Retry cleanup on the same 24-second note.
+- If a section is rejected, its original text must remain in the review result.
+  Tap **Inspect rejected output** to see what Qwen returned locally.
+- Report the reason and word counts, and whether Qwen added commentary or removed
+  meaningful content. There is no need to share private note text.
+- Check a filler-heavy note and one containing numbers/negation. The original
+  transcript must remain unchanged; the result/diagnostics must survive restart.
 
 ## One-time model setup
 

@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
     val results by app.cleanup.observe().collectAsStateWithLifecycle(initialValue=emptyList())
     val result=results.firstOrNull{it.sessionId==session.id}
     val model=ModelCatalog.cleanup.find{it.id==app.getSharedPreferences("local-models",0).getString("cleanup",ModelCatalog.small.id)}?:ModelCatalog.small
+    var showRejected by remember(session.id){mutableStateOf(false)}
     val scope=rememberCoroutineScope();var saving by remember{mutableStateOf(false)};var error by remember{mutableStateOf<String?>(null)}
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Local cleanup",style=MaterialTheme.typography.titleLarge)
@@ -31,10 +32,16 @@ import kotlinx.coroutines.launch
             }}}){Text("Use raw transcript")}
         }else Text("Finish transcription first.")
         if(result?.status=="RAW")Text("Using the original raw transcript. Any cleanup draft is kept below for comparison.")
+        if(result?.status=="REVIEW")Text("Cleanup finished with original text kept in flagged sections. Review the result below.")
+        result?.reviewNotes?.let{Text(it)}
+        if(result?.rejectedPreview!=null){
+            TextButton(onClick={showRejected=!showRejected}){Text(if(showRejected)"Hide rejected output" else "Inspect rejected output · stays on phone")}
+            if(showRejected)SelectionContainer{Text(result.rejectedPreview)}
+        }
         result?.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         if(!result?.cleanText.isNullOrBlank()){
-            Text(if(result?.status=="DONE")"Cleaned text · review against original" else "Saved cleanup draft · not selected for use")
+            Text(when(result?.status){"DONE"->"Cleaned text · review against original";"REVIEW"->"Text for review · flagged sections kept original";else->"Saved cleanup draft · not selected for use"})
             SelectionContainer{Text(result!!.cleanText)}
         }
         if(result!=null && result.elapsedMs>0){

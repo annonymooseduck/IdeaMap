@@ -28,3 +28,10 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
         db.execSQL("CREATE TABLE IF NOT EXISTS cleanup (sessionId TEXT NOT NULL, status TEXT NOT NULL, model TEXT NOT NULL, input TEXT NOT NULL, cleanText TEXT NOT NULL, completedChunks INTEGER NOT NULL, totalChunks INTEGER NOT NULL, elapsedMs INTEGER NOT NULL, memoryKb INTEGER NOT NULL, batteryStart INTEGER, batteryEnd INTEGER, error TEXT, PRIMARY KEY(sessionId), FOREIGN KEY(sessionId) REFERENCES sessions(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
     }
 }
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE cleanup ADD COLUMN reviewNotes TEXT")
+        db.execSQL("ALTER TABLE cleanup ADD COLUMN rejectedPreview TEXT")
+    }
+}
