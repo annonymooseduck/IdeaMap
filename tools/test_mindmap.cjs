@@ -47,7 +47,8 @@ const server=http.createServer((req,res)=>{
  await page.locator('#fit').click();await page.waitForTimeout(150);
  if(process.env.IDEAMAP_SCREENSHOTS_DIR) await page.screenshot({path:path.join(process.env.IDEAMAP_SCREENSHOTS_DIR,'map-portrait.png')});
  await page.setViewportSize({width:740,height:390});await page.waitForTimeout(250);
- assert.ok((await page.locator('#map').boundingBox()).height>=120);
+ assert.ok((await page.locator('header').boundingBox()).height<=60);
+ assert.ok((await page.locator('#map').boundingBox()).height>=330);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  if(process.env.IDEAMAP_SCREENSHOTS_DIR) await page.screenshot({path:path.join(process.env.IDEAMAP_SCREENSHOTS_DIR,'map-landscape.png')});
  assert.deepEqual(errors,[]);assert.ok(requests.every(url=>url.startsWith(origin+'/')));
@@ -55,7 +56,7 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator('svg a').count(),3);
  await page.setViewportSize({width:740,height:330});await page.waitForTimeout(250);
  assert.ok((await page.locator('#map').boundingBox()).height>=80);
- assert.ok((await page.locator('#map').boundingBox()).height>200);
+ assert.ok((await page.locator('#map').boundingBox()).height>=270);
  await page.locator('#details-button').click();
  const panel=await page.locator('#detail').boundingBox();assert.ok(panel.y+panel.height<=331);
  assert.ok(panel.height<=149);

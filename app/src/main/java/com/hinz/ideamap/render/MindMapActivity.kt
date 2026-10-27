@@ -56,17 +56,17 @@ class MindMapActivity : ComponentActivity() {
         toolbar.addView(Button(this).apply {
             id = R.id.map_back; text = "← Saved test"; isAllCaps = false
             setTextColor(Color.rgb(40, 103, 82)); setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(0, dp(52), 1f))
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
         jsonButton = Button(this).apply {
             id = R.id.map_json; text = "JSON"; isAllCaps = false; isEnabled = false
             setOnClickListener { showJson() }
         }
-        toolbar.addView(jsonButton, LinearLayout.LayoutParams(dp(76), dp(52)))
+        toolbar.addView(jsonButton, LinearLayout.LayoutParams(dp(76), dp(48)))
         reload = Button(this).apply {
             id = R.id.map_reload; text = "Reload"; isAllCaps = false; isEnabled = false
             setOnClickListener { openMap() }
         }
-        toolbar.addView(reload, LinearLayout.LayoutParams(dp(88), dp(52)))
+        toolbar.addView(reload, LinearLayout.LayoutParams(dp(88), dp(48)))
         root.addView(toolbar)
         status = TextView(this).apply {
             id = R.id.map_status; text = "Preparing saved map…"; textSize = 14f
@@ -101,6 +101,7 @@ class MindMapActivity : ComponentActivity() {
         if (closed || failed) return
         failed = true
         status.setTextColor(Color.rgb(164, 61, 55))
+        status.visibility = View.VISIBLE
         status.text = "$code: $message"
     }
     private fun releaseWeb() {
@@ -111,7 +112,7 @@ class MindMapActivity : ComponentActivity() {
     private fun showJson() {
         val text = savedJson ?: return
         releaseWeb(); frame.removeAllViews(); failed = false
-        status.setTextColor(Color.rgb(40, 103, 82)); status.text = "Saved JSON · offline · tap Reload for the map"
+        status.setTextColor(Color.rgb(40, 103, 82)); status.visibility = View.VISIBLE; status.text = "Saved JSON · offline · tap Reload for the map"
         val scroll = ScrollView(this)
         scroll.addView(TextView(this).apply {
             this.text = text; textSize = 14f; setTextColor(Color.rgb(32, 60, 48))
@@ -124,7 +125,7 @@ class MindMapActivity : ComponentActivity() {
     private fun openMap() {
         val data = payload ?: return
         releaseWeb(); frame.removeAllViews(); loaded = false; failed = false
-        status.setTextColor(Color.rgb(40, 103, 82)); status.text = "Loading offline map…"
+        status.setTextColor(Color.rgb(40, 103, 82)); status.visibility = View.VISIBLE; status.text = "Loading offline map…"
         try {
             val view = WebView(this)
             web = view
@@ -192,6 +193,7 @@ class MindMapActivity : ComponentActivity() {
                         if (web !== view || closed || failed) return@evaluateJavascript
                         if (result == "\"true\"") {
                             loaded = true; status.text = "Offline map · screenshots enabled"
+                            status.visibility = View.GONE
                         } else if (result == "\"error\"") fail("MAP_RENDER", "This map could not be drawn. View JSON or try Reload.")
                     }
                     handler.postDelayed(this, 300)

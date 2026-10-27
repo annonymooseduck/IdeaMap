@@ -11,3 +11,12 @@ main{flex:1 1 0%;min-height:0;position:relative;overflow:hidden}#map{position:ab
 blockquote{margin:8px 0;padding-left:10px;border-left:3px solid #74a88b;white-space:pre-wrap;overflow-wrap:anywhere}
 #warning{color:#a43d37}#related{font-size:13px}summary{cursor:pointer;padding:10px 0;min-height:44px;font-weight:600}
 ul{padding-left:20px}#toggle{float:right;margin:0 0 6px 8px}.error{color:#a43d37!important}
+
+/* Short, wide screens keep the title and controls in one row. */
+@media (orientation:landscape) and (min-width:600px) and (max-height:500px){
+ header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px;padding:4px 12px}
+ h1{font-size:16px}nav{margin:0;gap:6px}nav button{padding:6px 10px}
+ #status{grid-column:1/-1;margin:4px 0}
+ html[data-ready="true"] #status:not(.error){display:none}
+}
+
