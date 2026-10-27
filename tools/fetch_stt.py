@@ -34,5 +34,5 @@ def fetch(entry):
             if attempt == 2: raise
             time.sleep(2 ** attempt)
 with ThreadPoolExecutor(max_workers=2) as pool:
-    list(pool.map(fetch, manifest['files']))
+    list(pool.map(fetch, [entry for entry in manifest['files'] if entry['path'].endswith('.aar')]))
 print('Offline STT dependencies ready.')

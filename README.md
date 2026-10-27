@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.4.3** adds interactive offline mind maps for saved synthetic Gemini results. Recording,
+**0.5.0** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
 playback, list deletion and offline Whisper transcription remain local. Kotlin,
 Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
 
@@ -13,7 +13,7 @@ Reported benchmark: two minutes of audio transcribed in six seconds, about 900 M
 highest sampled app memory, no coarse battery-percentage change. Whisper base int8
 remains the selected default. These are one reported run, not separate one/five-minute measurements.
 
-Milestone 3 passed the owner's full checklist on 0.3.0 with the default gemini-3.5-flash-lite. Milestone 4 rendering is implemented and awaiting phone acceptance. Open **Gemini test
+Milestone 3 passed the owner's full checklist on 0.3.0 with the default gemini-3.5-flash-lite. Milestone 4 passed phone acceptance on 0.4.3. Milestone 5 is ready for phone benchmarking, not yet accepted. Open **Gemini test
 lab**, enter your own key, save settings, choose a fictional example, review its text,
 and tap **Send fictional text to Google once**. A validated JSON result is saved and
 displayed as text. Tap **Open mind map · offline** to view its cached hierarchy.
@@ -26,7 +26,7 @@ to recordings or the session repository. The synthetic repository also rejects r
 whose text differs from the fixture. There is no editable note input or real-session
 send action. Real audio/transcripts stay local until Milestone 6 redaction and approval.
 
-Requests go only to https://generativelanguage.googleapis.com over TLS. API keys go
+Gemini requests go only to https://generativelanguage.googleapis.com over TLS. Separately, explicit model downloads use pinned Hugging Face URLs and HTTPS CDN redirects, without notes, transcripts or API keys. API keys go
 in the x-goog-api-key header, never the URL, result database or logs. No HTTP logging,
 analytics, redirects or automatic repeat requests are enabled. Each saved test has
 one durable READY -> SENDING claim. Success, invalid output, failure and interrupted
@@ -68,7 +68,7 @@ test; changing settings affects newly created tests.
 ## Record and transcribe
 
 Record, stop, open the note and tap Transcribe. Whisper base multilingual int8 is
-bundled and works offline. PCM16 mono WAV capture requests 16 kHz and falls back
+downloaded once from **Local models** and then works offline. The first upgrade from a bundled-model version needs one download; subsequent app updates reuse it. PCM16 mono WAV capture requests 16 kHz and falls back
 to 48/44.1 kHz. A foreground microphone service writes incrementally; recovery
 repairs complete samples after interruption and never restarts capture automatically.
 
@@ -92,16 +92,16 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Install over the existing app using the same signing key; do not uninstall to update.
-Pinned Gradle 8.13, AGP 8.13.2, Kotlin 2.3.21, Compose BOM 2025.12.00, Room 2.8.4,
+Pinned Gradle 8.13, AGP 8.13.2, Kotlin 2.3.21, Compose BOM 2025.12.00, Room 2.8.5,
 Retrofit 2.11.0 and OkHttp 4.12.0. Minimum API 29, compile/target 36, arm64-v8a only.
-Model/runtime inputs are checksum-verified downloads ignored by Git. No API key is
+The build fetch script now downloads only the sherpa runtime AAR. ModelCatalog pins phone downloads by revision, size and SHA-256; model weights are excluded from the APK. LiteRT-LM 0.18.1 is the cleanup runtime. Its Kotlin 2.4 stdlib metadata requires kotlin-metadata-jvm 2.4.0 on the Room annotation processor classpath. No API key is
 required to build. Host network tests use a local mock server and fake keys.
 
 `./gradlew connectedDebugAndroidTest` runs Room migration and isolated Keystore tests
 on a connected arm64 device. Device tests are compiled; execution requires a phone.
 Live Gemini access and device UI acceptance remain the owner's phone tests.
 
-[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.4.3_VERIFICATION.md)
+[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.5.0_VERIFICATION.md)
 · [Roadmap](docs/ROADMAP.md) · [Original architecture](docs/VOICE_TO_MAP_PLAN.md)
 · [Third-party notices](THIRD_PARTY_NOTICES.md).
 
@@ -158,3 +158,41 @@ on renderer JavaScript. There is no extra Gemini call. Screenshots are allowed h
 Android host tests are in MindMapActivityTest: ready state, native controls, screenshot
 flag, cached JSON fallback, reload/recreation and missing-data errors. Run with a
 connected device; they are not substitutes for the owner's physical phone retest.
+
+## Local models and cleanup (Milestone 5)
+
+Open Local models, download Whisper base (161 MB) and the default cleanup candidate,
+Qwen3 1.7B INT4 (977 MB). Qwen3 4B mixed INT4 (2,659 MB) is an optional larger
+candidate, not a recommended default until phone comparison. Pick the model there.
+Downloads are explicit foreground-service GET requests, cancellable with progress.
+The client has no access to note repositories or Gemini credentials. HTTPS redirects
+support Hugging Face's CDN; there are no uploads. Model files go to noBackupFilesDir,
+remain across app updates and are removed by uninstall/clear data or Remove model.
+The model-management screen can remove incomplete downloads too. Full verified files
+are reused on retry; an interrupted partial file restarts rather than resuming bytes.
+Disk space is checked; SHA-256 and exact size must match before atomic installation.
+Models are checked again before use. Failed/interrupted downloads cannot be loaded.
+
+After transcription completes, open the recording and choose Clean transcript locally.
+Cleanup runs on CPU through one engine owner thread, separately from STT/recording.
+Short text chunks bound context (500 characters for 1.7B, 200 for 4B); each completed
+draft section is saved in Room v4's new cleanup table. Raw transcript/audio are never
+overwritten. A new run starts from raw text. Interrupted work is marked on startup,
+with its draft retained. Use raw transcript explicitly selects the original, retaining
+any cleanup draft for comparison. Cleanup does not connect real sessions to Gemini.
+
+Thinking is disabled, output is capped, and a completion marker plus conservative
+word-order, number/negation and length checks reject obvious rewrites/truncation.
+These checks do not prove meaning preservation: compare output against raw text.
+Initialization, cancellation, timeout or memory failures retain the original. Stop is
+honoured after initialization; generation requests cancellation at 120 seconds per
+chunk and waits for native completion before freeing memory. This is not a hard
+process-kill deadline. Engine and conversation resources are closed before another
+processing stage becomes available. The UI reports elapsed time, sampled PSS and
+coarse battery change; available-memory thresholds are conservative starting guards,
+not measured peak requirements (2,500 MiB / 5,500 MiB).
+
+Runtime API: https://ai.google.dev/edge/litert-lm/android
+Model provenance: https://huggingface.co/litert-community/Qwen3-1.7B and
+https://huggingface.co/litert-community/Qwen3-4B (Apache 2.0).
+Do not start Milestone 6 until the owner reports the phone results.

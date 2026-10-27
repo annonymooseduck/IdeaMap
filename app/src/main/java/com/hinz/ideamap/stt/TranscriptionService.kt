@@ -85,7 +85,7 @@ class TranscriptionService : Service() {
             var peakMemory = maxOf(session.transcriptionMemoryKb, Debug.getPss())
             PcmChunkReader(File(session.audioPath), session.sampleRate).use { reader ->
                 require(session.transcribedFrames <= reader.totalFrames) { "Saved progress does not match the recording." }
-                WhisperEngine(assets).use { engine ->
+                WhisperEngine(app.models.verify(com.hinz.ideamap.models.ModelCatalog.speech)).use { engine ->
                     peakMemory = maxOf(peakMemory, Debug.getPss())
                     TranscriptionBus.state.value = TranscriptionUiState(id, if (cancelled) TranscriptionPhase.STOPPING else TranscriptionPhase.RUNNING, (session.transcribedFrames * 100 / reader.totalFrames).toInt())
                     val result = TranscriptionRunner().run(reader, engine, session.rawTranscript.orEmpty(), session.transcribedFrames,

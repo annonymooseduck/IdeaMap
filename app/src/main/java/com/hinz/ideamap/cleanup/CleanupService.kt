@@ -1,0 +1,101 @@
+package com.hinz.ideamap.cleanup
+
+import android.app.*
+import android.content.*
+import android.content.pm.ServiceInfo
+import android.os.*
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.hinz.ideamap.*
+import com.hinz.ideamap.audio.*
+import com.hinz.ideamap.stt.TranscriptionBus
+import com.hinz.ideamap.models.*
+import com.hinz.ideamap.data.TranscriptionStatus
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.File
+import java.util.concurrent.Executors
+
+data class CleanupState(val id:String?=null,val message:String?=null){val busy get()=id!=null}
+object CleanupBus {val state=MutableStateFlow(CleanupState())}
+class CleanupController(private val context:Context) {
+    fun start(id:String,model:String) {
+        if(CleanupBus.state.value.busy || TranscriptionBus.state.value.busy || CaptureBus.state.value.phase!=CapturePhase.IDLE || DownloadBus.state.value.busy)return
+        CleanupBus.state.value=CleanupState(id,"Loading cleanup model… Stop takes effect after model initialization.")
+        try{ContextCompat.startForegroundService(context,Intent(context,CleanupService::class.java).putExtra("session",id).putExtra("model",model))}
+        catch(_:Exception){CleanupBus.state.value=CleanupState(message="Cannot start local cleanup. Your transcript is kept.")}
+    }
+    fun stop(){context.startService(Intent(context,CleanupService::class.java).setAction("STOP"))}
+}
+class CleanupService:Service() {
+    private val dispatcher=Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val scope=CoroutineScope(SupervisorJob()+dispatcher)
+    private var job:Job?=null
+    @Volatile private var stopped=false
+    private var destroyed=false
+    override fun onBind(intent:Intent?)=null
+    override fun onCreate(){super.onCreate();getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("cleanup","Local cleanup",NotificationManager.IMPORTANCE_LOW))}
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
+        if(intent?.action=="STOP"){stopped=true;if(job==null)stopSelf();else CleanupBus.state.value=CleanupBus.state.value.copy(message="Stopping cleanup… Raw transcript is kept.");return START_NOT_STICKY}
+        if(job!=null)return START_NOT_STICKY
+        val id=intent?.getStringExtra("session");val model=ModelCatalog.cleanup.find{it.id==intent?.getStringExtra("model")}
+        if(id==null || model==null || CaptureBus.state.value.phase!=CapturePhase.IDLE || TranscriptionBus.state.value.busy){CleanupBus.state.value=CleanupState();stopSelf();return START_NOT_STICKY}
+        try {
+            startForeground(5,notification("Loading cleanup model…"),if(Build.VERSION.SDK_INT>=35)ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            job=scope.launch{process(id,model)}
+        }catch(_:Exception){CleanupBus.state.value=CleanupState(message="Cannot start cleanup service. Raw transcript is kept.");stopSelf()}
+        return START_NOT_STICKY
+    }
+    private fun battery()=getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf{it in 0..100}
+    private suspend fun process(id:String,model:LocalModel){
+        val app=application as IdeaMapApp;var result:CleanupResult?=null;var error:String?=null
+        val started=SystemClock.elapsedRealtime()
+        val lock=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"IdeaMap:Cleanup").apply{setReferenceCounted(false)}
+        var peak=0L
+        val monitor=scope.launch{while(isActive){peak=maxOf(peak,Debug.getPss());delay(1000)}}
+        try {
+            lock.acquire(10*60_000L);app.ready.await()
+            val session=checkNotNull(app.repository.get(id))
+            check(session.transcriptionStatus==TranscriptionStatus.DONE){"Finish transcription before cleanup."}
+            val raw=checkNotNull(session.rawTranscript);val chunks=CleanupRules.chunks(raw,if(model==ModelCatalog.large)200 else 500)
+            result=CleanupResult(id,"RUNNING",model.id,raw,totalChunks=chunks.size,batteryStart=battery())
+            app.cleanup.save(result)
+            val memory=ActivityManager.MemoryInfo();getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+            check(!memory.lowMemory && memory.availMem>=model.minimumRam){"Not enough available RAM for this cleanup model. Choose the smaller model or use raw transcript."}
+            val path=app.models.verify(model)
+            check(!stopped){"Cleanup stopped. Raw transcript is kept."}
+            LocalCleanupEngine(File(path,"model.litertlm").absolutePath,cacheDir.absolutePath,if(model==ModelCatalog.large)2048 else 4096).use{engine ->
+                val text=mutableListOf<String>()
+                for((index,chunk) in chunks.withIndex()){
+                    check(!stopped){"Cleanup stopped. Raw transcript is kept."}
+                    val message="Cleaning section ${index+1} of ${chunks.size} on this phone"
+                    CleanupBus.state.value=CleanupState(id,message)
+                    if(!destroyed)getSystemService(NotificationManager::class.java).notify(5,notification(message))
+                    text+=engine.clean(chunk){stopped}
+                    result=checkNotNull(result).copy(cleanText=text.joinToString("\n\n"),completedChunks=index+1,elapsedMs=SystemClock.elapsedRealtime()-started,memoryKb=peak,batteryEnd=battery())
+                    app.cleanup.save(checkNotNull(result));lock.acquire(10*60_000L)
+                }
+            }
+            check(!stopped){"Cleanup stopped. Raw transcript is kept."}
+            result=checkNotNull(result).copy(status="DONE")
+        }catch(e:Exception){error=if(e is com.google.ai.edge.litertlm.LiteRtLmJniException) "Local cleanup failed. Try a smaller model or use raw transcript." else e.message?:"Cleanup failed. Raw transcript is kept."}
+        catch(_:OutOfMemoryError){error="Not enough memory. Use raw transcript or choose a smaller model."}
+        catch(_:LinkageError){error="This phone could not load the cleanup runtime. Raw transcript is kept."}
+        finally{
+            monitor.cancel()
+            try{result?.let{app.cleanup.save(it.copy(status=if(error!=null)if(stopped)"CANCELLED" else "FAILED" else "DONE",error=error,elapsedMs=SystemClock.elapsedRealtime()-started,memoryKb=peak,batteryEnd=battery()))}}
+            catch(_:Exception){error="Could not save cleanup status. Reopen the app; raw transcript is kept."}
+            if(lock.isHeld)lock.release()
+            withContext(Dispatchers.Main){CleanupBus.state.value=CleanupState(message=error);if(!destroyed){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}}
+            dispatcher.close()
+        }
+    }
+    private fun notification(message:String):Notification {
+        val open=PendingIntent.getActivity(this,50,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
+        val stop=PendingIntent.getService(this,51,Intent(this,javaClass).setAction("STOP"),PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this,"cleanup").setSmallIcon(R.drawable.ic_mic).setContentTitle("Local transcript cleanup").setContentText(message)
+            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).addAction(0,"Stop",stop).build()
+    }
+    override fun onTimeout(startId:Int,fgsType:Int){stopped=true;stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}
+    override fun onDestroy(){destroyed=true;stopped=true;if(job==null)dispatcher.close();super.onDestroy()}
+}

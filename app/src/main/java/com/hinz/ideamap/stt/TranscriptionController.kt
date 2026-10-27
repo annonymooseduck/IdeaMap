@@ -20,7 +20,9 @@ object TranscriptionBus { val state = MutableStateFlow(TranscriptionUiState()) }
 class TranscriptionController(private val context: Context) {
     @MainThread
     fun start(id: String) {
+        if (com.hinz.ideamap.cleanup.CleanupBus.state.value.busy || com.hinz.ideamap.models.DownloadBus.state.value.busy) return
         if (CaptureBus.state.value.phase != CapturePhase.IDLE || TranscriptionBus.state.value.busy) return
+        if (!(context.applicationContext as com.hinz.ideamap.IdeaMapApp).models.ready(com.hinz.ideamap.models.ModelCatalog.speech)) { TranscriptionBus.state.value = TranscriptionUiState(error = "Download Whisper base in Local models first."); return }
         TranscriptionBus.state.value = TranscriptionUiState(id, TranscriptionPhase.STARTING)
         try { ContextCompat.startForegroundService(context, Intent(context, TranscriptionService::class.java).putExtra(TranscriptionService.SESSION, id)) }
         catch (e: Exception) { TranscriptionBus.state.value = TranscriptionUiState(error = e.message ?: "Cannot start local transcription.") }

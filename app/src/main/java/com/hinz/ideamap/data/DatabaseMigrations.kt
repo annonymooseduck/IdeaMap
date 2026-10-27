@@ -22,3 +22,9 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         db.execSQL("CREATE TABLE IF NOT EXISTS synthetic_tests (id TEXT NOT NULL, fixtureId TEXT NOT NULL, inputText TEXT NOT NULL, model TEXT NOT NULL, createdAt INTEGER NOT NULL, status TEXT NOT NULL, resultJson TEXT, warnings TEXT, error TEXT, PRIMARY KEY(id))")
     }
 }
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS cleanup (sessionId TEXT NOT NULL, status TEXT NOT NULL, model TEXT NOT NULL, input TEXT NOT NULL, cleanText TEXT NOT NULL, completedChunks INTEGER NOT NULL, totalChunks INTEGER NOT NULL, elapsedMs INTEGER NOT NULL, memoryKb INTEGER NOT NULL, batteryStart INTEGER, batteryEnd INTEGER, error TEXT, PRIMARY KEY(sessionId), FOREIGN KEY(sessionId) REFERENCES sessions(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+    }
+}

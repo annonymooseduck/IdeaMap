@@ -14,13 +14,17 @@ class IdeaMapApp : Application() {
     lateinit var geminiSettings: GeminiSettings; private set
     lateinit var syntheticRepository: SyntheticRepository; private set
     lateinit var geminiController: GeminiController; private set
+    lateinit var cleanup: com.hinz.ideamap.cleanup.CleanupDao; private set
+    lateinit var models: com.hinz.ideamap.models.ModelStore; private set
     override fun onCreate() {
         super.onCreate()
-        val database = Room.databaseBuilder(this, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+        models = com.hinz.ideamap.models.ModelStore(File(noBackupFilesDir,"models"))
+        val database = Room.databaseBuilder(this, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+        cleanup = database.cleanup()
         repository = SessionRepository(database.sessions(), File(filesDir, "recordings"))
         geminiSettings = GeminiSettings(this)
         syntheticRepository = SyntheticRepository(database.syntheticTests(), geminiSettings, GeminiClient())
-        ready = scope.async { repository.recoverInterrupted(); syntheticRepository.recover() }
+        ready = scope.async { repository.recoverInterrupted(); syntheticRepository.recover(); cleanup.recover() }
         geminiController = GeminiController(syntheticRepository, scope, ready)
     }
 }

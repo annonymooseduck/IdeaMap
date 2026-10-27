@@ -1,23 +1,23 @@
 package com.hinz.ideamap.stt
 
-import android.content.res.AssetManager
+import java.io.File
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 
-class WhisperEngine(assets: AssetManager) : SpeechEngine {
+class WhisperEngine(directory: File) : SpeechEngine {
     companion object { const val MODEL_ID = "whisper-base-int8-bb53ee2-sherpa-2.0.0" }
-    private val recognizer = OfflineRecognizer(assetManager = assets, config = OfflineRecognizerConfig(
+    private val recognizer = OfflineRecognizer(assetManager = null, config = OfflineRecognizerConfig(
         featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
         modelConfig = OfflineModelConfig(
             whisper = OfflineWhisperModelConfig(
-                encoder = "whisper-base/base-encoder.int8.onnx",
-                decoder = "whisper-base/base-decoder.int8.onnx",
+                encoder = File(directory, "base-encoder.int8.onnx").absolutePath,
+                decoder = File(directory, "base-decoder.int8.onnx").absolutePath,
                 language = "", task = "transcribe", tailPaddings = 300,
             ),
-            tokens = "whisper-base/base-tokens.txt",
+            tokens = File(directory, "base-tokens.txt").absolutePath,
             modelType = "whisper", provider = "cpu",
             numThreads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4),
         ),

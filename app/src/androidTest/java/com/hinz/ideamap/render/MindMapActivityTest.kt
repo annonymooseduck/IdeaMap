@@ -38,7 +38,7 @@ class MindMapActivityTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val app = context.applicationContext as IdeaMapApp
         app.ready.await()
-        val db = Room.databaseBuilder(context, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+        val db = Room.databaseBuilder(context, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
         val id = "map-host-test-" + UUID.randomUUID()
         val json = """{"title":"Garden","summary":"A fictional garden.","nodes":[{"id":"n1","label":"Garden","detail":"Fictional example","tier":0,"parent_id":null,"tags":[],"source_quote":"garden"}],"cross_links":[],"gaps":[],"suggested_layout":"mind_map"}"""
         try {

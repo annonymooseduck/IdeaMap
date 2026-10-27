@@ -12,13 +12,13 @@ android {
         minSdk = 29
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.4.3"
+        versionCode = 11
+        versionName = "0.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         javaCompileOptions { annotationProcessorOptions { arguments["room.schemaLocation"] = "$projectDir/schemas" } }
     }
     buildFeatures { compose = true }
-    androidResources { noCompress += "onnx" }
+    androidResources { ignoreAssetsPattern = "!.svn:!.git:!whisper-base" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -27,6 +27,7 @@ android {
 // Use the installed JDK to compile Java 17 bytecode without downloading another JDK.
 kotlin { jvmToolchain(21); compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
@@ -39,19 +40,21 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.core:core-ktx:1.17.0")
-    implementation("androidx.room:room-runtime:2.8.4")
-    implementation("androidx.room:room-ktx:2.8.4")
-    kapt("androidx.room:room-compiler:2.8.4")
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    kapt("androidx.room:room-compiler:2.8.5")
+    // LiteRT-LM uses Kotlin 2.4 metadata; Room must read that newer stdlib metadata.
+    kapt("org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
-    androidTestImplementation("androidx.room:room-testing:2.8.4")
+    androidTestImplementation("androidx.room:room-testing:2.8.5")
 }
 
 tasks.register("checkSttInputs") {
     doLast {
-        listOf("libs/sherpa-onnx-2.0.0.aar", "src/main/assets/whisper-base/base-encoder.int8.onnx", "src/main/assets/whisper-base/base-decoder.int8.onnx", "src/main/assets/whisper-base/base-tokens.txt").forEach {
+        listOf("libs/sherpa-onnx-2.0.0.aar").forEach {
             check(file(it).isFile) { "Missing offline STT dependency: $it. Run python tools/fetch_stt.py from the project root." }
         }
     }

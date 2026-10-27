@@ -49,6 +49,9 @@ fun IdeaMapScreen(app: IdeaMapApp) {
     val recorder = remember { ServiceRecorder(app) }
     val transcriber = remember { TranscriptionController(app) }
     val transcription by TranscriptionBus.state.collectAsStateWithLifecycle()
+    val cleanup by com.hinz.ideamap.cleanup.CleanupBus.state.collectAsStateWithLifecycle()
+    val download by com.hinz.ideamap.models.DownloadBus.state.collectAsStateWithLifecycle()
+    var showModels by rememberSaveable { mutableStateOf(false) }
     val capture by recorder.state.collectAsStateWithLifecycle()
     val sessions by app.repository.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
     var showGemini by rememberSaveable { mutableStateOf(false) }
@@ -64,7 +67,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
         catch (e: Exception) { initializationError = "Cannot open your recordings: ${e.message}. Reopen the app to retry." }
     }
     val recordingBusy = capture.phase != CapturePhase.IDLE
-    val busy = recordingBusy || transcription.busy
+    val busy = recordingBusy || transcription.busy || cleanup.busy || download.busy
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) recorder.start() else message = "Microphone permission is needed to record. Enable it in app settings."
     }
@@ -82,6 +85,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
     val pendingDelete = sessions.firstOrNull { it.id == pendingDeleteId }
     BackHandler(selectedId != null && !deleting) { selectedId = null }
     MaterialTheme(colorScheme = colors) {
+        if (showModels) { LocalModelsScreen(app, onBack = { showModels = false }); return@MaterialTheme }
         if (showGemini) { GeminiTestScreen(app, onBack = { showGemini = false }); return@MaterialTheme }
         if (pendingDelete != null) AlertDialog(
             onDismissRequest = { pendingDeleteId = null },
@@ -110,10 +114,11 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                     Spacer(Modifier.height(20.dp))
                     Text("IdeaMap", style = MaterialTheme.typography.headlineLarge)
                     TextButton(enabled = initialized && !busy && !deleting, onClick = { showGemini = true }) { Text("Gemini test lab · synthetic only") }
+                    TextButton(enabled = initialized && !deleting, onClick = { showModels = true }) { Text("Local models · download and manage") }
                     Text("A little space for your thoughts", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary)
                 }
                 item {
-                    val error = initializationError ?: message ?: transcription.error ?: capture.error
+                    val error = initializationError ?: message ?: cleanup.message?.takeIf { !cleanup.busy } ?: transcription.error ?: capture.error
                     if (error != null) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                         Column(Modifier.padding(16.dp)) {
                             Text(error)
@@ -122,6 +127,13 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                             }) { Text("Open app settings") }
                         }
                     }
+                }
+                if (cleanup.busy) item {
+                    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
+                        Text(cleanup.message ?: "Cleaning locally…")
+                        TextButton(onClick = { com.hinz.ideamap.cleanup.CleanupController(app).stop() }) { Text("Stop cleanup") }
+                        Text("Raw transcript is kept. You can lock the screen or leave the app.")
+                    } }
                 }
                 if (transcription.busy) item {
                     Card(Modifier.fillMaxWidth()) {
@@ -153,6 +165,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                         }
                     }
                     item { TranscriptPanel(selected, canStart = initialized && !busy && !deleting, onTranscribe = { message = null; transcriber.start(selected.id) }) }
+                    item { CleanupPanel(app, selected, canStart = initialized && !busy && !deleting, onModels = { showModels = true }) }
                 } else {
                     item {
                         Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -162,7 +175,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                                 if (recordingBusy) recorder.stop()
                                 else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) recorder.start()
                                 else permission.launch(Manifest.permission.RECORD_AUDIO)
-                            }, enabled = initialized && !transcription.busy && !deleting && capture.phase !in listOf(CapturePhase.STARTING, CapturePhase.STOPPING),
+                            }, enabled = initialized && !transcription.busy && !cleanup.busy && !download.busy && !deleting && capture.phase !in listOf(CapturePhase.STARTING, CapturePhase.STOPPING),
                                 shape = CircleShape, modifier = Modifier.size(156.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = if (recordingBusy) Color(0xFFA43D37) else MaterialTheme.colorScheme.primary)) {
                                 Text(when(capture.phase) { CapturePhase.IDLE -> "Record"; CapturePhase.STARTING -> "Starting…"; CapturePhase.RECORDING -> "Stop"; CapturePhase.STOPPING -> "Saving…" }, style = MaterialTheme.typography.titleLarge)

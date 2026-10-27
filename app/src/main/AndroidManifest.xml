@@ -18,6 +18,8 @@
             </intent-filter>
         </activity>
         <activity android:name=".render.MindMapActivity" android:exported="false" />
+        <service android:name=".cleanup.CleanupService" android:exported="false" android:foregroundServiceType="mediaProcessing|dataSync" />
+        <service android:name=".models.ModelDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".audio.RecordingService" android:exported="false"
             android:foregroundServiceType="microphone" android:stopWithTask="false" />
         <service android:name=".stt.TranscriptionService" android:exported="false"

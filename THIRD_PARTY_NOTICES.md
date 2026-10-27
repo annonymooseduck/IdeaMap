@@ -1,7 +1,7 @@
 # Speech engine and model notices
 
 IdeaMap bundles sherpa-onnx 2.0.0 (Apache-2.0), ONNX Runtime through its Android
-runtime (MIT), and converted/quantized OpenAI Whisper base model weights (MIT).
+runtime (MIT), and downloads converted/quantized OpenAI Whisper base model weights (MIT) on the phone.
 Upstream license texts are distributed in APK assets/licenses and in this source tree.
 
 - Runtime: https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.0
@@ -29,3 +29,13 @@ org.json:json:20240303 and MockWebServer are host-test-only dependencies, not bu
 Exact upstream licenses are bundled alongside the scripts in assets/mindmap/vendor.
 tools/markmap-vendor.json records package integrity and bundle SHA-256 hashes.
 markmap-lib also includes bundled dependencies; see its package/source for credits.
+
+## Local cleanup and downloaded weights (0.5.0)
+
+LiteRT-LM 0.18.1 (https://github.com/google-ai-edge/LiteRT-LM/tree/v0.18.1)
+is Apache-2.0. The Apache-2.0 text is included in assets/licenses/sherpa-onnx-LICENSE.txt.
+Qwen3 1.7B and 4B weights are Apache-2.0, downloaded separately from LiteRT Community's
+converted artifacts; upstream model notices are retained in assets/licenses/Qwen3-LICENSE.txt.
+Sources: https://huggingface.co/Qwen/Qwen3-1.7B and https://huggingface.co/Qwen/Qwen3-4B.
+Exact artifact revisions, filenames, sizes and SHA-256 checksums are in ModelCatalog.kt.
+No cleanup weights are downloaded on the build laptop or committed to Git.

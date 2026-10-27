@@ -19,7 +19,7 @@ object CaptureBus { val state = MutableStateFlow(CaptureState()) }
 class ServiceRecorder(private val context: Context) : Recorder {
     override val state: StateFlow<CaptureState> = CaptureBus.state
     override fun start() {
-        if (TranscriptionBus.state.value.busy) return
+        if (TranscriptionBus.state.value.busy || com.hinz.ideamap.cleanup.CleanupBus.state.value.busy) return
         if (!CaptureBus.state.compareAndSet(state.value.takeIf { it.phase == CapturePhase.IDLE } ?: return,
                 CaptureState(CapturePhase.STARTING))) return
         try { ContextCompat.startForegroundService(context, Intent(context, RecordingService::class.java)) }

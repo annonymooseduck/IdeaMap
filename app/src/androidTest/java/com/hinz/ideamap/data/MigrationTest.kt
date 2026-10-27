@@ -18,7 +18,7 @@ class MigrationTest {
             old.execSQL("INSERT INTO sessions VALUES ('existing', 123, '/existing.wav', 16000, 1000, 'RECORDED', NULL, 1, 16)")
             old.version = 1
         }
-        val database = Room.databaseBuilder(context, IdeaMapDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+        val database = Room.databaseBuilder(context, IdeaMapDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
         try {
             val kept = database.sessions().get("existing")!!
             val synthetic = SyntheticTest("test", "garden-v1", "fictional test", "gemini-test", 1)
@@ -38,6 +38,12 @@ class MigrationTest {
             database.sessions().recoverTranscriptions()
             assertEquals("Retained words", database.sessions().get("existing")!!.rawTranscript)
             assertEquals(TranscriptionStatus.INTERRUPTED, database.sessions().get("existing")!!.transcriptionStatus)
+            database.cleanup().save(com.hinz.ideamap.cleanup.CleanupResult("existing", status="RUNNING", input="Retained words",cleanText="Retained words"))
+            database.cleanup().recover()
+            assertEquals("INTERRUPTED", database.cleanup().get("existing")!!.status)
+            assertEquals("Retained words", database.sessions().get("existing")!!.rawTranscript)
+            assertEquals(1, database.sessions().delete("existing"))
+            assertNull(database.cleanup().get("existing"))
         } finally { database.close(); context.deleteDatabase(name) }
     }
 }
