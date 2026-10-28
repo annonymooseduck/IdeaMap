@@ -1,9 +1,19 @@
-# IdeaMap 0.5.1 — models and local cleanup
+# IdeaMap 0.5.2 — models and local cleanup
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
 
-## First retest for cleanup rejection
+## First retest for missing completion marker
+
+- Retry the same one-minute note. A word-for-word echo should keep the original
+  transcript without a missing-marker warning and show “no edits returned”.
+- Your previously downloaded models should still be installed.
+- Check the complete ending of the note and original paragraph formatting.
+- Try a filler-heavy note too: cleanup should remove fillers or clearly flag a
+  rejected edit. An unchanged result alone does not demonstrate cleanup quality.
+- Report any remaining section warning; then continue the five-minute benchmark.
+
+## Previous cleanup-rejection checks
 
 - Previously downloaded models must remain installed; no redownload is needed.
 - Retry cleanup on the same 24-second note.

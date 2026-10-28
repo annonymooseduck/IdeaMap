@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.5.1** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
+**0.5.2** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
 playback, list deletion and offline Whisper transcription remain local. Kotlin,
 Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
 
@@ -101,7 +101,7 @@ required to build. Host network tests use a local mock server and fake keys.
 on a connected arm64 device. Device tests are compiled; execution requires a phone.
 Live Gemini access and device UI acceptance remain the owner's phone tests.
 
-[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.5.1_VERIFICATION.md)
+[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.5.2_VERIFICATION.md)
 · [Roadmap](docs/ROADMAP.md) · [Original architecture](docs/VOICE_TO_MAP_PLAN.md)
 · [Third-party notices](THIRD_PARTY_NOTICES.md).
 
@@ -208,3 +208,17 @@ reductions can exceed 50%; substantive heavy deletions, additions, reordered wor
 number/negation changes and incomplete responses remain rejected. Runtime errors
 and cancellation still stop the job. Exact output from the reported 24-second failure
 was unavailable, so the changed prompt still requires phone testing.
+
+## Unchanged cleanup responses (0.5.2)
+
+The one-minute phone test on 0.5.1 completed two sections in 22 seconds, with
+2,352 MB highest sampled app memory and battery 96%→96% (coarse). Both responses
+were rejected for a missing end marker; counts were 96→96 and 40→40 words.
+Screenshots showed the first response echoing the transcript inside quotation marks.
+Word-count equality alone is insufficient, so 0.5.2 checks the entire ordered token
+sequence. If it matches exactly after case/apostrophe normalization, it keeps the
+original section byte-for-byte instead of using model formatting. This safe no-edit
+path does not require a marker. Changed markerless text still falls back with review.
+When all sections remain unchanged, the exact complete raw transcript is retained,
+and the UI says no edits were returned. Models and database schema are unchanged.
+The 24-second note passed on 0.5.1; 0.5.2 one-minute retest is still pending.

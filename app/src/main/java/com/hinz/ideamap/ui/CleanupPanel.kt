@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
         result?.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         if(!result?.cleanText.isNullOrBlank()){
-            Text(when(result?.status){"DONE"->"Cleaned text · review against original";"REVIEW"->"Text for review · flagged sections kept original";else->"Saved cleanup draft · not selected for use"})
+            Text(when(result?.status){"DONE"->if(result.cleanText==result.input)"Original text retained · no edits returned" else "Cleaned text · review against original";"REVIEW"->"Text for review · flagged sections kept original";else->"Saved cleanup draft · not selected for use"})
             SelectionContainer{Text(result!!.cleanText)}
         }
         if(result!=null && result.elapsedMs>0){

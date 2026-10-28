@@ -27,7 +27,10 @@ object CleanupRules {
         val clean=s.removeSuffix(END).trim()
         val input=tokens(raw);val output=tokens(clean)
         fun reject(reason:String):Nothing=throw CleanupRejected(clean,"$reason Input: ${input.size} words; model output: ${output.size} words.")
-        if(!s.endsWith(END)) reject("Qwen did not finish the section.")
+        // A complete word-for-word echo needs no model edit. Keep original punctuation,
+        // spacing and case rather than adopting any model formatting or quote wrapper.
+        if(input.isNotEmpty() && output==input) return raw
+        if(!s.endsWith(END)) reject("Qwen omitted the completion marker for changed text.")
         if(clean.isBlank() || output.isEmpty()) reject("Qwen returned no usable text.")
         if(output.size>input.size) reject("Qwen added text instead of only cleaning it.")
         var position=0

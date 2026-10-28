@@ -65,7 +65,7 @@ class CleanupService:Service() {
             val path=app.models.verify(model)
             check(!stopped){"Cleanup stopped. Raw transcript is kept."}
             LocalCleanupEngine(File(path,"model.litertlm").absolutePath,cacheDir.absolutePath,if(model==ModelCatalog.large)2048 else 4096).use{engine ->
-                val text=mutableListOf<String>(); val warnings=mutableListOf<String>()
+                val text=mutableListOf<String>(); val warnings=mutableListOf<String>(); var edited=false
                 for((index,chunk) in chunks.withIndex()){
                     check(!stopped){"Cleanup stopped. Raw transcript is kept."}
                     val message="Cleaning section ${index+1} of ${chunks.size} on this phone"
@@ -73,9 +73,10 @@ class CleanupService:Service() {
                     if(!destroyed)getSystemService(NotificationManager::class.java).notify(5,notification(message))
                     val section=cleanSection(engine,chunk){stopped}
                     text+=section.text
+                    edited=edited || section.text!=chunk
                     if(section.warning!=null)warnings+="Section ${index+1}: ${section.warning} Original text kept."
                     if(section.rejected!=null && result?.rejectedPreview==null)result=checkNotNull(result).copy(rejectedPreview="Original section:\n$chunk\n\nRejected Qwen output (not used):\n${section.rejected.take(4000)}")
-                    result=checkNotNull(result).copy(cleanText=text.joinToString("\n\n"),reviewNotes=warnings.takeIf{it.isNotEmpty()}?.joinToString("\n"),completedChunks=index+1,elapsedMs=SystemClock.elapsedRealtime()-started,memoryKb=peak,batteryEnd=battery())
+                    result=checkNotNull(result).copy(cleanText=if(index==chunks.lastIndex && !edited)raw else text.joinToString("\n\n"),reviewNotes=warnings.takeIf{it.isNotEmpty()}?.joinToString("\n"),completedChunks=index+1,elapsedMs=SystemClock.elapsedRealtime()-started,memoryKb=peak,batteryEnd=battery())
                     app.cleanup.save(checkNotNull(result));lock.acquire(10*60_000L)
                 }
             }
