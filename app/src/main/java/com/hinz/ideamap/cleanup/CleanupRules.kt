@@ -23,7 +23,7 @@ object CleanupRules {
     private fun tokens(s:String)=words.findAll(s).map { it.value.lowercase().replace('’','\'') }.toList()
 
     fun validate(raw:String,reply:String):String {
-        val s=reply.trim()
+        val s=CleanupResponseFormat.normalize(reply)
         val clean=s.removeSuffix(END).trim()
         val input=tokens(raw);val output=tokens(clean)
         fun reject(reason:String):Nothing=throw CleanupRejected(clean,"$reason Input: ${input.size} words; model output: ${output.size} words.")

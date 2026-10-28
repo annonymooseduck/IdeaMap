@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.5.2** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
+**0.5.3** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
 playback, list deletion and offline Whisper transcription remain local. Kotlin,
 Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
 
@@ -101,7 +101,7 @@ required to build. Host network tests use a local mock server and fake keys.
 on a connected arm64 device. Device tests are compiled; execution requires a phone.
 Live Gemini access and device UI acceptance remain the owner's phone tests.
 
-[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.5.2_VERIFICATION.md)
+[Phone checklist](PHONE_TEST_CHECKLIST.md) · [Verification](docs/V0.5.3_VERIFICATION.md)
 · [Roadmap](docs/ROADMAP.md) · [Original architecture](docs/VOICE_TO_MAP_PLAN.md)
 · [Third-party notices](THIRD_PARTY_NOTICES.md).
 
@@ -222,3 +222,25 @@ path does not require a marker. Changed markerless text still falls back with re
 When all sections remain unchanged, the exact complete raw transcript is retained,
 and the UI says no edits were returned. Models and database schema are unchanged.
 The 24-second note passed on 0.5.1; 0.5.2 one-minute retest is still pending.
+
+## Copyable diagnostics and quoted responses (0.5.3)
+
+Each recording's Local cleanup panel has Copy debug report. It copies the full raw
+transcript, cleanup input/result, all saved warnings/rejected output, states, models,
+elapsed time, sampled PSS, battery figures, app version and device/Android version.
+It excludes audio bytes, private file paths and Gemini settings/keys. Copying is an
+explicit user action; the app sends nothing. Clipboard content is marked sensitive
+to suppress Android's content preview. Reports over 100,000 UTF-16 units are split
+at safe Unicode boundaries into numbered clipboard parts; paste each before the next.
+There is no silent text truncation. Older runs still contain only the first saved
+rejected preview (previously capped at 4,000 characters); new runs retain all rejected
+sections in the existing local diagnostic field, without a schema change.
+
+Screenshots of the longer recording showed JSON-string escapes such as literal
+backslash-n being counted as words. The validator now decodes exactly one complete,
+valid JSON string before checking content. Plain text escapes are untouched; malformed
+or extra trailing JSON is not normalized. An end marker can be inside the JSON string
+or directly after it. Changed output still needs the marker and all existing content
+checks; this does not assume every flagged section is only a formatting issue.
+No raw screenshot transcript or screenshots are committed. Phone quality tests remain
+pending; a full pasted report makes further diagnosis possible without screenshots.

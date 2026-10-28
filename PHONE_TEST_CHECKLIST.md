@@ -1,9 +1,22 @@
-# IdeaMap 0.5.2 — models and local cleanup
+# IdeaMap 0.5.3 — models and local cleanup
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
 
-## First retest for missing completion marker
+## First retest for copy report and escaped text
+
+- Open the five-minute recording. Under Local cleanup, tap **Copy debug report**.
+  Paste into a text field/chat and check raw text, result, warnings and benchmarks.
+  The report includes your transcript: paste only a note you want to share.
+- Retry cleanup, then copy again. New runs retain every rejected section; older
+  results cannot recover rejected outputs that were never saved.
+- A JSON-quoted unchanged response with escaped newlines should no longer trigger
+  an extra-word warning. Changed text can still be flagged for review.
+- Check normal clipboard confirmation, Unicode and paragraph breaks. If a report
+  is unusually large, paste each numbered part before copying the next part.
+- Downloaded models remain installed; no additional model download is needed.
+
+## Previous retest for missing completion marker
 
 - Retry the same one-minute note. A word-for-word echo should keep the original
   transcript without a missing-marker warning and show “no edits returned”.

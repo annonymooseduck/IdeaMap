@@ -12,15 +12,39 @@ import com.hinz.ideamap.cleanup.*
 import com.hinz.ideamap.data.*
 import com.hinz.ideamap.models.ModelCatalog
 import kotlinx.coroutines.launch
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
+import android.os.PersistableBundle
 
 @Composable fun CleanupPanel(app:IdeaMapApp,session:Session,canStart:Boolean,onModels:()->Unit){
     val results by app.cleanup.observe().collectAsStateWithLifecycle(initialValue=emptyList())
     val result=results.firstOrNull{it.sessionId==session.id}
     val model=ModelCatalog.cleanup.find{it.id==app.getSharedPreferences("local-models",0).getString("cleanup",ModelCatalog.small.id)}?:ModelCatalog.small
     var showRejected by remember(session.id){mutableStateOf(false)}
+    var reportParts by remember(session.id){mutableStateOf<List<String>>(emptyList())}
+    var nextPart by remember(session.id){mutableIntStateOf(0)}
+    var copyMessage by remember(session.id){mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope();var saving by remember{mutableStateOf(false)};var error by remember{mutableStateOf<String?>(null)}
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Local cleanup",style=MaterialTheme.typography.titleLarge)
+        OutlinedButton(onClick={
+            try{
+                val parts=reportParts.ifEmpty {
+                    val version=app.packageManager.getPackageInfo(app.packageName,0).versionName ?: "unknown"
+                    DebugReport.parts(DebugReport.build(session,result,version,"${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"))
+                }
+                val index=if(reportParts.isEmpty())0 else nextPart
+                val text=if(parts.size==1)parts[index] else "IdeaMap debug report — part ${index+1}/${parts.size}\n"+parts[index]
+                val clip=ClipData.newPlainText("IdeaMap debug report",text)
+                clip.description.extras=PersistableBundle().apply{putBoolean("android.content.extra.IS_SENSITIVE",true)}
+                app.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                if(index+1<parts.size){reportParts=parts;nextPart=index+1;copyMessage="Copied part ${index+1}/${parts.size}. Paste it before copying the next part."}
+                else{reportParts=emptyList();nextPart=0;copyMessage=if(parts.size==1)"Debug report copied. Paste it into the chat." else "Final part copied. Paste it to complete the report."}
+            }catch(_:Exception){copyMessage="Could not copy the report. Please try again."}
+        }){Text(if(reportParts.isEmpty())"Copy debug report" else "Copy next part (${nextPart+1}/${reportParts.size})")}
+        Text("Includes this recording's raw transcript, cleanup text and saved diagnostics.",style=MaterialTheme.typography.bodySmall)
+        copyMessage?.let{Text(it)}
         Text("${model.label} · CPU · original transcript always kept")
         Text("Cleanup removes fillers and false starts. Review both versions: a small model can still change meaning. Nothing here is sent to Gemini.")
         TextButton(onClick=onModels,enabled=canStart && !saving){Text("Choose / download cleanup model")}

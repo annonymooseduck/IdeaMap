@@ -75,7 +75,7 @@ class CleanupService:Service() {
                     text+=section.text
                     edited=edited || section.text!=chunk
                     if(section.warning!=null)warnings+="Section ${index+1}: ${section.warning} Original text kept."
-                    if(section.rejected!=null && result?.rejectedPreview==null)result=checkNotNull(result).copy(rejectedPreview="Original section:\n$chunk\n\nRejected Qwen output (not used):\n${section.rejected.take(4000)}")
+                    if(section.rejected!=null)result=checkNotNull(result).copy(rejectedPreview=listOfNotNull(result?.rejectedPreview,"Section ${index+1} — original:\n$chunk\n\nRejected Qwen output (not used):\n${section.rejected}").joinToString("\n\n---\n\n"))
                     result=checkNotNull(result).copy(cleanText=if(index==chunks.lastIndex && !edited)raw else text.joinToString("\n\n"),reviewNotes=warnings.takeIf{it.isNotEmpty()}?.joinToString("\n"),completedChunks=index+1,elapsedMs=SystemClock.elapsedRealtime()-started,memoryKb=peak,batteryEnd=battery())
                     app.cleanup.save(checkNotNull(result));lock.acquire(10*60_000L)
                 }
