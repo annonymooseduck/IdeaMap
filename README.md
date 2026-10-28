@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.5.3** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
+**0.5.4** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
 playback, list deletion and offline Whisper transcription remain local. Kotlin,
 Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
 
@@ -244,3 +244,14 @@ or directly after it. Changed output still needs the marker and all existing con
 checks; this does not assume every flagged section is only a formatting issue.
 No raw screenshot transcript or screenshots are committed. Phone quality tests remain
 pending; a full pasted report makes further diagnosis possible without screenshots.
+
+
+### 0.5.4 cleanup boundary update
+
+Cleanup sections prefer sentence and paragraph boundaries within the existing size
+budget, falling back to word boundaries for long sentences. Joining input sections
+still reproduces every original character. Without a completion marker, only reduced
+adjacent runs of yeah/um/uh/erm/er are accepted, with at least one copy retained and
+every other word/run unchanged. Numbers, negation, distinct-word loss and reordering
+still fail validation. No model, backend, database or privacy changes.
+See [0.5.4 verification](docs/V0.5.4_VERIFICATION.md); phone quality testing is pending.

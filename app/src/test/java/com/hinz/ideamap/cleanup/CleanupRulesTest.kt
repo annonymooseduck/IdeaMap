@@ -38,4 +38,22 @@ class CleanupRulesTest {
         val result=cleanSection(engine,raw){false};assertEquals(raw,result.text);assertNotNull(result.warning)
     }
     @Test fun punctuationOnlyOutputCannotBypassMarker(){assertThrows(CleanupRejected::class.java){CleanupRules.validate("...","!")}}
+    @Test fun prefersSentenceBoundaryBeforeIncompleteNextSentence(){
+        val raw="Bring chairs. But I am bringing tables tomorrow."
+        val chunks=CleanupRules.chunks(raw,22)
+        assertEquals("Bring chairs. ",chunks.first());assertEquals(raw,chunks.joinToString(""))
+        assertTrue(chunks.all{it.length<=22})
+    }
+    @Test fun fallsBackForLongUnpunctuatedSpeech(){
+        val raw="bring chairs and tables and flowers tomorrow";val chunks=CleanupRules.chunks(raw,12)
+        assertEquals(raw,chunks.joinToString(""));assertTrue(chunks.all{it.length<=12})
+    }
+    @Test fun repeatedFillerMayShrinkWithoutMarker(){assertEquals("Bring chairs. Yeah.",CleanupRules.validate("Bring chairs. Yeah. Yeah. Yeah.","Bring chairs. Yeah."))}
+    @Test fun repeatedFillerCannotDisappear(){assertThrows(CleanupRejected::class.java){CleanupRules.validate("Bring chairs. Yeah. Yeah.","Bring chairs.")}}
+    @Test fun repeatedFillerCannotHideMissingSentenceTail(){assertThrows(CleanupRejected::class.java){CleanupRules.validate("Yeah yeah bring chairs. But I am", "Yeah bring chairs.")}}
+    @Test fun repeatedNumbersAndNegationsStillRequireMarker(){
+        for(word in listOf("12","no","not","never","chairs")) assertThrows(CleanupRejected::class.java){CleanupRules.validate("$word $word tomorrow", "$word tomorrow")}
+    }
+    @Test fun fillerRemovalCannotReorderRuns(){assertThrows(CleanupRejected::class.java){CleanupRules.validate("Yeah yeah bring chairs tomorrow", "Yeah tomorrow bring chairs")}}
+    @Test fun isolatedFillersStillRequireMarker(){assertThrows(CleanupRejected::class.java){CleanupRules.validate("Um bring chairs", "Bring chairs")}}
 }

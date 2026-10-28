@@ -6,13 +6,19 @@ class CleanupRejected(val candidate: String, reason: String) : IllegalArgumentEx
 object CleanupRules {
     const val END = "<END_CLEAN>"
     fun chunks(text:String,limit:Int=500):List<String> {
+        require(limit >= 2) { "Section limit must be at least two characters." }
         require(text.isNotBlank()) { "There is no transcript to clean." }
         val result=mutableListOf<String>(); var start=0
         while(start<text.length) {
             var end=minOf(start+limit,text.length)
             if(end<text.length) {
-                val boundary=text.lastIndexOfAny(charArrayOf(' ','\n'),end)
-                if(boundary>start) end=boundary+1
+                // Prefer the last sentence/paragraph boundary within the budget.
+                // Whitespace belongs to the preceding chunk so joining is lossless.
+                val sentence=Regex("[.!?][\\\"’”']?\\s+|\\n[ \\t]*\\n").findAll(text.substring(start,end))
+                    .lastOrNull()?.range?.last?.plus(start+1)
+                val boundary=text.lastIndexOfAny(charArrayOf(' ','\n'),end-1)
+                if(sentence!=null) end=sentence
+                else if(boundary>start) end=boundary+1
                 else if(Character.isHighSurrogate(text[end-1])) end--
             }
             result+=text.substring(start,end);start=end
@@ -22,6 +28,24 @@ object CleanupRules {
     private val words=Regex("[\\p{L}\\p{N}]+(?:['’][\\p{L}]+)?")
     private fun tokens(s:String)=words.findAll(s).map { it.value.lowercase().replace('’','\'') }.toList()
 
+    // A missing marker never permits deleting a distinct word or an entire run.
+    // Only fewer copies of an immediately repeated discourse filler are allowed.
+    private fun onlyRepeatedFillersRemoved(input:List<String>,output:List<String>):Boolean {
+        fun runs(words:List<String>):List<Pair<String,Int>> {
+            val result=mutableListOf<Pair<String,Int>>()
+            for(word in words) {
+                if(result.lastOrNull()?.first==word) result[result.lastIndex]=word to result.last().second+1
+                else result+=word to 1
+            }
+            return result
+        }
+        val before=runs(input);val after=runs(output)
+        return before.isNotEmpty() && before.size==after.size && before.zip(after).all { (a,b) ->
+            a.first==b.first && (a.second==b.second ||
+                (a.first in setOf("yeah","um","uh","erm","er") && b.second in 1 until a.second))
+        }
+    }
+
     fun validate(raw:String,reply:String):String {
         val s=CleanupResponseFormat.normalize(reply)
         val clean=s.removeSuffix(END).trim()
@@ -30,7 +54,7 @@ object CleanupRules {
         // A complete word-for-word echo needs no model edit. Keep original punctuation,
         // spacing and case rather than adopting any model formatting or quote wrapper.
         if(input.isNotEmpty() && output==input) return raw
-        if(!s.endsWith(END)) reject("Qwen omitted the completion marker for changed text.")
+        if(!s.endsWith(END) && !onlyRepeatedFillersRemoved(input,output)) reject("Qwen omitted the completion marker for changed text.")
         if(clean.isBlank() || output.isEmpty()) reject("Qwen returned no usable text.")
         if(output.size>input.size) reject("Qwen added text instead of only cleaning it.")
         var position=0

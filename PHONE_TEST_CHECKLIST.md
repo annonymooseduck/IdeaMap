@@ -1,9 +1,19 @@
-# IdeaMap 0.5.3 — models and local cleanup
+# IdeaMap 0.5.4 — models and local cleanup
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
 
-## First retest for copy report and escaped text
+## First retest for sentence boundaries and repetitions
+
+- Retry cleanup on the existing five-minute recording, then copy the debug report.
+- Section counts may change: sentence/paragraph boundaries are now preferred.
+- Confirm no distinct words disappear, including unfinished sentence endings.
+- A missing completion marker permits only reducing adjacent copies of yeah/um/uh/erm/er,
+  retaining at least one copy of each run. Other missing-word changes remain flagged.
+- Repeat a short personal voice note to check practical cleanup quality.
+- CPU processing and downloaded models are unchanged. M5 quality gate remains open.
+
+## Previous retest for copy report and escaped text
 
 - Open the five-minute recording. Under Local cleanup, tap **Copy debug report**.
   Paste into a text field/chat and check raw text, result, warnings and benchmarks.
