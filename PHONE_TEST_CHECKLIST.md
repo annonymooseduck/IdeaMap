@@ -1,9 +1,23 @@
-# IdeaMap 0.5.4 — models and local cleanup
+# IdeaMap 0.5.5 — models and local cleanup
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
 
-## First retest for sentence boundaries and repetitions
+## First retest for useful edits and section formatting
+
+- Retry cleanup on the existing one-minute repetition recording; copy its report.
+- Check whether repeated words/phrases are reduced while facts remain intact.
+- Retry the longer note; section boundaries must not add blank lines or break a
+  continued sentence into a new paragraph. Original paragraph breaks should remain.
+- Optional synthetic spoken fixture: "Um we need need chairs, chairs, chairs for
+  the room. The next step the next step the next step is to call Maya. Bring twelve
+  chairs, not twenty. But I am". Check the raw transcription first, then cleanup.
+- A second control: "It was very, very important. I had had enough." Repetition
+  that conveys emphasis or grammar should remain. Review all edits manually.
+- Prompt efficacy has NOT been verified by unit tests; this phone comparison is
+  required. Models and CPU backend unchanged; M5 remains open.
+
+## Previous retest for sentence boundaries and repetitions
 
 - Retry cleanup on the existing five-minute recording, then copy the debug report.
 - Section counts may change: sentence/paragraph boundaries are now preferred.

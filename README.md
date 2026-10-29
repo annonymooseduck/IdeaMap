@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.5.4** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
+**0.5.5** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
 playback, list deletion and offline Whisper transcription remain local. Kotlin,
 Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
 
@@ -255,3 +255,14 @@ adjacent runs of yeah/um/uh/erm/er are accepted, with at least one copy retained
 every other word/run unchanged. Numbers, negation, distinct-word loss and reordering
 still fail validation. No model, backend, database or privacy changes.
 See [0.5.4 verification](docs/V0.5.4_VERIFICATION.md); phone quality testing is pending.
+
+
+### 0.5.5 cleanup prompt and formatting experiment
+
+Send plain transcript text instead of a JSON string. The revised prompt demonstrates
+single-word and phrase repetition removal, preservation of emphasis/grammar, and
+retention of unfinished thoughts. This is a prompt experiment, not demonstrated
+model-quality improvement; on-phone inference comparison remains required.
+All validators remain unchanged. Section assembly restores original edge whitespace
+and concatenates sections without inventing paragraph breaks. Existing saved results
+are unchanged until cleanup is rerun. See [verification](docs/V0.5.5_VERIFICATION.md).
