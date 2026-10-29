@@ -4,9 +4,14 @@ import com.google.ai.edge.litertlm.*
 import kotlinx.coroutines.*
 
 /** All engine/conversation operations run on the service's single owner dispatcher. */
-class LocalCleanupEngine(path:String,cache:String,contextTokens:Int=4096):CleanupEngine {
-    private val engine=Engine(EngineConfig(modelPath=path,backend=Backend.CPU(threadCount=4),maxNumTokens=contextTokens,cacheDir=cache))
-    init { engine.initialize() }
+class LocalCleanupEngine(path:String,cache:String,contextTokens:Int=4096,preferGpu:Boolean=true):CleanupEngine {
+    private val choice=CleanupBackend.create(preferGpu){gpu ->
+        val candidate=Engine(EngineConfig(modelPath=path,backend=if(gpu)Backend.GPU() else Backend.CPU(threadCount=4),maxNumTokens=contextTokens,cacheDir=cache))
+        try{candidate.initialize();candidate}catch(e:Throwable){try{candidate.close()}catch(_:Throwable){};throw e}
+    }
+    private val engine=choice.value
+    val backend get()=choice.name
+    val backendNote get()=choice.note
     override suspend fun clean(text:String,cancelled:()->Boolean):String = CleanupRules.validate(text,generate(text,cancelled))
     suspend fun generate(text:String,cancelled:()->Boolean,trace:(String)->Unit={}):String {
         val config=ConversationConfig(systemInstruction=Contents.of(CleanupPrompt.system),

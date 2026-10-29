@@ -19,7 +19,7 @@ class IdeaMapApp : Application() {
     override fun onCreate() {
         super.onCreate()
         models = com.hinz.ideamap.models.ModelStore(File(noBackupFilesDir,"models"))
-        val database = Room.databaseBuilder(this, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+        val database = Room.databaseBuilder(this, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
         cleanup = database.cleanup()
         repository = SessionRepository(database.sessions(), File(filesDir, "recordings"))
         geminiSettings = GeminiSettings(this)

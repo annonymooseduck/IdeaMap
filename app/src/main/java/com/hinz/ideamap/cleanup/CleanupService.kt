@@ -59,13 +59,15 @@ class CleanupService:Service() {
             val session=checkNotNull(app.repository.get(id))
             check(session.transcriptionStatus==TranscriptionStatus.DONE){"Finish transcription before cleanup."}
             val raw=checkNotNull(session.rawTranscript);val chunks=CleanupRules.chunks(raw,if(model==ModelCatalog.large)200 else 500)
-            result=CleanupResult(id,"RUNNING",model.id,raw,totalChunks=chunks.size,batteryStart=battery())
+            result=CleanupResult(id,"RUNNING",model.id,raw,totalChunks=chunks.size,batteryStart=battery(),backend="Not initialized")
             app.cleanup.save(result)
             val memory=ActivityManager.MemoryInfo();getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
             check(!memory.lowMemory && memory.availMem>=model.minimumRam){"Not enough available RAM for this cleanup model. Choose the smaller model or use raw transcript."}
             val path=app.models.verify(model)
             check(!stopped){"Cleanup stopped. Raw transcript is kept."}
-            LocalCleanupEngine(File(path,"model.litertlm").absolutePath,cacheDir.absolutePath,if(model==ModelCatalog.large)2048 else 4096).use{engine ->
+            LocalCleanupEngine(File(path,"model.litertlm").absolutePath,cacheDir.absolutePath,if(model==ModelCatalog.large)2048 else 4096,preferGpu=getSharedPreferences("local-models",0).getBoolean("gpu",true)).use{engine ->
+                result=checkNotNull(result).copy(backend=engine.backend,backendNote=engine.backendNote)
+                app.cleanup.save(checkNotNull(result))
                 val text=mutableListOf<String>(); val warnings=mutableListOf<String>(); var edited=false
                 for((index,chunk) in chunks.withIndex()){
                     check(!stopped){"Cleanup stopped. Raw transcript is kept."}
@@ -106,12 +108,13 @@ class CleanupService:Service() {
     private suspend fun runSynthetic(model:LocalModel){
         val app=application as IdeaMapApp
         val version=packageManager.getPackageInfo(packageName,0).versionName
-        saveDiagnostic("IdeaMap synthetic cleanup test · $version\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE}\nModel: ${model.id}; CPU 4 threads; max output tokens: 800; thinking disabled\nRun started: ${java.time.Instant.now()}\nRUNNING — if no final status follows, this run was interrupted.\nSystem prompt:\n${CleanupPrompt.system}\n")
+        saveDiagnostic("IdeaMap synthetic cleanup test · $version\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE}\nModel: ${model.id}; requested backend: ${if(getSharedPreferences("local-models",0).getBoolean("gpu",true)) "GPU (CPU fallback)" else "CPU 4 threads"}; max output tokens: 800; thinking disabled\nRun started: ${java.time.Instant.now()}\nRUNNING — if no final status follows, this run was interrupted.\nSystem prompt:\n${CleanupPrompt.system}\n")
         val memory=ActivityManager.MemoryInfo();getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
         check(!memory.lowMemory && memory.availMem>=model.minimumRam){"Not enough available RAM for synthetic cleanup test."}
         val path=app.models.verify(model)
         check(!stopped){"Synthetic test stopped."}
-        LocalCleanupEngine(File(path,"model.litertlm").absolutePath,cacheDir.absolutePath,if(model==ModelCatalog.large)2048 else 4096).use{engine ->
+        LocalCleanupEngine(File(path,"model.litertlm").absolutePath,cacheDir.absolutePath,if(model==ModelCatalog.large)2048 else 4096,preferGpu=getSharedPreferences("local-models",0).getBoolean("gpu",true)).use{engine ->
+            saveDiagnostic(diagnosticText+"Actual backend: ${engine.backend}\nBackend note: ${engine.backendNote ?: "none"}\n")
             for((index,fixture) in CleanupDiagnostic.fixtures.withIndex()){
                 check(!stopped){"Synthetic test stopped."}
                 val message="Synthetic cleanup test ${index+1}/${CleanupDiagnostic.fixtures.size}"

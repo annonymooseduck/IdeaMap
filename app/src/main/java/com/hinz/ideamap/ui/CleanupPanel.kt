@@ -46,7 +46,7 @@ import android.os.PersistableBundle
         }){Text(if(reportParts.isEmpty())"Copy debug report" else "Copy next part (${nextPart+1}/${reportParts.size})")}
         Text("Includes this recording's raw transcript, cleanup text and saved diagnostics.",style=MaterialTheme.typography.bodySmall)
         copyMessage?.let{Text(it)}
-        Text("${model.label} · CPU · original transcript always kept")
+        Text("${model.label} · ${if(app.getSharedPreferences("local-models",0).getBoolean("gpu",true)) "GPU preferred" else "CPU"} · original transcript always kept")
         Text("Cleanup removes fillers and false starts. Review both versions: a small model can still change meaning. Nothing here is sent to Gemini.")
         TextButton(onClick=onModels,enabled=canStart && !saving){Text("Choose / download cleanup model")}
         if(session.transcriptionStatus==TranscriptionStatus.DONE && !session.rawTranscript.isNullOrBlank()){
@@ -71,6 +71,7 @@ import android.os.PersistableBundle
         }
         if(result!=null && result.elapsedMs>0){
             Text("${result.completedChunks}/${result.totalChunks} sections · ${duration(result.elapsedMs)} · highest sampled app memory ${result.memoryKb/1024} MB",style=MaterialTheme.typography.bodySmall)
+            Text("Backend: ${result.backend}${result.backendNote?.let{" · $it"} ?: ""}",style=MaterialTheme.typography.bodySmall)
             Text("Model: ${result.model}",style=MaterialTheme.typography.bodySmall)
             if(result.batteryStart!=null && result.batteryEnd!=null)Text("Battery ${result.batteryStart}% → ${result.batteryEnd}% (coarse)",style=MaterialTheme.typography.bodySmall)
         }

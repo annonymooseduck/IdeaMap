@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.5.6** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
+**0.5.7** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
 playback, list deletion and offline Whisper transcription remain local. Kotlin,
 Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
 
@@ -279,3 +279,17 @@ Reports persist atomically under noBackupFilesDir, separately from Room sessions
 No session text is read or overwritten by a synthetic run. Stop and the existing
 foreground service/busy guards apply. A new run replaces the previous test report.
 Model quality is still unverified; see [verification](docs/V0.5.6_VERIFICATION.md).
+
+
+### 0.5.7 GPU cleanup and verified disfluency edits
+
+Cleanup prefers GPU; Local models offers a CPU toggle. Failed GPU initialization
+closes the attempted engine and falls back to CPU. Generation failures retain the
+normal error/raw-text behavior; CPU can be selected explicitly for retry. Existing
+model downloads are reused, and STT remains CPU. Reports persist the initialized
+backend and fallback note in Room schema 6, with CPU retained for historical rows.
+Missing end markers no longer reject edits proven to remove only hesitation tokens
+or additional adjacent copies of retained phrases up to six words. Numbers/negations,
+selected meaningful repetitions and distinct content remain protected. This is still
+a review aid, not a guarantee of semantic equivalence. See
+[verification](docs/V0.5.7_VERIFICATION.md) for tests and pending phone benchmarks.

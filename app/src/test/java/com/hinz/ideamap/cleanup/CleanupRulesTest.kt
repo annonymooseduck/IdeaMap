@@ -33,7 +33,7 @@ class CleanupRulesTest {
     @Test fun unchangedEchoCannotChangePunctuationMeaning(){val raw="Let's eat, Maya!";assertEquals(raw,CleanupRules.validate(raw,"Let's eat Maya."))}
     @Test fun echoWithMarkerAlsoKeepsOriginalFormatting(){val raw="Call Maya.\n\nBring chairs.";assertEquals(raw,CleanupRules.validate(raw,"Call Maya. Bring chairs.<END_CLEAN>"))}
     @Test fun changedTextWithoutMarkerStillFallsBack()=kotlinx.coroutines.runBlocking {
-        val raw="Um call Maya tomorrow."
+        val raw="Please call Maya tomorrow."
         val engine=object:CleanupEngine{override suspend fun clean(text:String,cancelled:()->Boolean)=CleanupRules.validate(text,"Call Maya tomorrow.");override fun close(){}}
         val result=cleanSection(engine,raw){false};assertEquals(raw,result.text);assertNotNull(result.warning)
     }
@@ -52,8 +52,8 @@ class CleanupRulesTest {
     @Test fun repeatedFillerCannotDisappear(){assertThrows(CleanupRejected::class.java){CleanupRules.validate("Bring chairs. Yeah. Yeah.","Bring chairs.")}}
     @Test fun repeatedFillerCannotHideMissingSentenceTail(){assertThrows(CleanupRejected::class.java){CleanupRules.validate("Yeah yeah bring chairs. But I am", "Yeah bring chairs.")}}
     @Test fun repeatedNumbersAndNegationsStillRequireMarker(){
-        for(word in listOf("12","no","not","never","chairs")) assertThrows(CleanupRejected::class.java){CleanupRules.validate("$word $word tomorrow", "$word tomorrow")}
+        for(word in listOf("12","no","not","never")) assertThrows(CleanupRejected::class.java){CleanupRules.validate("$word $word tomorrow", "$word tomorrow")}
     }
     @Test fun fillerRemovalCannotReorderRuns(){assertThrows(CleanupRejected::class.java){CleanupRules.validate("Yeah yeah bring chairs tomorrow", "Yeah tomorrow bring chairs")}}
-    @Test fun isolatedFillersStillRequireMarker(){assertThrows(CleanupRejected::class.java){CleanupRules.validate("Um bring chairs", "Bring chairs")}}
+    @Test fun isolatedFillersAreVerified(){assertEquals("Bring chairs",CleanupRules.validate("Um bring chairs", "Bring chairs"))}
 }

@@ -25,6 +25,7 @@ import kotlinx.coroutines.*
     val capture by CaptureBus.state.collectAsStateWithLifecycle()
     val busy=download.busy || cleanup.busy || transcription.busy || capture.phase!=CapturePhase.IDLE
     val prefs=remember{app.getSharedPreferences("local-models",0)}
+    var gpu by remember{mutableStateOf(prefs.getBoolean("gpu",true))}
     var selected by remember{mutableStateOf(prefs.getString("cleanup",ModelCatalog.small.id))}
     var revision by remember{mutableIntStateOf(0)}
     var deleting by remember{mutableStateOf(false)}
@@ -34,6 +35,7 @@ import kotlinx.coroutines.*
         item{TextButton(onClick=onBack){Text("← IdeaMap")};Text("Local models",style=MaterialTheme.typography.headlineMedium)}
         item{Text("Download once, use offline. Models stay on this phone across app updates. Downloads use internet (Wi-Fi recommended); audio and transcripts are never uploaded. Clearing app data or uninstalling removes models too.")}
         item{Text("Whisper is unchanged. Cleanup models are trial candidates: start with 1.7B and compare its output with the raw transcript. 4B needs more free RAM and storage.")}
+        item{Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Switch(checked=gpu,enabled=!busy,onCheckedChange={gpu=it;prefs.edit().putBoolean("gpu",it).apply()});Text("Use GPU for cleanup")};Text("GPU is enabled by default. CPU is used if GPU initialization fails. Disable to compare speed or if GPU processing fails. Speech transcription stays on CPU.")}
         item{(error?:download.message)?.let{Text(it)}}
         for(model in ModelCatalog.all)item(key=model.id){
             val installed=remember(model.id,download,revision){app.models.ready(model)}

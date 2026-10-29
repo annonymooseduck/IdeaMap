@@ -28,22 +28,25 @@ object CleanupRules {
     private val words=Regex("[\\p{L}\\p{N}]+(?:['’][\\p{L}]+)?")
     private fun tokens(s:String)=words.findAll(s).map { it.value.lowercase().replace('’','\'') }.toList()
 
-    // A missing marker never permits deleting a distinct word or an entire run.
-    // Only fewer copies of an immediately repeated discourse filler are allowed.
-    private fun onlyRepeatedFillersRemoved(input:List<String>,output:List<String>):Boolean {
-        fun runs(words:List<String>):List<Pair<String,Int>> {
-            val result=mutableListOf<Pair<String,Int>>()
-            for(word in words) {
-                if(result.lastOrNull()?.first==word) result[result.lastIndex]=word to result.last().second+1
-                else result+=word to 1
+    // Verify a deletion-only alignment: hesitation sounds or extra adjacent copies
+    // of an already-retained phrase (up to six words). Never skip a distinct tail.
+    private fun verifiedDisfluencyEdit(input:List<String>,output:List<String>):Boolean {
+        if(output.isEmpty())return false
+        val protected=setOf("no","not","never","cannot","can't","don't","won't","without","isn't","wasn't","didn't","shouldn't","wouldn't","couldn't")
+        val meaningful=setOf("had","that","very","really","so","too","more","much")
+        val reachable=Array(input.size+1){BooleanArray(output.size+1)}
+        reachable[0][0]=true
+        for(i in input.indices)for(j in 0..output.size)if(reachable[i][j]){
+            if(j<output.size && input[i]==output[j])reachable[i+1][j+1]=true
+            if(input[i] in setOf("um","uh","erm","er"))reachable[i+1][j]=true
+            for(k in 1..minOf(6,i,j,input.size-i)){
+                val phrase=input.subList(i,i+k)
+                if(phrase.any{it in protected || it.any(Char::isDigit)})continue
+                if(phrase.any{it in meaningful})continue
+                if(phrase==input.subList(i-k,i) && phrase==output.subList(j-k,j))reachable[i+k][j]=true
             }
-            return result
         }
-        val before=runs(input);val after=runs(output)
-        return before.isNotEmpty() && before.size==after.size && before.zip(after).all { (a,b) ->
-            a.first==b.first && (a.second==b.second ||
-                (a.first in setOf("yeah","um","uh","erm","er") && b.second in 1 until a.second))
-        }
+        return reachable[input.size][output.size]
     }
 
     fun validate(raw:String,reply:String):String {
@@ -54,7 +57,8 @@ object CleanupRules {
         // A complete word-for-word echo needs no model edit. Keep original punctuation,
         // spacing and case rather than adopting any model formatting or quote wrapper.
         if(input.isNotEmpty() && output==input) return raw
-        if(!s.endsWith(END) && !onlyRepeatedFillersRemoved(input,output)) reject("Qwen omitted the completion marker for changed text.")
+        val verified=verifiedDisfluencyEdit(input,output)
+        if(!s.endsWith(END) && !verified) reject("Qwen omitted the completion marker for changed text.")
         if(clean.isBlank() || output.isEmpty()) reject("Qwen returned no usable text.")
         if(output.size>input.size) reject("Qwen added text instead of only cleaning it.")
         var position=0
@@ -71,7 +75,7 @@ object CleanupRules {
             for(word in tokens) if(word !in setOf("um","uh","erm","er") && result.lastOrNull()!=word) result+=word
             return result
         }
-        if(output.size*2<input.size && content(input)!=content(output)) reject("Qwen removed too much content.")
+        if(!verified && output.size*2<input.size && content(input)!=content(output)) reject("Qwen removed too much content.")
         return clean
     }
 }

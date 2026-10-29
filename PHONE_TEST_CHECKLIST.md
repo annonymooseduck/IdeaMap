@@ -1,9 +1,26 @@
-# IdeaMap 0.5.6 — models and local cleanup
+# IdeaMap 0.5.7 — models and local cleanup
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
 
-## First retest: synthetic cleanup diagnostics
+## First retest: GPU and verified repetition edits
+
+- Install over the existing app. Saved recordings and old cleanup results should remain;
+  old reports correctly retain CPU as their historical backend.
+- GPU cleanup is on by default. Keep Qwen 1.7B selected and run the synthetic test.
+- Copy its report. Check Actual backend: GPU (or CPU with a fallback explanation).
+- The word/phrase fixtures should accept the same valid outputs even without a marker.
+  The facts/unfinished-thought and meaningful-repetition controls should stay intact.
+- Retry the one-minute recording and copy its normal debug report; inspect all edits.
+- Optional comparison: Local models → switch Use GPU for cleanup off, rerun the same
+  synthetic test and copy its report. Turn GPU back on after comparison.
+- First GPU initialization may be slower because of compilation/cache creation.
+- If GPU inference fails after initialization, select CPU and retry; partial/raw data
+  remains. Automatic fallback is limited to initialization, not mid-generation retries.
+- Model files are reused; Whisper still uses CPU. No speed/quality gate is passed
+  until actual phone results are reviewed.
+
+## Previous retest: synthetic cleanup diagnostics
 
 - Install over the current app, then open any recording and its Local cleanup panel.
 - Keep Qwen 1.7B selected. Tap **Run synthetic cleanup test**. No new recording needed.

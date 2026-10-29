@@ -35,3 +35,10 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         db.execSQL("ALTER TABLE cleanup ADD COLUMN rejectedPreview TEXT")
     }
 }
+
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE cleanup ADD COLUMN backend TEXT NOT NULL DEFAULT 'CPU'")
+        db.execSQL("ALTER TABLE cleanup ADD COLUMN backendNote TEXT")
+    }
+}
