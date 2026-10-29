@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.5.7** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
+**0.5.8** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
 playback, list deletion and offline Whisper transcription remain local. Kotlin,
 Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
 
@@ -293,3 +293,14 @@ or additional adjacent copies of retained phrases up to six words. Numbers/negat
 selected meaningful repetitions and distinct content remain protected. This is still
 a review aid, not a guarantee of semantic equivalence. See
 [verification](docs/V0.5.7_VERIFICATION.md) for tests and pending phone benchmarks.
+
+
+### 0.5.8 controlled cleanup length experiment
+
+Synthetic suite length-position-v1 compares word/phrase repetitions alone and at
+either end of an identical longer paragraph, plus two preservation controls (eight
+cases). Each input is sent as one section; long inputs fit the 500-character budget.
+Reports include exact input length and reference comparisons ignoring whitespace/case.
+References are used only after generation, never in the request. Normal cleanup,
+prompt, GPU setting, validation and model files are unchanged. Phone results are
+pending; see [verification](docs/V0.5.8_VERIFICATION.md).

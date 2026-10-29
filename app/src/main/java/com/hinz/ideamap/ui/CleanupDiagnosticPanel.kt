@@ -28,7 +28,7 @@ import java.io.File
     OutlinedButton(enabled=canStart && !state.busy && app.models.ready(model),onClick={
         message=null;CleanupController(app).start("synthetic",model.id,synthetic=true)
     }){Text("Run synthetic cleanup test")}
-    Text("Tests four built-in examples using the selected model. Recordings and their cleanup results are unchanged.",style=MaterialTheme.typography.bodySmall)
+    Text("Tests eight built-in examples: the same repetitions alone and at either end of a longer paragraph, plus two preservation controls. Uses the selected model. Recordings and their cleanup results are unchanged.",style=MaterialTheme.typography.bodySmall)
     if(state.id=="synthetic"){
         Text(state.message ?: "Running synthetic test…")
         TextButton(onClick={CleanupController(app).stop()}){Text("Stop synthetic test")}

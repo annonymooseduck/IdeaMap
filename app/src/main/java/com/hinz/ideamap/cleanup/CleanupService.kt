@@ -108,7 +108,7 @@ class CleanupService:Service() {
     private suspend fun runSynthetic(model:LocalModel){
         val app=application as IdeaMapApp
         val version=packageManager.getPackageInfo(packageName,0).versionName
-        saveDiagnostic("IdeaMap synthetic cleanup test · $version\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE}\nModel: ${model.id}; requested backend: ${if(getSharedPreferences("local-models",0).getBoolean("gpu",true)) "GPU (CPU fallback)" else "CPU 4 threads"}; max output tokens: 800; thinking disabled\nRun started: ${java.time.Instant.now()}\nRUNNING — if no final status follows, this run was interrupted.\nSystem prompt:\n${CleanupPrompt.system}\n")
+        saveDiagnostic("IdeaMap synthetic cleanup test · $version\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE}\nModel: ${model.id}; requested backend: ${if(getSharedPreferences("local-models",0).getBoolean("gpu",true)) "GPU (CPU fallback)" else "CPU 4 threads"}; max output tokens: 800; thinking disabled\nSuite: ${CleanupDiagnostic.suite}; each case sent as one section, no chunking\nRun started: ${java.time.Instant.now()}\nRUNNING — if no final status follows, this run was interrupted.\nSystem prompt:\n${CleanupPrompt.system}\n")
         val memory=ActivityManager.MemoryInfo();getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
         check(!memory.lowMemory && memory.availMem>=model.minimumRam){"Not enough available RAM for synthetic cleanup test."}
         val path=app.models.verify(model)
@@ -120,13 +120,13 @@ class CleanupService:Service() {
                 val message="Synthetic cleanup test ${index+1}/${CleanupDiagnostic.fixtures.size}"
                 CleanupBus.state.value=CleanupState("synthetic",message)
                 if(!destroyed)getSystemService(NotificationManager::class.java).notify(5,notification(message))
-                saveDiagnostic(diagnosticText+"\n=== ${fixture.first} ===\nUser prompt:\n${CleanupPrompt.user(fixture.second)}\n")
+                saveDiagnostic(diagnosticText+"\n=== ${fixture.first} ===\nInput characters: ${fixture.second.length}\nUser prompt:\n${CleanupPrompt.user(fixture.second)}\n")
                 val trace=StringBuilder();val start=SystemClock.elapsedRealtime()
                 val response=try{engine.generate(fixture.second,{stopped}){trace.appendLine(it)}}
                 catch(e:Exception){saveDiagnostic(diagnosticText+"Callback fragments before failure (JSON escaped):\n$trace");throw e}
                 // Persist exact runtime output BEFORE any normalization or validation.
                 saveDiagnostic(diagnosticText+"Elapsed: ${SystemClock.elapsedRealtime()-start} ms\nRaw response (JSON escaped, before validation):\n${org.json.JSONObject.quote(response)}\nCallback fragments:\n$trace\n")
-                saveDiagnostic(diagnosticText+CleanupDiagnostic.evaluate(fixture.second,response)+"\n")
+                saveDiagnostic(diagnosticText+CleanupDiagnostic.comparison(index,response)+"\n"+CleanupDiagnostic.evaluate(fixture.second,response)+"\n")
             }
         }
     }

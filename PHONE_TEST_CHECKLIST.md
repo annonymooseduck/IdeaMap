@@ -1,9 +1,24 @@
-# IdeaMap 0.5.7 — models and local cleanup
+# IdeaMap 0.5.8 — models and local cleanup
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
 
-## First retest: GPU and verified repetition edits
+## First retest: short versus long synthetic inputs
+
+- Open any recording → Local cleanup, keep Qwen 1.7B and GPU selected.
+- Tap Run synthetic cleanup test. Wait for all eight cases to finish.
+- Tap Copy synthetic test report and paste into the chat. For multipart copies,
+  paste each part before copying the next. No new recording is required.
+- Confirm suite length-position-v1 and Actual backend: GPU in the report.
+- Compare each short case with its long/beginning and long/end partners. They use
+  identical repetition text and identical surrounding context, moved as a block.
+- The report includes character counts, exact responses, reference output/match and
+  validation outcomes. Reference edits are not sent to Qwen. A reference mismatch
+  is diagnostic evidence, not automatic proof the model response is wrong.
+- Verify the two preservation controls and that your recording results are unchanged.
+- M5 remains open; this experiment does not change normal cleanup behavior.
+
+## Previous retest: GPU and verified repetition edits
 
 - Install over the existing app. Saved recordings and old cleanup results should remain;
   old reports correctly retain CPU as their historical backend.
