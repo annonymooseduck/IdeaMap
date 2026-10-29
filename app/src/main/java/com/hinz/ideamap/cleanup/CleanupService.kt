@@ -58,8 +58,10 @@ class CleanupService:Service() {
             if(synthetic){runSynthetic(model);return}
             val session=checkNotNull(app.repository.get(id))
             check(session.transcriptionStatus==TranscriptionStatus.DONE){"Finish transcription before cleanup."}
-            val raw=checkNotNull(session.rawTranscript);val chunks=CleanupRules.chunks(raw,if(model==ModelCatalog.large)200 else 500)
-            result=CleanupResult(id,"RUNNING",model.id,raw,totalChunks=chunks.size,batteryStart=battery(),backend="Not initialized")
+            val raw=checkNotNull(session.rawTranscript)
+            val sentenceTrial=getSharedPreferences("local-models",0).getBoolean("sentence-trial",false)
+            val chunks=if(sentenceTrial)SentenceSections.split(raw) else CleanupRules.chunks(raw,if(model==ModelCatalog.large)200 else 500)
+            result=CleanupResult(id,"RUNNING",model.id,raw,totalChunks=chunks.size,batteryStart=battery(),backend="Not initialized",sectionMode=if(sentenceTrial)SentenceSections.mode else "Standard")
             app.cleanup.save(result)
             val memory=ActivityManager.MemoryInfo();getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
             check(!memory.lowMemory && memory.availMem>=model.minimumRam){"Not enough available RAM for this cleanup model. Choose the smaller model or use raw transcript."}

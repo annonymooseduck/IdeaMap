@@ -48,6 +48,7 @@ import android.os.PersistableBundle
         copyMessage?.let{Text(it)}
         Text("${model.label} · ${if(app.getSharedPreferences("local-models",0).getBoolean("gpu",true)) "GPU preferred" else "CPU"} · original transcript always kept")
         Text("Cleanup removes fillers and false starts. Review both versions: a small model can still change meaning. Nothing here is sent to Gemini.")
+        Text("Next run: ${if(app.getSharedPreferences("local-models",0).getBoolean("sentence-trial",false)) SentenceSections.mode else "Standard sections"}",style=MaterialTheme.typography.bodySmall)
         TextButton(onClick=onModels,enabled=canStart && !saving){Text("Choose / download cleanup model")}
         if(session.transcriptionStatus==TranscriptionStatus.DONE && !session.rawTranscript.isNullOrBlank()){
             Button(enabled=canStart && !saving && app.models.ready(model),onClick={CleanupController(app).start(session.id,model.id)}){Text(if(result==null)"Clean transcript locally" else "Retry cleanup from raw transcript")}
@@ -71,6 +72,7 @@ import android.os.PersistableBundle
         }
         if(result!=null && result.elapsedMs>0){
             Text("${result.completedChunks}/${result.totalChunks} sections · ${duration(result.elapsedMs)} · highest sampled app memory ${result.memoryKb/1024} MB",style=MaterialTheme.typography.bodySmall)
+            Text("Section mode: ${result.sectionMode}",style=MaterialTheme.typography.bodySmall)
             Text("Backend: ${result.backend}${result.backendNote?.let{" · $it"} ?: ""}",style=MaterialTheme.typography.bodySmall)
             Text("Model: ${result.model}",style=MaterialTheme.typography.bodySmall)
             if(result.batteryStart!=null && result.batteryEnd!=null)Text("Battery ${result.batteryStart}% → ${result.batteryEnd}% (coarse)",style=MaterialTheme.typography.bodySmall)

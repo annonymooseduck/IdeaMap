@@ -16,6 +16,7 @@ object DebugReport {
         if(cleanup==null){appendLine("\nCleanup: not run");return@buildString}
         appendLine("\n=== CLEANUP ===")
         appendLine("Model: ${cleanup.model}; backend: ${cleanup.backend}; state: ${cleanup.status}")
+        appendLine("Section mode: ${cleanup.sectionMode}")
         appendLine("Backend note: ${cleanup.backendNote ?: "none"}")
         appendLine("Sections: ${cleanup.completedChunks}/${cleanup.totalChunks}; elapsed: ${cleanup.elapsedMs} ms")
         appendLine("Highest sampled app PSS: ${cleanup.memoryKb/1024} MB; battery (coarse): ${cleanup.batteryStart ?: "unknown"}% → ${cleanup.batteryEnd ?: "unknown"}%")

@@ -1,9 +1,27 @@
-# IdeaMap 0.5.8 — models and local cleanup
+# IdeaMap 0.5.9 — models and local cleanup
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
 
-## First retest: short versus long synthetic inputs
+## First retest: sentence-by-sentence trial
+
+- Keep Qwen 1.7B and GPU selected. The new trial is off by default.
+- For a fresh baseline, run cleanup on the existing one-minute recording with the
+  trial off. Copy and paste its debug report before retrying: a retry replaces the
+  saved cleanup draft. The previous 14.2-second GPU run is also a useful baseline.
+- Open Choose / download cleanup model → enable Sentence-by-sentence cleanup trial.
+- Return to the recording, confirm Next run: Sentence trial, and Retry cleanup from
+  raw transcript. Use the normal Copy debug report button and paste the result.
+- Check repeated words/phrases, protected facts, paragraph spacing, section count,
+  timing and memory. Compare content against raw; do not infer success from DONE.
+- The synthetic test remains eight unchunked cases and does not exercise this trial.
+- Turning the switch off restores standard sections. The report records the mode
+  used for its saved run regardless of the current switch setting.
+- Splitting uses punctuation, not a linguistic sentence parser; abbreviations can
+  split early. Long/unpunctuated speech is capped at 200 characters with word fallback.
+- Models, prompt and validation unchanged. M5 remains open pending real-note results.
+
+## Previous retest: short versus long synthetic inputs
 
 - Open any recording → Local cleanup, keep Qwen 1.7B and GPU selected.
 - Tap Run synthetic cleanup test. Wait for all eight cases to finish.
