@@ -19,10 +19,10 @@ import java.util.concurrent.Executors
 data class CleanupState(val id:String?=null,val message:String?=null){val busy get()=id!=null}
 object CleanupBus {val state=MutableStateFlow(CleanupState())}
 class CleanupController(private val context:Context) {
-    fun start(id:String,model:String) {
+    fun start(id:String,model:String,synthetic:Boolean=false) {
         if(CleanupBus.state.value.busy || TranscriptionBus.state.value.busy || CaptureBus.state.value.phase!=CapturePhase.IDLE || DownloadBus.state.value.busy)return
         CleanupBus.state.value=CleanupState(id,"Loading cleanup model… Stop takes effect after model initialization.")
-        try{ContextCompat.startForegroundService(context,Intent(context,CleanupService::class.java).putExtra("session",id).putExtra("model",model))}
+        try{ContextCompat.startForegroundService(context,Intent(context,CleanupService::class.java).putExtra("session",id).putExtra("model",model).putExtra("synthetic",synthetic))}
         catch(_:Exception){CleanupBus.state.value=CleanupState(message="Cannot start local cleanup. Your transcript is kept.")}
     }
     fun stop(){context.startService(Intent(context,CleanupService::class.java).setAction("STOP"))}
@@ -42,12 +42,12 @@ class CleanupService:Service() {
         if(id==null || model==null || CaptureBus.state.value.phase!=CapturePhase.IDLE || TranscriptionBus.state.value.busy){CleanupBus.state.value=CleanupState();stopSelf();return START_NOT_STICKY}
         try {
             startForeground(5,notification("Loading cleanup model…"),if(Build.VERSION.SDK_INT>=35)ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-            job=scope.launch{process(id,model)}
+            job=scope.launch{process(id,model,intent.getBooleanExtra("synthetic",false))}
         }catch(_:Exception){CleanupBus.state.value=CleanupState(message="Cannot start cleanup service. Raw transcript is kept.");stopSelf()}
         return START_NOT_STICKY
     }
     private fun battery()=getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf{it in 0..100}
-    private suspend fun process(id:String,model:LocalModel){
+    private suspend fun process(id:String,model:LocalModel,synthetic:Boolean){
         val app=application as IdeaMapApp;var result:CleanupResult?=null;var error:String?=null
         val started=SystemClock.elapsedRealtime()
         val lock=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"IdeaMap:Cleanup").apply{setReferenceCounted(false)}
@@ -55,6 +55,7 @@ class CleanupService:Service() {
         val monitor=scope.launch{while(isActive){peak=maxOf(peak,Debug.getPss());delay(1000)}}
         try {
             lock.acquire(10*60_000L);app.ready.await()
+            if(synthetic){runSynthetic(model);return}
             val session=checkNotNull(app.repository.get(id))
             check(session.transcriptionStatus==TranscriptionStatus.DONE){"Finish transcription before cleanup."}
             val raw=checkNotNull(session.rawTranscript);val chunks=CleanupRules.chunks(raw,if(model==ModelCatalog.large)200 else 500)
@@ -87,11 +88,43 @@ class CleanupService:Service() {
         catch(_:LinkageError){error="This phone could not load the cleanup runtime. Raw transcript is kept."}
         finally{
             monitor.cancel()
+            if(synthetic)try{saveDiagnostic(diagnosticText+"\nRun status: ${if(error==null) "COMPLETED" else if(stopped) "STOPPED" else "FAILED"}\nError: ${error ?: "none"}\nTotal elapsed: ${SystemClock.elapsedRealtime()-started} ms; highest sampled app PSS: ${peak/1024} MB")}catch(_:Exception){error="Could not save synthetic test report."}
             try{result?.let{app.cleanup.save(it.copy(status=if(error!=null)if(stopped)"CANCELLED" else "FAILED" else it.status,error=error,elapsedMs=SystemClock.elapsedRealtime()-started,memoryKb=peak,batteryEnd=battery()))}}
             catch(_:Exception){error="Could not save cleanup status. Reopen the app; raw transcript is kept."}
             if(lock.isHeld)lock.release()
             withContext(Dispatchers.Main){CleanupBus.state.value=CleanupState(message=error);if(!destroyed){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}}
             dispatcher.close()
+        }
+    }
+    private var diagnosticText=""
+    private fun saveDiagnostic(text:String){
+        diagnosticText=text
+        val file=android.util.AtomicFile(File(noBackupFilesDir,"cleanup-synthetic.txt"))
+        val stream=file.startWrite()
+        try{stream.write(text.toByteArray(Charsets.UTF_8));file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
+    }
+    private suspend fun runSynthetic(model:LocalModel){
+        val app=application as IdeaMapApp
+        val version=packageManager.getPackageInfo(packageName,0).versionName
+        saveDiagnostic("IdeaMap synthetic cleanup test · $version\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE}\nModel: ${model.id}; CPU 4 threads; max output tokens: 800; thinking disabled\nRun started: ${java.time.Instant.now()}\nRUNNING — if no final status follows, this run was interrupted.\nSystem prompt:\n${CleanupPrompt.system}\n")
+        val memory=ActivityManager.MemoryInfo();getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        check(!memory.lowMemory && memory.availMem>=model.minimumRam){"Not enough available RAM for synthetic cleanup test."}
+        val path=app.models.verify(model)
+        check(!stopped){"Synthetic test stopped."}
+        LocalCleanupEngine(File(path,"model.litertlm").absolutePath,cacheDir.absolutePath,if(model==ModelCatalog.large)2048 else 4096).use{engine ->
+            for((index,fixture) in CleanupDiagnostic.fixtures.withIndex()){
+                check(!stopped){"Synthetic test stopped."}
+                val message="Synthetic cleanup test ${index+1}/${CleanupDiagnostic.fixtures.size}"
+                CleanupBus.state.value=CleanupState("synthetic",message)
+                if(!destroyed)getSystemService(NotificationManager::class.java).notify(5,notification(message))
+                saveDiagnostic(diagnosticText+"\n=== ${fixture.first} ===\nUser prompt:\n${CleanupPrompt.user(fixture.second)}\n")
+                val trace=StringBuilder();val start=SystemClock.elapsedRealtime()
+                val response=try{engine.generate(fixture.second,{stopped}){trace.appendLine(it)}}
+                catch(e:Exception){saveDiagnostic(diagnosticText+"Callback fragments before failure (JSON escaped):\n$trace");throw e}
+                // Persist exact runtime output BEFORE any normalization or validation.
+                saveDiagnostic(diagnosticText+"Elapsed: ${SystemClock.elapsedRealtime()-start} ms\nRaw response (JSON escaped, before validation):\n${org.json.JSONObject.quote(response)}\nCallback fragments:\n$trace\n")
+                saveDiagnostic(diagnosticText+CleanupDiagnostic.evaluate(fixture.second,response)+"\n")
+            }
         }
     }
     private fun notification(message:String):Notification {

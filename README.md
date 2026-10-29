@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.5.5** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
+**0.5.6** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
 playback, list deletion and offline Whisper transcription remain local. Kotlin,
 Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
 
@@ -266,3 +266,16 @@ model-quality improvement; on-phone inference comparison remains required.
 All validators remain unchanged. Section assembly restores original edge whitespace
 and concatenates sections without inventing paragraph breaks. Existing saved results
 are unchanged until cleanup is rerun. See [verification](docs/V0.5.5_VERIFICATION.md).
+
+
+### 0.5.6 synthetic cleanup diagnostics
+
+Local cleanup includes Run synthetic cleanup test and Copy synthetic test report.
+Four fixed fixtures exercise word/phrase edits and preservation controls using the
+selected downloaded model and the same prompt, sampler and generation path as normal
+cleanup. Exact response text is saved before normalization/validation, with callback
+fragments, marker presence, validated result, elapsed time and sampled app memory.
+Reports persist atomically under noBackupFilesDir, separately from Room sessions.
+No session text is read or overwritten by a synthetic run. Stop and the existing
+foreground service/busy guards apply. A new run replaces the previous test report.
+Model quality is still unverified; see [verification](docs/V0.5.6_VERIFICATION.md).

@@ -1,9 +1,25 @@
-# IdeaMap 0.5.5 — models and local cleanup
+# IdeaMap 0.5.6 — models and local cleanup
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
 
-## First retest for useful edits and section formatting
+## First retest: synthetic cleanup diagnostics
+
+- Install over the current app, then open any recording and its Local cleanup panel.
+- Keep Qwen 1.7B selected. Tap **Run synthetic cleanup test**. No new recording needed.
+- Wait for all four cases to finish, then tap **Copy synthetic test report** and paste
+  into the chat. This is separate from the recording's Copy debug report button.
+- Confirm the recording's transcript and saved cleanup result remain unchanged.
+- Reopen the app and confirm the synthetic report is still available to copy.
+- Check Stop during a test; the report should show STOPPED and preserve completed
+  cases. A process-killed run retains its last saved checkpoint, marked RUNNING with
+  an interruption explanation rather than claiming completion. It never auto-restarts.
+- Record/STT/model download/cleanup must remain mutually exclusive during the test.
+- Synthetic reports include raw response fragments and JSON-escaped output before
+  normalization, the completion marker and validation outcome. No real notes sent.
+- This diagnostic does not change cleanup prompting or validation. M5 remains open.
+
+## Previous retest for useful edits and section formatting
 
 - Retry cleanup on the existing one-minute repetition recording; copy its report.
 - Check whether repeated words/phrases are reduced while facts remain intact.

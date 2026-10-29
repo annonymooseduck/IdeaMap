@@ -28,6 +28,7 @@ import android.os.PersistableBundle
     val scope=rememberCoroutineScope();var saving by remember{mutableStateOf(false)};var error by remember{mutableStateOf<String?>(null)}
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Local cleanup",style=MaterialTheme.typography.titleLarge)
+        CleanupDiagnosticPanel(app,model,canStart && !saving)
         OutlinedButton(onClick={
             try{
                 val parts=reportParts.ifEmpty {
