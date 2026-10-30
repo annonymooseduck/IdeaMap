@@ -1,24 +1,25 @@
-# IdeaMap 0.5.10 — models and local cleanup
+# IdeaMap 0.5.11 — models and local cleanup
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
 
-## First retest: compare cleanup prompts
+## First retest: native prompt delivery
 
-- Install 0.5.10 over the existing app. No model download is needed.
-- Keep Qwen 1.7B and GPU selected. Turn off the sentence trial for normal cleanup.
-- Open a recording's cleanup panel and tap **Compare cleanup prompts**.
-- Allow a few minutes: 12 fictional inputs run twice, once per prompt (24 responses).
-- Tap **Copy synthetic test report**, then paste it into the chat. If split into parts,
-  paste each part before copying the next one.
-- The report identifies both prompts, raw responses, reference matches, validation,
-  per-response time and actual backend. Each case uses a fresh conversation; order
-  alternates between fixtures. Engine initialization is shared.
-- Stop remains available. An interrupted report is partial, not a completed comparison.
-- The candidate only runs in diagnostics. Normal cleanup, raw transcripts, saved
-  drafts and model files are unchanged. No schema migration or network call added.
-- Evaluate edit cases and preservation controls separately. A reference match is
-  fixture evidence, not proof of general cleanup quality. M5 remains open.
+- Install 0.5.11 over the existing app; keep model downloads and recordings.
+- Keep Qwen 1.7B and GPU selected. No model download is needed.
+- Open a recording's cleanup panel and tap **Run prompt delivery test**.
+- Wait for six probes to finish, then **Copy synthetic test report** and paste it.
+- The four delivery probes ask the same arithmetic question, with absent system,
+  ORCHID system, COBALT system, then absent system again. Expected responses are
+  4 / ORCHID / COBALT / 4. Two cleanup controls follow using the unchanged prompt.
+- Native preface and first-message rendering are captured from an inspection
+  conversation; generation uses a fresh conversation with identical settings.
+- A rendering error is reported and generation still runs. In particular an empty
+  preface may not render with this model; inspect first-message rendering too.
+- Timings include inspection overhead; do not compare them as generation benchmarks.
+- Stop remains available. Only COMPLETED means all probes finished.
+- Synthetic tests replace the previous synthetic report, not recording drafts.
+- These probes test delivery/influence, not overall cleanup quality. M5 stays open.
 
 ## Previous retest: short versus long synthetic inputs
 

@@ -13,13 +13,27 @@ class LocalCleanupEngine(path:String,cache:String,contextTokens:Int=4096,preferG
     val backend get()=choice.name
     val backendNote get()=choice.note
     override suspend fun clean(text:String,cancelled:()->Boolean):String = CleanupRules.validate(text,generate(text,cancelled))
-    suspend fun generate(text:String,cancelled:()->Boolean,trace:(String)->Unit={},systemPrompt:String=CleanupPrompt.system):String {
-        val config=ConversationConfig(systemInstruction=Contents.of(systemPrompt),
+    suspend fun generate(text:String,cancelled:()->Boolean,trace:(String)->Unit={},systemPrompt:String?=CleanupPrompt.system,userPrompt:String=CleanupPrompt.user(text),renderTrace:((String)->Unit)?=null):String {
+        val config=ConversationConfig(systemInstruction=systemPrompt?.let{Contents.of(it)},
             samplerConfig=SamplerConfig(topK=1,topP=1.0,temperature=0.0),maxOutputToken=800,
             thinkingConfig=ThinkingConfig(enableThinking=false),extraContext=mapOf("enable_thinking" to false))
+        // Separate inspection conversation: rendering cannot affect the generation conversation.
+        if(renderTrace!=null)engine.createConversation(config).use { inspection ->
+            @OptIn(ExperimentalApi::class)
+            fun capture(label:String,render:()->String){
+                try{renderTrace("$label (JSON escaped):\n"+org.json.JSONObject.quote(render()))}
+                catch(e:Exception){renderTrace("$label unavailable: ${e.javaClass.simpleName}: ${e.message}")}
+            }
+            @OptIn(ExperimentalApi::class)
+            fun inspect(){
+                capture("Native rendered preface"){inspection.renderPrefaceIntoString()}
+                capture("Native rendered first message"){inspection.renderMessageIntoString(Message.user(Contents.of(userPrompt)))}
+            }
+            inspect()
+        }
         engine.createConversation(config).use { conversation ->
             val done=CompletableDeferred<Unit>();val output=StringBuilder()
-            conversation.sendMessageAsync(CleanupPrompt.user(text),object:MessageCallback {
+            conversation.sendMessageAsync(userPrompt,object:MessageCallback {
                 override fun onMessage(message:Message) { synchronized(output){val part=message.toString();output.append(part);trace("role=${message.role}; channels=${message.channels}; text="+org.json.JSONObject.quote(part))} }
                 override fun onDone(){done.complete(Unit)}
                 override fun onError(throwable:Throwable){done.completeExceptionally(throwable)}
