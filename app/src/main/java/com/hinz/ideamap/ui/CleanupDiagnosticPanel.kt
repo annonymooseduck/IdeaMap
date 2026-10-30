@@ -27,8 +27,8 @@ import java.io.File
     }
     OutlinedButton(enabled=canStart && !state.busy && app.models.ready(model),onClick={
         message=null;CleanupController(app).start("synthetic",model.id,synthetic=true)
-    }){Text("Run synthetic cleanup test")}
-    Text("Tests eight built-in examples: the same repetitions alone and at either end of a longer paragraph, plus two preservation controls. Uses the selected model. Recordings and their cleanup results are unchanged.",style=MaterialTheme.typography.bodySmall)
+    }){Text("Compare cleanup prompts")}
+    Text("Runs both prompts on 12 built-in examples (24 responses), including repetition inside sentences, unpunctuated speech and preservation controls. Uses the selected model; allow a few minutes. The candidate only runs here. Recordings and their cleanup results are unchanged.",style=MaterialTheme.typography.bodySmall)
     if(state.id=="synthetic"){
         Text(state.message ?: "Running synthetic test…")
         TextButton(onClick={CleanupController(app).stop()}){Text("Stop synthetic test")}

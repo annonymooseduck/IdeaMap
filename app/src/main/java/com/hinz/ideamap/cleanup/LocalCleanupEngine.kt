@@ -13,8 +13,8 @@ class LocalCleanupEngine(path:String,cache:String,contextTokens:Int=4096,preferG
     val backend get()=choice.name
     val backendNote get()=choice.note
     override suspend fun clean(text:String,cancelled:()->Boolean):String = CleanupRules.validate(text,generate(text,cancelled))
-    suspend fun generate(text:String,cancelled:()->Boolean,trace:(String)->Unit={}):String {
-        val config=ConversationConfig(systemInstruction=Contents.of(CleanupPrompt.system),
+    suspend fun generate(text:String,cancelled:()->Boolean,trace:(String)->Unit={},systemPrompt:String=CleanupPrompt.system):String {
+        val config=ConversationConfig(systemInstruction=Contents.of(systemPrompt),
             samplerConfig=SamplerConfig(topK=1,topP=1.0,temperature=0.0),maxOutputToken=800,
             thinkingConfig=ThinkingConfig(enableThinking=false),extraContext=mapOf("enable_thinking" to false))
         engine.createConversation(config).use { conversation ->
