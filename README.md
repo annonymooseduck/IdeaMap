@@ -2,11 +2,11 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.5.11** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
+**0.5.12** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
 playback, list deletion and offline Whisper transcription remain local. Kotlin,
 Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
 
-0.5.11 adds a synthetic-only native prompt delivery diagnostic. Normal cleanup is unchanged; the sentence trial did not improve the reported one-minute note.
+0.5.12 adds model-free repetition review. Open a transcribed recording, choose Review repetitions, remove or keep each suggestion, then explicitly save the reviewed draft. The raw transcript stays intact. Model cleanup and synthetic diagnostics remain optional.
 
 ## Current milestone
 

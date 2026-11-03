@@ -1,25 +1,28 @@
-# IdeaMap 0.5.11 — models and local cleanup
+# IdeaMap 0.5.12 — reviewed repetition suggestions
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
 
-## First retest: native prompt delivery
+## First retest: local repetition review
 
-- Install 0.5.11 over the existing app; keep model downloads and recordings.
-- Keep Qwen 1.7B and GPU selected. No model download is needed.
-- Open a recording's cleanup panel and tap **Run prompt delivery test**.
-- Wait for six probes to finish, then **Copy synthetic test report** and paste it.
-- The four delivery probes ask the same arithmetic question, with absent system,
-  ORCHID system, COBALT system, then absent system again. Expected responses are
-  4 / ORCHID / COBALT / 4. Two cleanup controls follow using the unchanged prompt.
-- Native preface and first-message rendering are captured from an inspection
-  conversation; generation uses a fresh conversation with identical settings.
-- A rendering error is reported and generation still runs. In particular an empty
-  preface may not render with this model; inspect first-message rendering too.
-- Timings include inspection overhead; do not compare them as generation benchmarks.
-- Stop remains available. Only COMPLETED means all probes finished.
-- Synthetic tests replace the previous synthetic report, not recording drafts.
-- These probes test delivery/influence, not overall cleanup quality. M5 stays open.
+- Install 0.5.12 over the existing app; do not uninstall or clear data.
+- Open the existing one-minute repetition recording. No model download or inference is needed.
+- Under **Review repetitions**, tap **Review … suggestions**. Check that repeated
+  `filler` and `the earlier` are offered when present in the raw transcript.
+- Remove one suggestion and keep another. Use Previous to change a decision.
+- Rotate during review; choices should remain. Inspect the full draft preview.
+- Tap **Save reviewed draft**. Confirm only approved removals changed the draft,
+  the raw transcript is intact, and the saved draft survives app restart.
+- Copy debug report and paste it back. It should show local-repetition-v1 and your
+  review counts, with no stale model timing or rejected output.
+- Test closing an unsaved review: the existing saved draft must stay unchanged.
+- Test a transcript without eligible repetitions: show no suggestions, change nothing.
+- Check common grammatical/emphasis repetitions (had had, very very), numbers,
+  and negations are not offered. Other intentional repetitions can be kept manually.
+- Leaving a recording may discard unsaved choices. Saving explicitly replaces the
+  previous cleanup draft; the raw transcript remains available via Use raw transcript.
+
+Milestone 5 remains open until this phone review succeeds. Real notes stay local.
 
 ## Previous retest: short versus long synthetic inputs
 

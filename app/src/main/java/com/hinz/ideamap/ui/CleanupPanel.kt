@@ -28,7 +28,26 @@ import android.os.PersistableBundle
     val scope=rememberCoroutineScope();var saving by remember{mutableStateOf(false)};var error by remember{mutableStateOf<String?>(null)}
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Local cleanup",style=MaterialTheme.typography.titleLarge)
-        CleanupDiagnosticPanel(app,model,canStart && !saving)
+        if(session.transcriptionStatus==TranscriptionStatus.DONE && !session.rawTranscript.isNullOrBlank()) {
+            RepetitionReviewPanel(session.id, session.rawTranscript, canStart && !saving) { draft, notes ->
+                if(canStart && !saving && !CleanupBus.state.value.busy) {
+                    saving=true
+                    CleanupBus.state.value=CleanupState(session.id,"Saving reviewed draft…")
+                    scope.launch {
+                        try {
+                            check(app.repository.get(session.id)?.rawTranscript == session.rawTranscript)
+                            app.cleanup.save(CleanupResult(session.id,status="DONE",model="local-repetition-v1",
+                                input=session.rawTranscript,cleanText=draft,reviewNotes=notes,
+                                backend="Local rules · no model",sectionMode="Reviewed repetitions"))
+                            error=null
+                            copyMessage="Reviewed draft saved."
+                            reportParts=emptyList();nextPart=0
+                        } catch(_:Exception) { error="Could not save the reviewed draft. Please retry." }
+                        finally { saving=false;CleanupBus.state.value=CleanupState() }
+                    }
+                }
+            }
+        }
         OutlinedButton(onClick={
             try{
                 val parts=reportParts.ifEmpty {
@@ -46,8 +65,10 @@ import android.os.PersistableBundle
         }){Text(if(reportParts.isEmpty())"Copy debug report" else "Copy next part (${nextPart+1}/${reportParts.size})")}
         Text("Includes this recording's raw transcript, cleanup text and saved diagnostics.",style=MaterialTheme.typography.bodySmall)
         copyMessage?.let{Text(it)}
+        Text("Optional model cleanup",style=MaterialTheme.typography.titleMedium)
+        CleanupDiagnosticPanel(app,model,canStart && !saving)
         Text("${model.label} · ${if(app.getSharedPreferences("local-models",0).getBoolean("gpu",true)) "GPU preferred" else "CPU"} · original transcript always kept")
-        Text("Cleanup removes fillers and false starts. Review both versions: a small model can still change meaning. Nothing here is sent to Gemini.")
+        Text("Model cleanup may miss repetitions or change meaning. Review its output. Nothing here is sent to Gemini.")
         Text("Next run: ${if(app.getSharedPreferences("local-models",0).getBoolean("sentence-trial",false)) SentenceSections.mode else "Standard sections"}",style=MaterialTheme.typography.bodySmall)
         TextButton(onClick=onModels,enabled=canStart && !saving){Text("Choose / download cleanup model")}
         if(session.transcriptionStatus==TranscriptionStatus.DONE && !session.rawTranscript.isNullOrBlank()){
@@ -67,7 +88,7 @@ import android.os.PersistableBundle
         result?.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         if(!result?.cleanText.isNullOrBlank()){
-            Text(when(result?.status){"DONE"->if(result.cleanText==result.input)"Original text retained · no edits returned" else "Cleaned text · review against original";"REVIEW"->"Text for review · flagged sections kept original";else->"Saved cleanup draft · not selected for use"})
+            Text(when(result?.status){"DONE"->if(result.cleanText==result.input)"Original text retained · no edits saved" else "Cleaned text · review against original";"REVIEW"->"Text for review · flagged sections kept original";else->"Saved cleanup draft · not selected for use"})
             SelectionContainer{Text(result!!.cleanText)}
         }
         if(result!=null && result.elapsedMs>0){
