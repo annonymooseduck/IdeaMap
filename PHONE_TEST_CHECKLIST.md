@@ -1,17 +1,18 @@
-# IdeaMap 0.5.12 — reviewed repetition suggestions
+# IdeaMap 0.5.13 — reviewed repetition suggestions
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
 
 ## First retest: local repetition review
 
-- Install 0.5.12 over the existing app; do not uninstall or clear data.
+- Install 0.5.13 over the existing app; do not uninstall or clear data.
 - Open the existing one-minute repetition recording. No model download or inference is needed.
 - Under **Review repetitions**, tap **Review … suggestions**. Check that repeated
   `filler` and `the earlier` are offered when present in the raw transcript.
 - Remove one suggestion and keep another. Use Previous to change a decision.
 - Rotate during review; choices should remain. Inspect the full draft preview.
-- Tap **Save reviewed draft**. Confirm only approved removals changed the draft,
+- Tap **Save reviewed draft** and confirm **Reviewed draft saved.** appears beside it.
+  Try rotating immediately after Save; saving should finish. Confirm only approved removals changed the draft,
   the raw transcript is intact, and the saved draft survives app restart.
 - Copy debug report and paste it back. It should show local-repetition-v1 and your
   review counts, with no stale model timing or rejected output.

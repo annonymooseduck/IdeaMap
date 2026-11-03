@@ -15,6 +15,7 @@ import com.hinz.ideamap.cleanup.RepetitionSuggestions
 
 @Composable
 fun RepetitionReviewPanel(sessionId: String, raw: String, enabled: Boolean,
+    saving: Boolean, saveError: String?, savedDraft: String?,
     onSave: (String, String) -> Unit) {
     val suggestions = remember(raw) { RepetitionSuggestions.find(raw) }
     var opened by rememberSaveable(sessionId, raw) { mutableStateOf(false) }
@@ -60,7 +61,9 @@ fun RepetitionReviewPanel(sessionId: String, raw: String, enabled: Boolean,
             Text("Saving replaces the existing cleanup draft. The raw transcript is always kept.")
             Button(enabled = enabled && '-' !in choices, onClick = {
                 onSave(draft, "Local repetition review: ${suggestions.size} suggestions reviewed; ${removed.size} removed; ${suggestions.size - removed.size} kept. Raw transcript preserved.")
-            }) { Text("Save reviewed draft") }
+            }) { Text(if (saving) "Saving reviewed draft…" else "Save reviewed draft") }
+            if (!saving && savedDraft == draft) Text("Reviewed draft saved.", color = MaterialTheme.colorScheme.primary)
+            saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
         Row {
             TextButton(enabled = index > 0, onClick = { index-- }) { Text("Previous") }

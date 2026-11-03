@@ -49,6 +49,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
     val recorder = remember { ServiceRecorder(app) }
     val transcriber = remember { TranscriptionController(app) }
     val transcription by TranscriptionBus.state.collectAsStateWithLifecycle()
+    val reviewSave by app.reviewedDrafts.state.collectAsStateWithLifecycle()
     val cleanup by com.hinz.ideamap.cleanup.CleanupBus.state.collectAsStateWithLifecycle()
     val download by com.hinz.ideamap.models.DownloadBus.state.collectAsStateWithLifecycle()
     var showModels by rememberSaveable { mutableStateOf(false) }
@@ -128,10 +129,10 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                         }
                     }
                 }
-                if (cleanup.busy) item {
+                if (cleanup.busy) item(key = "cleanup-progress") {
                     Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
                         Text(cleanup.message ?: "Cleaning locally…")
-                        TextButton(onClick = { com.hinz.ideamap.cleanup.CleanupController(app).stop() }) { Text("Stop cleanup") }
+                        if (!reviewSave.saving) TextButton(onClick = { com.hinz.ideamap.cleanup.CleanupController(app).stop() }) { Text("Stop cleanup") }
                         Text("Raw transcript is kept. You can lock the screen or leave the app.")
                     } }
                 }
@@ -165,7 +166,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                         }
                     }
                     item { TranscriptPanel(selected, canStart = initialized && !busy && !deleting, onTranscribe = { message = null; transcriber.start(selected.id) }) }
-                    item { CleanupPanel(app, selected, canStart = initialized && !busy && !deleting, onModels = { showModels = true }) }
+                    item(key = "cleanup-${selected.id}") { CleanupPanel(app, selected, canStart = initialized && !busy && !deleting, onModels = { showModels = true }) }
                 } else {
                     item {
                         Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {

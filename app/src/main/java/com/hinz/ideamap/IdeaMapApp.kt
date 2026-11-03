@@ -16,6 +16,15 @@ class IdeaMapApp : Application() {
     lateinit var geminiController: GeminiController; private set
     lateinit var cleanup: com.hinz.ideamap.cleanup.CleanupDao; private set
     lateinit var models: com.hinz.ideamap.models.ModelStore; private set
+    val reviewedDrafts by lazy {
+        com.hinz.ideamap.cleanup.ReviewedDraftSaver(scope,
+            readRaw = { repository.get(it)?.rawTranscript }, write = { cleanup.save(it) },
+            claim = { id ->
+                val current = com.hinz.ideamap.cleanup.CleanupBus.state.value
+                !current.busy && com.hinz.ideamap.cleanup.CleanupBus.state.compareAndSet(current,
+                    com.hinz.ideamap.cleanup.CleanupState(id, "Saving reviewed draft…"))
+            }, release = { com.hinz.ideamap.cleanup.CleanupBus.state.value = com.hinz.ideamap.cleanup.CleanupState() })
+    }
     override fun onCreate() {
         super.onCreate()
         models = com.hinz.ideamap.models.ModelStore(File(noBackupFilesDir,"models"))

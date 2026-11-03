@@ -19,6 +19,7 @@ import android.os.PersistableBundle
 
 @Composable fun CleanupPanel(app:IdeaMapApp,session:Session,canStart:Boolean,onModels:()->Unit){
     val results by app.cleanup.observe().collectAsStateWithLifecycle(initialValue=emptyList())
+    val reviewSave by app.reviewedDrafts.state.collectAsStateWithLifecycle()
     val result=results.firstOrNull{it.sessionId==session.id}
     val model=ModelCatalog.cleanup.find{it.id==app.getSharedPreferences("local-models",0).getString("cleanup",ModelCatalog.small.id)}?:ModelCatalog.small
     var showRejected by remember(session.id){mutableStateOf(false)}
@@ -29,30 +30,23 @@ import android.os.PersistableBundle
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Local cleanup",style=MaterialTheme.typography.titleLarge)
         if(session.transcriptionStatus==TranscriptionStatus.DONE && !session.rawTranscript.isNullOrBlank()) {
-            RepetitionReviewPanel(session.id, session.rawTranscript, canStart && !saving) { draft, notes ->
-                if(canStart && !saving && !CleanupBus.state.value.busy) {
-                    saving=true
-                    CleanupBus.state.value=CleanupState(session.id,"Saving reviewed draft…")
-                    scope.launch {
-                        try {
-                            check(app.repository.get(session.id)?.rawTranscript == session.rawTranscript)
-                            app.cleanup.save(CleanupResult(session.id,status="DONE",model="local-repetition-v1",
-                                input=session.rawTranscript,cleanText=draft,reviewNotes=notes,
-                                backend="Local rules · no model",sectionMode="Reviewed repetitions"))
-                            error=null
-                            copyMessage="Reviewed draft saved."
-                            reportParts=emptyList();nextPart=0
-                        } catch(_:Exception) { error="Could not save the reviewed draft. Please retry." }
-                        finally { saving=false;CleanupBus.state.value=CleanupState() }
-                    }
+            RepetitionReviewPanel(session.id, session.rawTranscript, canStart && !saving,
+                saving = reviewSave.sessionId == session.id && reviewSave.saving,
+                saveError = reviewSave.error.takeIf { reviewSave.sessionId == session.id },
+                savedDraft = result?.takeIf { it.model == "local-repetition-v1" && it.status == "DONE" && it.input == session.rawTranscript }?.cleanText
+            ) { draft, notes ->
+                if(canStart && !saving) {
+                    app.reviewedDrafts.save(session.id, session.rawTranscript, draft, notes)
+                    reportParts=emptyList();nextPart=0
                 }
             }
         }
-        OutlinedButton(onClick={
-            try{
+
+        OutlinedButton(enabled=!reviewSave.saving,onClick={
+            scope.launch { try{
                 val parts=reportParts.ifEmpty {
                     val version=app.packageManager.getPackageInfo(app.packageName,0).versionName ?: "unknown"
-                    DebugReport.parts(DebugReport.build(session,result,version,"${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"))
+                    DebugReport.parts(DebugReport.build(session,app.cleanup.get(session.id),version,"${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"))
                 }
                 val index=if(reportParts.isEmpty())0 else nextPart
                 val text=if(parts.size==1)parts[index] else "IdeaMap debug report — part ${index+1}/${parts.size}\n"+parts[index]
@@ -61,7 +55,7 @@ import android.os.PersistableBundle
                 app.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                 if(index+1<parts.size){reportParts=parts;nextPart=index+1;copyMessage="Copied part ${index+1}/${parts.size}. Paste it before copying the next part."}
                 else{reportParts=emptyList();nextPart=0;copyMessage=if(parts.size==1)"Debug report copied. Paste it into the chat." else "Final part copied. Paste it to complete the report."}
-            }catch(_:Exception){copyMessage="Could not copy the report. Please try again."}
+            }catch(_:Exception){copyMessage="Could not copy the report. Please try again."} }
         }){Text(if(reportParts.isEmpty())"Copy debug report" else "Copy next part (${nextPart+1}/${reportParts.size})")}
         Text("Includes this recording's raw transcript, cleanup text and saved diagnostics.",style=MaterialTheme.typography.bodySmall)
         copyMessage?.let{Text(it)}
