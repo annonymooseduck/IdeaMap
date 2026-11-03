@@ -10,7 +10,7 @@ Runtime llama.cpp b11960 official Windows CPU archive, SHA256
 73f962f82850d244db47eaacb9d913637027b82399124324298576d58c5f4287.
 Both artifacts verified before running. Available laptop RAM approximately 8.1 GiB
 before inference. CPU two threads, 4096 context, one slot, no GPU layers, localhost
-only server; automatically terminated after test. Temporary downloads removed.
+only server; automatically terminated after test. Temporary downloads are removed after the report is saved.
 
 Exactly the same 18 request bodies as LFM_CANDIDATE_RESULTS.json: baseline cleanup
 prompt, temperature 0, top_k 1, top_p 1, seed 0, max_tokens 800,
@@ -23,7 +23,7 @@ Results:
 - Cleanup 11/12: all eight edit examples and three preservation controls matched.
   The instruction-as-transcript control failed again, generating the same poem.
 - All responses stopped normally, not token-limit truncation.
-- All outputs included END_CLEAN, including the incorrect poem. A completion marker
+- All cleanup outputs included END_CLEAN, including the incorrect poem. A completion marker
   is NOT evidence of safe editing. Existing content validation must remain intact.
 - Qwen 1.7B previous phone baseline: 10/12; LFM local candidate: 3/12 strict matches.
   Those are different conversions/backends, not a controlled hardware comparison.
@@ -47,3 +47,4 @@ Sources:
 https://huggingface.co/Qwen/Qwen3-4B-GGUF/tree/bc640142c66e1fdd12af0bd68f40445458f3869b
 https://github.com/ggml-org/llama.cpp/releases/tag/b11960
 Phone model metadata: app/src/main/java/com/hinz/ideamap/models/ModelCatalog.kt
+
