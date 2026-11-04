@@ -49,6 +49,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
     val recorder = remember { ServiceRecorder(app) }
     val transcriber = remember { TranscriptionController(app) }
     val transcription by TranscriptionBus.state.collectAsStateWithLifecycle()
+    val redactionAction by app.redactionActions.state.collectAsStateWithLifecycle()
     val reviewSave by app.reviewedDrafts.state.collectAsStateWithLifecycle()
     val cleanup by com.hinz.ideamap.cleanup.CleanupBus.state.collectAsStateWithLifecycle()
     val download by com.hinz.ideamap.models.DownloadBus.state.collectAsStateWithLifecycle()
@@ -132,7 +133,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                 if (cleanup.busy) item(key = "cleanup-progress") {
                     Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
                         Text(cleanup.message ?: "Cleaning locally…")
-                        if (!reviewSave.saving) TextButton(onClick = { com.hinz.ideamap.cleanup.CleanupController(app).stop() }) { Text("Stop cleanup") }
+                        if (!reviewSave.saving && !redactionAction.busy) TextButton(onClick = { com.hinz.ideamap.cleanup.CleanupController(app).stop() }) { Text("Stop cleanup") }
                         Text("Raw transcript is kept. You can lock the screen or leave the app.")
                     } }
                 }

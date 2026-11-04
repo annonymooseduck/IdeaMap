@@ -1,0 +1,100 @@
+package com.hinz.ideamap.ui
+
+import android.content.Intent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hinz.ideamap.IdeaMapApp
+import com.hinz.ideamap.cleanup.*
+import com.hinz.ideamap.data.Session
+import com.hinz.ideamap.models.ModelCatalog
+import com.hinz.ideamap.redaction.*
+import com.hinz.ideamap.render.MindMapActivity
+
+@Composable fun RedactionPanel(app:IdeaMapApp,session:Session,cleanup:CleanupResult?,enabled:Boolean) {
+    val rows by app.redactions.drafts.collectAsStateWithLifecycle(initialValue=emptyList())
+    val action by app.redactionActions.state.collectAsStateWithLifecycle()
+    val row=rows.firstOrNull{it.sessionId==session.id}
+    val selected=runCatching{SelectedTranscript.text(session.rawTranscript,cleanup)}.getOrNull()
+    val stale=row!=null && selected!=row.source
+    val model=ModelCatalog.cleanup.find{it.id==app.getSharedPreferences("local-models",0).getString("cleanup",ModelCatalog.small.id)}?:ModelCatalog.small
+    var phrase by rememberSaveable(session.id,row?.revision){mutableStateOf("")}
+    var approved by remember(session.id,row?.revision){mutableStateOf(false)}
+    var confirmation by remember(session.id,row?.revision){mutableStateOf<PreviewApproval?>(null)}
+    var showKey by remember(session.id){mutableStateOf(false)}
+    val context=LocalContext.current
+    val uri=LocalUriHandler.current
+    HorizontalDivider()
+    Text("Redact and create a map",style=MaterialTheme.typography.titleLarge)
+    Text("Contact details and long numbers are hidden first, then a local model checks names, places and organisations. Scans can miss identifiers; review the whole outgoing note.")
+    if(selected==null)Text("Save a reviewed draft or choose Use raw transcript first.")
+    if(row?.attemptedAt==null) {
+        Button(enabled=enabled && !action.busy && selected!=null && app.models.ready(model),onClick={
+            CleanupController(app).start(session.id,model.id,redaction=true)
+        }){Text(if(row==null)"Prepare private preview" else "Rebuild preview from selected transcript")}
+        Text("Name scan: ${model.label}. Choose/download a local model below if needed. Nothing is sent by preparing a preview.",style=MaterialTheme.typography.bodySmall)
+    }
+    if(action.id==session.id)action.message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+    row?.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+    if(row!=null) {
+        Text("Preview status: ${row.state.lowercase()}")
+        if(stale && row.attemptedAt==null)Text("The selected transcript changed. Rebuild this preview before sending.",color=MaterialTheme.colorScheme.error)
+        if(row.state=="PREVIEW" || row.attemptedAt!=null) {
+            Text(if(row.attemptedAt==null) "Exact note text to send to Google" else "Approved outgoing note text",style=MaterialTheme.typography.titleMedium)
+            if(row.attemptedAt==null)Text("Not sent yet. The app adds fixed map instructions and a JSON schema to this text.",style=MaterialTheme.typography.bodySmall)
+            SelectionContainer { Text(buildAnnotatedString {
+                var cursor=0
+                for(m in RedactionRules.token.findAll(row.preview)) {
+                    append(row.preview.substring(cursor,m.range.first))
+                    withStyle(SpanStyle(background=MaterialTheme.colorScheme.secondaryContainer)){append(m.value)}
+                    cursor=m.range.last+1
+                }
+                append(row.preview.substring(cursor))
+            }) }
+            TextButton(onClick={showKey=!showKey}){Text(if(showKey)"Hide local replacement key" else "Inspect replacement key · stays on phone")}
+            if(showKey)SelectionContainer{Text(RedactionRules.mapping(row.mappingJson).entries.joinToString("\n"){"${it.key} = ${it.value}"}.ifEmpty{"No identifiers detected. Review carefully."})}
+            if(row.state=="PREVIEW" && row.attemptedAt==null) {
+                OutlinedTextField(value=phrase,onValueChange={phrase=it.take(500)},label={Text("Additional name or phrase to hide")},modifier=Modifier.fillMaxWidth())
+                OutlinedButton(enabled=enabled && !stale && phrase.isNotBlank(),onClick={
+                    approved=false
+                    val phraseToHide=phrase
+                    app.redactionActions.run(session.id){app.redactions.hide(session.id,row.revision,phraseToHide)}
+                }){Text("Hide every occurrence")}
+                Text("After hiding more text, review the updated preview. To undo additional hiding, rebuild from the selected transcript.",style=MaterialTheme.typography.bodySmall)
+                Row { Checkbox(checked=approved,onCheckedChange={approved=it},enabled=enabled && !stale)
+                    Text("I reviewed the entire preview, including names and indirect identifiers, and approve this text for Google.",modifier=Modifier.weight(1f)) }
+                val geminiModel=app.geminiSettings.model()
+                Text("Destination: Google Gemini · $geminiModel. Your API project's billing and quota apply. One send attempt per recording, including failures; no automatic retry.")
+                TextButton(onClick={uri.openUri("https://ai.google.dev/gemini-api/terms")}){Text("Google API data terms")}
+                Button(enabled=enabled && approved && !stale && phrase.isBlank(),onClick={confirmation=PreviewApproval(session.id,row.revision,row.preview,geminiModel)}){Text("Approve and send once")}
+                if(phrase.isNotBlank())Text("Hide the entered phrase or clear the field before approving.")
+            }
+        }
+        if(row.state=="SUCCEEDED") {
+            Text("Map saved on this phone. Original identifiers are restored only for local viewing.")
+            row.warnings?.let{Text(it)}
+            Button(onClick={context.startActivity(Intent(context,MindMapActivity::class.java).putExtra(MindMapActivity.SESSION_ID,session.id))}){Text("Open saved map · offline")}
+        }
+    }
+    confirmation?.let { snapshot ->
+        AlertDialog(onDismissRequest={confirmation=null},title={Text("Send this preview to Google?")},
+            text={Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
+                Text("Model: ${snapshot.model}\nOnly this redacted note plus fixed map instructions is sent. Audio, raw transcript and the replacement key stay on your phone.\n\n${snapshot.text}")
+            }},confirmButton={TextButton(onClick={
+                confirmation=null;approved=false
+                app.redactionActions.run(session.id){app.redactions.send(snapshot)}
+            }){Text("Send once now")}},dismissButton={TextButton(onClick={confirmation=null}){Text("Cancel")}})
+    }
+}

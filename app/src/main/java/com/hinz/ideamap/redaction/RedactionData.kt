@@ -1,0 +1,28 @@
+package com.hinz.ideamap.redaction
+
+import androidx.room.*
+import com.hinz.ideamap.data.Session
+import kotlinx.coroutines.flow.Flow
+
+@Entity(tableName="redactions",foreignKeys=[ForeignKey(entity=Session::class,parentColumns=["id"],childColumns=["sessionId"],onDelete=ForeignKey.CASCADE)])
+data class RedactionDraft(@PrimaryKey val sessionId:String,val revision:String,val source:String,
+    val preview:String,val mappingJson:String,val state:String="SCANNING",val scanModel:String="",
+    val model:String="",val attemptedAt:Long?=null,val resultJson:String?=null,val warnings:String?=null,val error:String?=null)
+@Dao interface RedactionDao {
+    @Query("SELECT * FROM redactions") fun observe():Flow<List<RedactionDraft>>
+    @Query("SELECT * FROM redactions WHERE sessionId=:id") suspend fun get(id:String):RedactionDraft?
+    @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insert(value:RedactionDraft):Long
+    @Query("UPDATE redactions SET revision=:revision, source=:source, preview=:preview, mappingJson=:mapping, state='SCANNING', scanModel=:scanModel, error=NULL WHERE sessionId=:id AND attemptedAt IS NULL AND state!='SCANNING'")
+    suspend fun restart(id:String,revision:String,source:String,preview:String,mapping:String,scanModel:String):Int
+    @Query("UPDATE redactions SET preview=:preview, mappingJson=:mapping, state='PREVIEW', error=NULL WHERE sessionId=:id AND revision=:revision AND state='SCANNING' AND attemptedAt IS NULL")
+    suspend fun scanned(id:String,revision:String,preview:String,mapping:String):Int
+    @Query("UPDATE redactions SET state='SCAN_FAILED', error=:error WHERE sessionId=:id AND state='SCANNING' AND attemptedAt IS NULL") suspend fun scanFailed(id:String,error:String):Int
+    @Query("UPDATE redactions SET revision=:next, preview=:preview, mappingJson=:mapping WHERE sessionId=:id AND revision=:revision AND state='PREVIEW' AND attemptedAt IS NULL")
+    suspend fun edit(id:String,revision:String,next:String,preview:String,mapping:String):Int
+    @Query("UPDATE redactions SET state='SENDING', attemptedAt=:time, model=:model, error=NULL WHERE sessionId=:id AND revision=:revision AND state='PREVIEW' AND attemptedAt IS NULL")
+    suspend fun claim(id:String,revision:String,time:Long,model:String):Int
+    @Query("UPDATE redactions SET state=:state,resultJson=:json,warnings=:warnings,error=:error WHERE sessionId=:id AND state='SENDING'")
+    suspend fun finish(id:String,state:String,json:String?,warnings:String?,error:String?):Int
+    @Query("UPDATE redactions SET state='INTERRUPTED',error='Send interrupted. Delivery to Google is uncertain; no repeat request is allowed for this recording.' WHERE state='SENDING'") suspend fun recoverSends():Int
+    @Query("UPDATE redactions SET state='SCAN_FAILED',error='Local scan interrupted. Prepare the preview again.' WHERE state='SCANNING'") suspend fun recoverScans():Int
+}

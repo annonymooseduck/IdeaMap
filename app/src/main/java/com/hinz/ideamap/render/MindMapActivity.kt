@@ -25,7 +25,7 @@ import java.io.ByteArrayInputStream
 
 /** A native, independently sized host: renderer failure cannot hide Back/status. */
 class MindMapActivity : ComponentActivity() {
-    companion object { const val TEST_ID = "syntheticTestId" }
+    companion object { const val TEST_ID = "syntheticTestId"; const val SESSION_ID = "recordingSessionId" }
     private lateinit var frame: FrameLayout
     private lateinit var status: TextView
     private lateinit var reload: Button
@@ -54,7 +54,7 @@ class MindMapActivity : ComponentActivity() {
         }
         val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         toolbar.addView(Button(this).apply {
-            id = R.id.map_back; text = "← Saved test"; isAllCaps = false
+            id = R.id.map_back; text = if(intent.hasExtra(SESSION_ID)) "← Recording" else "← Saved test"; isAllCaps = false
             setTextColor(Color.rgb(40, 103, 82)); setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         jsonButton = Button(this).apply {
@@ -81,14 +81,23 @@ class MindMapActivity : ComponentActivity() {
             try {
                 val app = application as IdeaMapApp
                 app.ready.await()
-                val test = withContext(Dispatchers.IO) { app.syntheticRepository.get(checkNotNull(intent.getStringExtra(TEST_ID))) }
-                checkNotNull(test); check(test.status == "SUCCEEDED")
-                val json = checkNotNull(test.resultJson)
-                savedJson = json; jsonButton.isEnabled = true
-                payload = withContext(Dispatchers.Default) {
-                    val valid = MapContract.validate(json, test.inputText)
-                    val data = JSONObject().put("map", JSONObject(valid.formattedJson)).put("source", test.inputText).toString()
-                    Base64.encodeToString(data.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+                val (json,source)=withContext(Dispatchers.IO) {
+                    val id=intent.getStringExtra(SESSION_ID)
+                    if(id!=null) {
+                        val draft=checkNotNull(app.redactions.dao.get(id));check(draft.state=="SUCCEEDED")
+                        val valid=MapContract.validate(checkNotNull(draft.resultJson),draft.preview)
+                        val key=com.hinz.ideamap.redaction.RedactionRules.mapping(draft.mappingJson)
+                        com.hinz.ideamap.redaction.RedactionRules.restoreMap(valid.formattedJson,key) to com.hinz.ideamap.redaction.RedactionRules.restore(draft.preview,key)
+                    } else {
+                        val test=checkNotNull(app.syntheticRepository.get(checkNotNull(intent.getStringExtra(TEST_ID))))
+                        check(test.status=="SUCCEEDED")
+                        MapContract.validate(checkNotNull(test.resultJson),test.inputText).formattedJson to test.inputText
+                    }
+                }
+                savedJson=json;jsonButton.isEnabled=true
+                payload=withContext(Dispatchers.Default) {
+                    val data=JSONObject().put("map",JSONObject(json)).put("source",source).toString()
+                    Base64.encodeToString(data.toByteArray(Charsets.UTF_8),Base64.NO_WRAP)
                 }
                 reload.isEnabled = true
                 openMap()

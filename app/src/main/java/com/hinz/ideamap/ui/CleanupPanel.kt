@@ -29,6 +29,12 @@ import android.os.PersistableBundle
     val scope=rememberCoroutineScope();var saving by remember{mutableStateOf(false)};var error by remember{mutableStateOf<String?>(null)}
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Local cleanup",style=MaterialTheme.typography.titleLarge)
+        if(result?.status=="RAW")Text("Saved selection: original transcript")
+        if(!result?.cleanText.isNullOrBlank()) {
+            Text(if(result?.status in listOf("DONE","REVIEW")) "Saved draft · available after restart" else "Previous saved draft · not selected",style=MaterialTheme.typography.titleMedium)
+            SelectionContainer{Text(result!!.cleanText)}
+        }
+
         if(session.transcriptionStatus==TranscriptionStatus.DONE && !session.rawTranscript.isNullOrBlank()) {
             RepetitionReviewPanel(session.id, session.rawTranscript, canStart && !saving,
                 saving = reviewSave.sessionId == session.id && reviewSave.saving,
@@ -46,7 +52,7 @@ import android.os.PersistableBundle
             scope.launch { try{
                 val parts=reportParts.ifEmpty {
                     val version=app.packageManager.getPackageInfo(app.packageName,0).versionName ?: "unknown"
-                    DebugReport.parts(DebugReport.build(session,app.cleanup.get(session.id),version,"${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"))
+                    DebugReport.parts(DebugReport.build(session,app.cleanup.get(session.id),version,"${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",app.redactions.dao.get(session.id)))
                 }
                 val index=if(reportParts.isEmpty())0 else nextPart
                 val text=if(parts.size==1)parts[index] else "IdeaMap debug report — part ${index+1}/${parts.size}\n"+parts[index]
@@ -59,6 +65,7 @@ import android.os.PersistableBundle
         }){Text(if(reportParts.isEmpty())"Copy debug report" else "Copy next part (${nextPart+1}/${reportParts.size})")}
         Text("Includes this recording's raw transcript, cleanup text and saved diagnostics.",style=MaterialTheme.typography.bodySmall)
         copyMessage?.let{Text(it)}
+        RedactionPanel(app,session,result,canStart && !saving)
         Text("Optional model cleanup",style=MaterialTheme.typography.titleMedium)
         CleanupDiagnosticPanel(app,model,canStart && !saving)
         Text("${model.label} · ${if(app.getSharedPreferences("local-models",0).getBoolean("gpu",true)) "GPU preferred" else "CPU"} · original transcript always kept")
@@ -81,10 +88,6 @@ import android.os.PersistableBundle
         }
         result?.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-        if(!result?.cleanText.isNullOrBlank()){
-            Text(when(result?.status){"DONE"->if(result.cleanText==result.input)"Original text retained · no edits saved" else "Cleaned text · review against original";"REVIEW"->"Text for review · flagged sections kept original";else->"Saved cleanup draft · not selected for use"})
-            SelectionContainer{Text(result!!.cleanText)}
-        }
         if(result!=null && result.elapsedMs>0){
             Text("${result.completedChunks}/${result.totalChunks} sections · ${duration(result.elapsedMs)} · highest sampled app memory ${result.memoryKb/1024} MB",style=MaterialTheme.typography.bodySmall)
             Text("Section mode: ${result.sectionMode}",style=MaterialTheme.typography.bodySmall)

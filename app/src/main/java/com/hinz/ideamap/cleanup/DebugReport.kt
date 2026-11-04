@@ -3,7 +3,7 @@ package com.hinz.ideamap.cleanup
 import com.hinz.ideamap.data.Session
 
 object DebugReport {
-    fun build(session:Session,cleanup:CleanupResult?,version:String,device:String):String=buildString {
+    fun build(session:Session,cleanup:CleanupResult?,version:String,device:String,redaction:com.hinz.ideamap.redaction.RedactionDraft?=null):String=buildString {
         appendLine("IdeaMap debug report · $version")
         appendLine("Device: $device")
         appendLine("Recording duration: ${session.durationMs} ms; ${session.sampleRate} Hz; ${session.channels} channel(s)")
@@ -13,6 +13,13 @@ object DebugReport {
         appendLine("STT battery (coarse): ${session.transcriptionBatteryStart ?: "unknown"}% → ${session.transcriptionBatteryEnd ?: "unknown"}%")
         appendLine("STT error: ${session.transcriptionError ?: "none"}")
         appendLine("\n=== RAW TRANSCRIPT ===\n${session.rawTranscript ?: "(not available)"}")
+        if(redaction!=null) {
+            appendLine("\n=== REDACTION / APPROVED SEND ===")
+            appendLine("State: ${redaction.state}; local scan model: ${redaction.scanModel}; Gemini model: ${redaction.model.ifBlank { "not sent" }}")
+            appendLine("Send attempt recorded: ${redaction.attemptedAt!=null}; error: ${redaction.error ?: "none"}")
+            appendLine("Outgoing preview:\n${redaction.preview}")
+            appendLine("Local replacement key omitted from this section.")
+        }
         if(cleanup==null){appendLine("\nCleanup: not run");return@buildString}
         appendLine("\n=== CLEANUP ===")
         appendLine("Model: ${cleanup.model}; backend: ${cleanup.backend}; state: ${cleanup.status}")

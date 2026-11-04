@@ -1,29 +1,43 @@
-# IdeaMap 0.5.13 — reviewed repetition suggestions
+# IdeaMap 0.6.0 — redaction and approval
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
 
-## First retest: local repetition review
+## First retest: Milestone 6 (use a fictional note first)
 
-- Install 0.5.13 over the existing app; do not uninstall or clear data.
-- Open the existing one-minute repetition recording. No model download or inference is needed.
-- Under **Review repetitions**, tap **Review … suggestions**. Check that repeated
-  `filler` and `the earlier` are offered when present in the raw transcript.
-- Remove one suggestion and keep another. Use Previous to change a decision.
-- Rotate during review; choices should remain. Inspect the full draft preview.
-- Tap **Save reviewed draft** and confirm **Reviewed draft saved.** appears beside it.
-  Try rotating immediately after Save; saving should finish. Confirm only approved removals changed the draft,
-  the raw transcript is intact, and the saved draft survives app restart.
-- Copy debug report and paste it back. It should show local-repetition-v1 and your
-  review counts, with no stale model timing or rejected output.
-- Test closing an unsaved review: the existing saved draft must stay unchanged.
-- Test a transcript without eligible repetitions: show no suggestions, change nothing.
-- Check common grammatical/emphasis repetitions (had had, very very), numbers,
-  and negations are not offered. Other intentional repetitions can be kept manually.
-- Leaving a recording may discard unsaved choices. Saving explicitly replaces the
-  previous cleanup draft; the raw transcript remains available via Use raw transcript.
+1. Install 0.6.0 over the existing app. Open the previous recording and confirm its
+   saved draft is visible without copying a report; recordings/models should remain.
+2. Record a short fictional note: “Maya Finch is planning a garden with Northbridge
+   Club in Riverton. Maya Finch will bring chairs. We need to decide who waters it.”
+   Transcribe, then save a reviewed draft or explicitly choose Use raw transcript.
+3. Select a downloaded local model (start with the already tested Qwen 4B if RAM
+   permits). Tap Prepare private preview. This runs entirely on the phone. Check
+   people, places and organisations are replaced and repeated names share a token.
+4. Inspect the local replacement key. In the outgoing preview, type an exact remaining
+   phrase into Additional name or phrase to hide; tap Hide every occurrence. Confirm
+   the phrase is replaced, the field clears and approval is reset. No network send yet.
+5. Close/reopen the recording and app: preview and replacement key must persist.
+   Edit/re-save the cleanup draft: the old preview must be marked stale and sending
+   blocked until rebuilt. Return to the fictional note for the send test.
+6. Review every word of the preview, check the approval box, and open the send dialog.
+   Cancel it first: status must remain PREVIEW with no recorded send attempt.
+7. Review the linked Google terms for your account/use first (current terms describe
+   professional/business API use and paid services for API clients made available to
+   UK/EEA/Swiss users). With your own configured key/model, approve the fictional preview again
+   and tap Send once now. Confirm it saves a map. Repeated taps/reopening must not
+   make another call. The session is locked after its one attempt, even on failure.
+8. Open saved map offline and rotate. Names should be restored in labels/details
+   where Gemini retained the placeholders; the cached response remains redacted.
+   Reloading/viewing the map must make no new request.
+9. Try stopping a local name scan or reopening after interruption: show a local scan
+   error/rebuild action; no send should occur. Existing audio/transcript stay intact.
+10. Copy debug report for results or failures. It includes raw transcript, draft and
+    outgoing preview, so use the fictional note when sharing diagnostics.
 
-Milestone 5 remains open until this phone review succeeds. Real notes stay local.
+Also verify a fictional note containing literal email/phone/postcode/URL text when
+transcription produces those forms. Spoken “at/dot” forms may need manual hiding.
+Regex/NER can miss indirect identifiers or over-redact; review is always required.
+No real note was sent by the developer. Milestone 7 remains on hold for these results.
 
 ## Previous retest: short versus long synthetic inputs
 

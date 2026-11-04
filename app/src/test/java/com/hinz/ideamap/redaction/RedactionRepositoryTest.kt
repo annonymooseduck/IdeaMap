@@ -1,0 +1,89 @@
+package com.hinz.ideamap.redaction
+
+import com.hinz.ideamap.gemini.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import org.junit.Assert.*
+import org.junit.Test
+
+private class DraftDao:RedactionDao {
+    var row:RedactionDraft?=null
+    override fun observe():Flow<List<RedactionDraft>> = flowOf(emptyList())
+    override suspend fun get(id:String)=row?.takeIf{it.sessionId==id}
+    override suspend fun insert(value:RedactionDraft):Long {if(row!=null)return -1;row=value;return 1}
+    override suspend fun restart(id:String,revision:String,source:String,preview:String,mapping:String,scanModel:String):Int {
+        val r=row?:return 0;if(r.attemptedAt!=null || r.state=="SCANNING")return 0
+        row=r.copy(revision=revision,source=source,preview=preview,mappingJson=mapping,state="SCANNING",scanModel=scanModel);return 1
+    }
+    override suspend fun scanned(id:String,revision:String,preview:String,mapping:String):Int {
+        val r=row?:return 0;if(r.revision!=revision || r.state!="SCANNING" || r.attemptedAt!=null)return 0
+        row=r.copy(preview=preview,mappingJson=mapping,state="PREVIEW");return 1
+    }
+    override suspend fun scanFailed(id:String,error:String):Int {row=row?.copy(state="SCAN_FAILED",error=error);return 1}
+    override suspend fun edit(id:String,revision:String,next:String,preview:String,mapping:String):Int {
+        val r=row?:return 0;if(r.revision!=revision || r.state!="PREVIEW" || r.attemptedAt!=null)return 0
+        row=r.copy(revision=next,preview=preview,mappingJson=mapping);return 1
+    }
+    override suspend fun claim(id:String,revision:String,time:Long,model:String):Int {
+        val r=row?:return 0;if(r.revision!=revision || r.state!="PREVIEW" || r.attemptedAt!=null)return 0
+        row=r.copy(state="SENDING",attemptedAt=time,model=model);return 1
+    }
+    override suspend fun finish(id:String,state:String,json:String?,warnings:String?,error:String?):Int {
+        val r=row?:return 0;if(r.state!="SENDING")return 0
+        row=r.copy(state=state,resultJson=json,warnings=warnings,error=error);return 1
+    }
+    override suspend fun recoverSends():Int {if(row?.state=="SENDING")row=row!!.copy(state="INTERRUPTED");return 1}
+    override suspend fun recoverScans():Int {if(row?.state=="SCANNING")row=row!!.copy(state="SCAN_FAILED");return 1}
+}
+private class Prefs:GeminiPreferences {var saved:String?="fictional-key";override fun key()=saved;override fun model()="gemini-test"}
+private class Notes:NoteGateway {
+    var calls=0;var text="";var failure=false;var gate:CompletableDeferred<Unit>?=null
+    override suspend fun generateNote(note:ApprovedNote,model:String,key:String):String {calls++;text=note.text;gate?.await();if(failure)error("network");return validMap()}
+}
+class RedactionRepositoryTest {
+    private class Fixture {
+        val dao=DraftDao();val prefs=Prefs();val gateway=Notes();var source="Maya uses maya@example.org for fictional plans."
+        val repo=RedactionRepository(dao,{source},prefs,gateway)
+        suspend fun prepare():PreviewApproval {val r=repo.begin("s","local-test");repo.complete(r,listOf(EntityMention("Maya","PERSON")));return approval()}
+        fun approval()=dao.row!!.let{PreviewApproval(it.sessionId,it.revision,it.preview,"gemini-test")}
+    }
+    @Test fun preparationHasNoNetworkAndSendUsesOnlyPreview()=runBlocking {
+        val f=Fixture();val a=f.prepare();assertEquals(0,f.gateway.calls)
+        f.repo.send(a);assertEquals(1,f.gateway.calls);assertEquals(a.text,f.gateway.text)
+        assertFalse(f.gateway.text.contains("Maya"));assertFalse(f.gateway.text.contains("maya@example.org"))
+        assertEquals("SUCCEEDED",f.dao.row!!.state)
+    }
+    @Test fun manualEditInvalidatesOldApproval()=runBlocking {
+        val f=Fixture();val a=f.prepare();f.repo.hide("s",a.revision,"fictional plans")
+        try{f.repo.send(a);fail()}catch(_:IllegalStateException){}
+        assertEquals(0,f.gateway.calls);assertNotEquals(a.revision,f.dao.row!!.revision)
+    }
+    @Test fun changedSourceAndChangedPreviewBlocked()=runBlocking {
+        val f=Fixture();val a=f.prepare()
+        try{f.repo.send(a.copy(text="different"));fail()}catch(_:IllegalStateException){}
+        f.source="new source"
+        try{f.repo.send(a);fail()}catch(_:IllegalStateException){}
+        assertEquals(0,f.gateway.calls);assertNull(f.dao.row!!.attemptedAt)
+    }
+    @Test fun noKeyOrIncompleteScanCannotSend()=runBlocking {
+        val f=Fixture();f.repo.begin("s","local")
+        try{f.repo.send(f.approval());fail()}catch(_:IllegalStateException){}
+        f.dao.recoverScans();val a=f.prepare();f.prefs.saved=null
+        try{f.repo.send(a);fail()}catch(_:IllegalStateException){}
+        assertEquals(0,f.gateway.calls);assertNull(f.dao.row!!.attemptedAt)
+    }
+    @Test fun failureAndRestartNeverRepeatRequest()=runBlocking {
+        val f=Fixture();val a=f.prepare();f.gateway.failure=true;f.repo.send(a)
+        f.dao.recoverSends()
+        try{f.repo.send(a);fail()}catch(_:IllegalStateException){}
+        try{f.repo.begin("s","local");fail()}catch(_:IllegalStateException){}
+        assertEquals(1,f.gateway.calls);assertNotNull(f.dao.row!!.attemptedAt)
+    }
+    @Test fun duplicateTapAndCancellationAreTerminal()=runBlocking {
+        val f=Fixture();val a=f.prepare();f.gateway.gate=CompletableDeferred()
+        val job=launch(start=CoroutineStart.UNDISPATCHED){f.repo.send(a)}
+        try{f.repo.send(a);fail()}catch(_:IllegalStateException){}
+        job.cancelAndJoin()
+        assertEquals(1,f.gateway.calls);assertEquals("INTERRUPTED",f.dao.row!!.state)
+    }
+}

@@ -2,11 +2,12 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.5.13** adds phone-side model downloads and local transcript cleanup. Models are no longer bundled in updates. Recording,
-playback, list deletion and offline Whisper transcription remain local. Kotlin,
-Compose, Room, sherpa-onnx and the Gemini REST API; no backend.
-
-0.5.13 fixes reviewed-draft saving when the screen recomposes or rotates, confirms persistence beside Save, and copies the latest database result. Model-free repetition review is available. Open a transcribed recording, choose Review repetitions, remove or keep each suggestion, then explicitly save the reviewed draft. The raw transcript stays intact. Model cleanup and synthetic diagnostics remain optional.
+**0.6.0** adds local redaction and an explicit approval flow for recording maps.
+Reviewed drafts appear immediately when a recording is reopened. Pattern matching
+hides contacts and numbers, then the selected on-device model scans names, places
+and organisations. Review the highlighted outgoing text, hide any additional phrase,
+and confirm Send once now. The replacement key stays local; cached maps restore
+identifiers only for viewing. Models remain downloaded separately from app updates.
 
 ## Current milestone
 
@@ -15,18 +16,26 @@ Reported benchmark: two minutes of audio transcribed in six seconds, about 900 M
 highest sampled app memory, no coarse battery-percentage change. Whisper base int8
 remains the selected default. These are one reported run, not separate one/five-minute measurements.
 
-Milestone 3 passed the owner's full checklist on 0.3.0 with the default gemini-3.5-flash-lite. Milestone 4 passed phone acceptance on 0.4.3. Milestone 5 is ready for phone benchmarking, not yet accepted. Open **Gemini test
+Milestone 3 passed the owner's full checklist on 0.3.0 with the default gemini-3.5-flash-lite. Milestone 4 passed phone acceptance on 0.4.3. Milestone 5 reviewed repetition removal/keeping/saving/restart checks passed on 0.5.13. Model cleanup remains optional with known quality limits. Milestone 6 awaits phone acceptance. Open **Gemini test
 lab**, enter your own key, save settings, choose a fictional example, review its text,
 and tap **Send fictional text to Google once**. A validated JSON result is saved and
 displayed as text. Tap **Open mind map · offline** to view its cached hierarchy.
 
 ## Privacy and requests
 
-This version adds INTERNET permission for Gemini. The network client accepts only
-known synthetic fixture IDs, builds the prompt from bundled text, and has no access
-to recordings or the session repository. The synthetic repository also rejects rows
-whose text differs from the fixture. There is no editable note input or real-session
-send action. Real audio/transcripts stay local until Milestone 6 redaction and approval.
+INTERNET is used for explicitly requested model downloads and Gemini requests.
+The synthetic test lab still accepts only built-in fictional fixtures. Recording
+requests use a separate typed approved-preview boundary, with no audio, raw transcript
+field or replacement key in the request. Preparing and editing a preview is local.
+Every send checks the saved preview revision, displayed text and current selected
+transcript before claiming the session durably. A claimed recording is never sent
+again, including after an error or app restart. No automatic retries or offline queue
+are implemented in Milestone 6. Cancelling the confirmation sends nothing.
+
+Redaction is fallible, including indirect identifiers and names split across sections.
+Manual preview review is mandatory; it cannot be disabled. Extra phrases can be hidden
+before approval. Changes invalidate approval. Local model failures block sending until
+a new scan succeeds. Existing placeholders are reserved to avoid accidental restoration.
 
 Gemini requests go only to https://generativelanguage.googleapis.com over TLS. Separately, explicit model downloads use pinned Hugging Face URLs and HTTPS CDN redirects, without notes, transcripts or API keys. API keys go
 in the x-goog-api-key header, never the URL, result database or logs. No HTTP logging,
@@ -152,7 +161,7 @@ after a phone report of a completely blank screen. The renderer itself remains
 bundled markmap, and the rest of the application remains Compose. No recording,
 database, model, API or privacy architecture changes are involved.
 
-The native host loads only the selected cached synthetic test ID. It polls the local
+The native host loads a selected cached synthetic test or approved recording map. It polls the local
 page's readiness without a JavaScript bridge, reports a fixed error code on failure
 or a 20-second timeout, and destroys WebView on exit/reload. Back and JSON do not depend
 on renderer JavaScript. There is no extra Gemini call. Screenshots are allowed here.
@@ -176,12 +185,12 @@ Disk space is checked; SHA-256 and exact size must match before atomic installat
 Models are checked again before use. Failed/interrupted downloads cannot be loaded.
 
 After transcription completes, open the recording and choose Clean transcript locally.
-Cleanup runs on CPU through one engine owner thread, separately from STT/recording.
+Cleanup uses the selected GPU preference (CPU fallback) through one engine owner thread, separately from STT/recording.
 Short text chunks bound context (500 characters for 1.7B, 200 for 4B); each completed
 draft section is saved in Room v4's new cleanup table. Raw transcript/audio are never
 overwritten. A new run starts from raw text. Interrupted work is marked on startup,
 with its draft retained. Use raw transcript explicitly selects the original, retaining
-any cleanup draft for comparison. Cleanup does not connect real sessions to Gemini.
+any cleanup draft for comparison. Only the separate redaction and approval flow can send recording text to Gemini.
 
 Thinking is disabled, output is capped, and a completion marker plus conservative
 word-order, number/negation and length checks reject obvious rewrites/truncation.
@@ -197,7 +206,7 @@ not measured peak requirements (2,500 MiB / 5,500 MiB).
 Runtime API: https://ai.google.dev/edge/litert-lm/android
 Model provenance: https://huggingface.co/litert-community/Qwen3-1.7B and
 https://huggingface.co/litert-community/Qwen3-4B (Apache 2.0).
-Do not start Milestone 6 until the owner reports the phone results.
+Milestone 6 is implemented in 0.6.0; stop for phone acceptance before Milestone 7.
 
 ## Cleanup rejection recovery (0.5.1)
 
@@ -317,3 +326,23 @@ split), not a sentence parser. Prompt, model, GPU preference and validation are
 unchanged; synthetic cases still bypass chunking. Room 7 stores sectionMode for each
 run; existing results migrate to Standard. A retry replaces the saved draft, so copy
 the baseline report first. See [verification](docs/V0.5.9_VERIFICATION.md).
+
+## Milestone 6 limits and terms
+
+Room v8 adds a redactions table with a local replacement key, source snapshot,
+preview revision, persistent send-attempt timestamp and cached redacted result.
+Both local scan and unknown-delivery interruptions recover explicitly on reopening.
+A local name scan uses the existing selected Qwen model, GPU preference and CPU
+fallback, sequentially after STT/cleanup. Notes are limited to 20,000 characters;
+NER uses bounded 500-character sections. The model can miss names or over-redact.
+Regex covers literal email addresses, URLs, UK postcodes, phone/card-like digit runs
+and long numbers; spoken forms such as “at example dot org” need manual review.
+Do not interpret completion as proof that all private information was found.
+
+Google terms were checked 2026-11-04: https://ai.google.dev/gemini-api/terms .
+They describe professional/business API use, distinguish paid/unpaid usage and include UK/EEA/Swiss data-use provisions;
+they also state paid-service requirements when making API clients available to
+users there. Review the terms for your account/use before sharing the app.
+No billing settings are changed by IdeaMap. No quota or free allowance is assumed.
+REST structured-output documentation: https://ai.google.dev/gemini-api/docs/structured-output .
+The existing responseJsonSchema transport and local MapContract validation are retained.

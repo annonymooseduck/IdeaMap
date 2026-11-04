@@ -16,6 +16,8 @@ class IdeaMapApp : Application() {
     lateinit var geminiController: GeminiController; private set
     lateinit var cleanup: com.hinz.ideamap.cleanup.CleanupDao; private set
     lateinit var models: com.hinz.ideamap.models.ModelStore; private set
+    lateinit var redactions: com.hinz.ideamap.redaction.RedactionRepository; private set
+    val redactionActions by lazy { com.hinz.ideamap.redaction.RedactionActions(scope) }
     val reviewedDrafts by lazy {
         com.hinz.ideamap.cleanup.ReviewedDraftSaver(scope,
             readRaw = { repository.get(it)?.rawTranscript }, write = { cleanup.save(it) },
@@ -28,12 +30,15 @@ class IdeaMapApp : Application() {
     override fun onCreate() {
         super.onCreate()
         models = com.hinz.ideamap.models.ModelStore(File(noBackupFilesDir,"models"))
-        val database = Room.databaseBuilder(this, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build()
+        val database = Room.databaseBuilder(this, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build()
         cleanup = database.cleanup()
         repository = SessionRepository(database.sessions(), File(filesDir, "recordings"))
         geminiSettings = GeminiSettings(this)
         syntheticRepository = SyntheticRepository(database.syntheticTests(), geminiSettings, GeminiClient())
-        ready = scope.async { repository.recoverInterrupted(); syntheticRepository.recover(); cleanup.recover() }
+        redactions = com.hinz.ideamap.redaction.RedactionRepository(database.redactions(),
+            source = { id -> com.hinz.ideamap.redaction.SelectedTranscript.text(repository.get(id)?.rawTranscript, cleanup.get(id)) },
+            settings = geminiSettings, gateway = GeminiClient())
+        ready = scope.async { repository.recoverInterrupted(); syntheticRepository.recover(); cleanup.recover(); database.redactions().recoverSends(); database.redactions().recoverScans(); Unit }
         geminiController = GeminiController(syntheticRepository, scope, ready)
     }
 }

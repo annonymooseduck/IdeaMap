@@ -15,8 +15,8 @@ its result. One Gemini call per session; layouts reuse cached map JSON.
 - [x] 2. On-device speech-to-text; phone checklist passed. Whisper base retained (2 min audio / 6 sec processing, about 900 MB sampled memory).
 - [x] 3. Synthetic-only Gemini JSON round trip; all phone tests passed on 0.3.0 with default Gemini 3.5 Flash-Lite.
 - [x] 4. Offline markmap viewer and compact landscape layout; phone acceptance confirmed on 0.4.3.
-- [ ] 5. Local cleanup, raw fallback and persistent phone-side model downloads implemented in 0.5.0; phone quality/speed/RAM tests pending.
-- [ ] 6. Local redaction, placeholder restoration and approval preview.
+- [x] 5. Local models benchmarked; reviewed repetition removal/keeping and persistent draft confirmed on 0.5.13. Automatic model cleanup remains optional and limited.
+- [ ] 6. Implemented in 0.6.0: regex + local-model name scan, editable redactions, mandatory preview approval, one send attempt and local placeholder restoration. Phone acceptance pending.
 - [ ] 7. Offline queue, retries and request limits.
 - [ ] 8. Additional layouts from cached results.
 - [ ] 9. Node/audio links, export and polish.

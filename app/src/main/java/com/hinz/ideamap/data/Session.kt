@@ -53,6 +53,6 @@ interface SessionDao {
     @Query("UPDATE sessions SET transcriptionStatus = 'INTERRUPTED', transcriptionError = 'Transcription was interrupted. Resume to continue from the saved section.' WHERE transcriptionStatus = 'RUNNING'")
     suspend fun recoverTranscriptions(): Int
 }
-@Database(entities = [Session::class, SyntheticTest::class, com.hinz.ideamap.cleanup.CleanupResult::class], version = 7, exportSchema = true)
+@Database(entities = [Session::class, SyntheticTest::class, com.hinz.ideamap.cleanup.CleanupResult::class, com.hinz.ideamap.redaction.RedactionDraft::class], version = 8, exportSchema = true)
 @TypeConverters(Converters::class)
-abstract class IdeaMapDatabase : RoomDatabase() { abstract fun cleanup(): com.hinz.ideamap.cleanup.CleanupDao; abstract fun sessions(): SessionDao; abstract fun syntheticTests(): SyntheticTestDao }
+abstract class IdeaMapDatabase : RoomDatabase() { abstract fun redactions(): com.hinz.ideamap.redaction.RedactionDao; abstract fun cleanup(): com.hinz.ideamap.cleanup.CleanupDao; abstract fun sessions(): SessionDao; abstract fun syntheticTests(): SyntheticTestDao }

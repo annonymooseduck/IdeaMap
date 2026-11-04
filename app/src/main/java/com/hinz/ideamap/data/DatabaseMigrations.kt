@@ -48,3 +48,9 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
         db.execSQL("ALTER TABLE cleanup ADD COLUMN sectionMode TEXT NOT NULL DEFAULT 'Standard'")
     }
 }
+
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS redactions (sessionId TEXT NOT NULL, revision TEXT NOT NULL, source TEXT NOT NULL, preview TEXT NOT NULL, mappingJson TEXT NOT NULL, state TEXT NOT NULL, scanModel TEXT NOT NULL, model TEXT NOT NULL, attemptedAt INTEGER, resultJson TEXT, warnings TEXT, error TEXT, PRIMARY KEY(sessionId), FOREIGN KEY(sessionId) REFERENCES sessions(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+    }
+}

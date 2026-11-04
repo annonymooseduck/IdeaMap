@@ -19,10 +19,10 @@ import java.util.concurrent.Executors
 data class CleanupState(val id:String?=null,val message:String?=null){val busy get()=id!=null}
 object CleanupBus {val state=MutableStateFlow(CleanupState())}
 class CleanupController(private val context:Context) {
-    fun start(id:String,model:String,synthetic:Boolean=false) {
+    fun start(id:String,model:String,synthetic:Boolean=false,redaction:Boolean=false) {
         if(CleanupBus.state.value.busy || TranscriptionBus.state.value.busy || CaptureBus.state.value.phase!=CapturePhase.IDLE || DownloadBus.state.value.busy)return
         CleanupBus.state.value=CleanupState(id,"Loading cleanup model… Stop takes effect after model initialization.")
-        try{ContextCompat.startForegroundService(context,Intent(context,CleanupService::class.java).putExtra("session",id).putExtra("model",model).putExtra("synthetic",synthetic))}
+        try{ContextCompat.startForegroundService(context,Intent(context,CleanupService::class.java).putExtra("session",id).putExtra("model",model).putExtra("synthetic",synthetic).putExtra("redaction",redaction))}
         catch(_:Exception){CleanupBus.state.value=CleanupState(message="Cannot start local cleanup. Your transcript is kept.")}
     }
     fun stop(){context.startService(Intent(context,CleanupService::class.java).setAction("STOP"))}
@@ -42,12 +42,12 @@ class CleanupService:Service() {
         if(id==null || model==null || CaptureBus.state.value.phase!=CapturePhase.IDLE || TranscriptionBus.state.value.busy){CleanupBus.state.value=CleanupState();stopSelf();return START_NOT_STICKY}
         try {
             startForeground(5,notification("Loading cleanup model…"),if(Build.VERSION.SDK_INT>=35)ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-            job=scope.launch{process(id,model,intent.getBooleanExtra("synthetic",false))}
+            job=scope.launch{process(id,model,intent.getBooleanExtra("synthetic",false),intent.getBooleanExtra("redaction",false))}
         }catch(_:Exception){CleanupBus.state.value=CleanupState(message="Cannot start cleanup service. Raw transcript is kept.");stopSelf()}
         return START_NOT_STICKY
     }
     private fun battery()=getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf{it in 0..100}
-    private suspend fun process(id:String,model:LocalModel,synthetic:Boolean){
+    private suspend fun process(id:String,model:LocalModel,synthetic:Boolean,redaction:Boolean){
         val app=application as IdeaMapApp;var result:CleanupResult?=null;var error:String?=null
         val started=SystemClock.elapsedRealtime()
         val lock=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"IdeaMap:Cleanup").apply{setReferenceCounted(false)}
@@ -56,6 +56,7 @@ class CleanupService:Service() {
         try {
             lock.acquire(10*60_000L);app.ready.await()
             if(synthetic){runSynthetic(model);return}
+            if(redaction){runRedaction(id,model,lock);return}
             val session=checkNotNull(app.repository.get(id))
             check(session.transcriptionStatus==TranscriptionStatus.DONE){"Finish transcription before cleanup."}
             val raw=checkNotNull(session.rawTranscript)
@@ -92,6 +93,8 @@ class CleanupService:Service() {
         catch(_:LinkageError){error="This phone could not load the cleanup runtime. Raw transcript is kept."}
         finally{
             monitor.cancel()
+            if(redaction && error!=null)try{app.redactions.dao.scanFailed(id,"Local name scan failed or was stopped. Prepare the preview again. Nothing was sent.")}catch(_:Exception){}
+
             if(synthetic)try{saveDiagnostic(diagnosticText+"\nRun status: ${if(error==null) "COMPLETED" else if(stopped) "STOPPED" else "FAILED"}\nError: ${error ?: "none"}\nTotal elapsed: ${SystemClock.elapsedRealtime()-started} ms; highest sampled app PSS: ${peak/1024} MB")}catch(_:Exception){error="Could not save synthetic test report."}
             try{result?.let{app.cleanup.save(it.copy(status=if(error!=null)if(stopped)"CANCELLED" else "FAILED" else it.status,error=error,elapsedMs=SystemClock.elapsedRealtime()-started,memoryKb=peak,batteryEnd=battery()))}}
             catch(_:Exception){error="Could not save cleanup status. Reopen the app; raw transcript is kept."}
@@ -99,6 +102,29 @@ class CleanupService:Service() {
             withContext(Dispatchers.Main){CleanupBus.state.value=CleanupState(message=error);if(!destroyed){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}}
             dispatcher.close()
         }
+    }
+    private suspend fun runRedaction(id:String,model:LocalModel,lock:PowerManager.WakeLock) {
+        val app=application as IdeaMapApp
+        val draft=app.redactions.begin(id,model.id)
+        val memory=ActivityManager.MemoryInfo();getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        check(!memory.lowMemory && memory.availMem>=model.minimumRam){"Not enough available RAM for the name scan. Choose a smaller local model."}
+        val path=app.models.verify(model)
+        val entities=mutableListOf<com.hinz.ideamap.redaction.EntityMention>()
+        val chunks=CleanupRules.chunks(draft.preview,500)
+        check(!stopped)
+        LocalCleanupEngine(File(path,"model.litertlm").absolutePath,cacheDir.absolutePath,if(model==ModelCatalog.large)2048 else 4096,preferGpu=getSharedPreferences("local-models",0).getBoolean("gpu",true)).use { engine ->
+            for((index,chunk) in chunks.withIndex()) {
+                check(!stopped)
+                val message="Scanning names locally ${index+1}/${chunks.size}"
+                CleanupBus.state.value=CleanupState(id,message)
+                if(!destroyed)getSystemService(NotificationManager::class.java).notify(5,notification(message))
+                val response=engine.generate(chunk,{stopped},systemPrompt=com.hinz.ideamap.redaction.RedactionRules.nerPrompt,userPrompt="Transcript data:\n"+chunk)
+                entities+=com.hinz.ideamap.redaction.RedactionRules.parseEntities(chunk,response)
+                lock.acquire(10*60_000L)
+            }
+        }
+        check(!stopped)
+        app.redactions.complete(draft,entities)
     }
     private var diagnosticText=""
     private fun saveDiagnostic(text:String){

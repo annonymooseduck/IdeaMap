@@ -18,7 +18,7 @@ class MigrationTest {
             old.execSQL("INSERT INTO sessions VALUES ('existing', 123, '/existing.wav', 16000, 1000, 'RECORDED', NULL, 1, 16)")
             old.version = 1
         }
-        val database = Room.databaseBuilder(context, IdeaMapDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build()
+        val database = Room.databaseBuilder(context, IdeaMapDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build()
         try {
             val kept = database.sessions().get("existing")!!
             val synthetic = SyntheticTest("test", "garden-v1", "fictional test", "gemini-test", 1)
@@ -42,7 +42,16 @@ class MigrationTest {
             database.cleanup().recover()
             assertEquals("INTERRUPTED", database.cleanup().get("existing")!!.status)
             assertEquals("Retained words", database.sessions().get("existing")!!.rawTranscript)
+            val draft=com.hinz.ideamap.redaction.RedactionDraft("existing","rev","Retained words","[PRIVATE_1]","{}")
+            database.redactions().insert(draft)
+            assertEquals(1,database.redactions().scanned("existing","rev","[PRIVATE_1]","{}"))
+            assertEquals(1,database.redactions().claim("existing","rev",123,"gemini-test"))
+            assertEquals(0,database.redactions().claim("existing","rev",124,"gemini-test"))
+            database.redactions().recoverSends()
+            assertEquals("INTERRUPTED",database.redactions().get("existing")!!.state)
+            assertEquals(0,database.redactions().restart("existing","new","x","x","{}","local"))
             assertEquals(1, database.sessions().delete("existing"))
+            assertNull(database.redactions().get("existing"))
             assertNull(database.cleanup().get("existing"))
         } finally { database.close(); context.deleteDatabase(name) }
     }

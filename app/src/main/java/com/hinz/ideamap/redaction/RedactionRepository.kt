@@ -1,0 +1,55 @@
+package com.hinz.ideamap.redaction
+
+import com.hinz.ideamap.gemini.*
+import kotlinx.coroutines.*
+import java.util.UUID
+
+/** The network boundary receives only this approved preview, never the local mapping or source. */
+data class ApprovedNote internal constructor(val text:String)
+interface NoteGateway { suspend fun generateNote(note:ApprovedNote,model:String,key:String):String }
+data class PreviewApproval(val sessionId:String,val revision:String,val text:String,val model:String)
+
+class RedactionRepository(val dao:RedactionDao,private val source:suspend(String)->String,
+    private val settings:GeminiPreferences,private val gateway:NoteGateway) {
+    val drafts=dao.observe()
+    suspend fun begin(id:String,scanModel:String):RedactionDraft {
+        val text=source(id)
+        require(text.isNotBlank() && text.length<=20_000){"Use a note of up to 20,000 characters for this milestone."}
+        val redacted=RedactionRules.redact(text)
+        val draft=RedactionDraft(id,UUID.randomUUID().toString(),text,redacted.text,RedactionRules.mappingJson(redacted.mapping),scanModel=scanModel)
+        if(dao.insert(draft)==-1L)check(dao.restart(id,draft.revision,text,draft.preview,draft.mappingJson,scanModel)==1){"This recording has already been sent or is being scanned."}
+        return draft
+    }
+    suspend fun complete(draft:RedactionDraft,entities:List<EntityMention>) {
+        check(source(draft.sessionId)==draft.source){"Selected transcript changed. Prepare again."}
+        val result=RedactionRules.redact(draft.preview,entities,RedactionRules.mapping(draft.mappingJson))
+        check(dao.scanned(draft.sessionId,draft.revision,result.text,RedactionRules.mappingJson(result.mapping))==1)
+    }
+    suspend fun hide(id:String,revision:String,phrase:String) {
+        val draft=checkNotNull(dao.get(id))
+        check(draft.revision==revision && draft.state=="PREVIEW" && draft.attemptedAt==null)
+        require(phrase.isNotBlank() && draft.preview.contains(phrase)){"Enter the exact text visible in the preview."}
+        val result=RedactionRules.redact(draft.preview,listOf(EntityMention(phrase,"PRIVATE")),RedactionRules.mapping(draft.mappingJson))
+        require(result.text!=draft.preview){"Choose text outside an existing placeholder."}
+        check(dao.edit(id,revision,UUID.randomUUID().toString(),result.text,RedactionRules.mappingJson(result.mapping))==1){"Preview changed. Reopen it before editing."}
+    }
+    suspend fun send(approval:PreviewApproval) {
+        val draft=checkNotNull(dao.get(approval.sessionId))
+        check(draft.state=="PREVIEW" && draft.attemptedAt==null && draft.revision==approval.revision && draft.preview==approval.text){"Preview changed or already sent. Review again."}
+        check(source(draft.sessionId)==draft.source){"Selected transcript changed. Prepare a new preview."}
+        require(GeminiClient.validModel(approval.model)){"Choose a valid Gemini model in settings."}
+        val key=settings.key();check(!key.isNullOrBlank()){"Save your Gemini API key in settings first."}
+        if(dao.claim(draft.sessionId,draft.revision,System.currentTimeMillis(),approval.model)!=1)return
+        try {
+            val raw=gateway.generateNote(ApprovedNote(draft.preview),approval.model,key)
+            val valid=MapContract.validate(raw,draft.preview)
+            val known=RedactionRules.token.findAll(draft.preview).map{it.value}.toSet()
+            check(RedactionRules.token.findAll(valid.formattedJson).all{it.value in known}){"Google changed a placeholder."}
+            check(dao.finish(draft.sessionId,"SUCCEEDED",valid.formattedJson,valid.warnings.joinToString("\n").ifEmpty{null},null)==1)
+        } catch(e:CancellationException) {
+            withContext(NonCancellable){dao.finish(draft.sessionId,"INTERRUPTED",null,null,"Send interrupted. Delivery is uncertain; no automatic retry.")};throw e
+        } catch(_:Exception) {
+            dao.finish(draft.sessionId,"FAILED",null,null,"The request, response validation or save failed. Delivery to Google may have occurred. No repeat request is allowed for this recording.")
+        }
+    }
+}
