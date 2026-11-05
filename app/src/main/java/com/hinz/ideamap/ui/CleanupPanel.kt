@@ -75,7 +75,7 @@ import android.os.PersistableBundle
         if(session.transcriptionStatus==TranscriptionStatus.DONE && !session.rawTranscript.isNullOrBlank()){
             Button(enabled=canStart && !saving && app.models.ready(model),onClick={CleanupController(app).start(session.id,model.id)}){Text(if(result==null)"Clean transcript locally" else "Retry cleanup from raw transcript")}
             TextButton(enabled=canStart && !saving,onClick={if(!CleanupBus.state.value.busy){saving=true;scope.launch{
-                try{app.cleanup.save((result?:CleanupResult(session.id)).copy(status="RAW",input=session.rawTranscript, error=null));error=null}
+                try{app.redactions.dao.invalidate(session.id);app.cleanup.save((result?:CleanupResult(session.id)).copy(status="RAW",input=session.rawTranscript, error=null));error=null}
                 catch(_:Exception){error="Could not save that choice. Please retry."}finally{saving=false}
             }}}){Text("Use raw transcript")}
         }else Text("Finish transcription first.")

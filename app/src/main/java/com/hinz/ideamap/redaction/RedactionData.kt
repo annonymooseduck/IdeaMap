@@ -23,6 +23,10 @@ data class RedactionDraft(@PrimaryKey val sessionId:String,val revision:String,v
     suspend fun claim(id:String,revision:String,time:Long,model:String):Int
     @Query("UPDATE redactions SET state=:state,resultJson=:json,warnings=:warnings,error=:error WHERE sessionId=:id AND state='SENDING'")
     suspend fun finish(id:String,state:String,json:String?,warnings:String?,error:String?):Int
+    @Query("UPDATE redactions SET state='PREVIEW', revision=:next, attemptedAt=NULL, error=NULL WHERE sessionId=:id AND revision=:revision AND state IN ('FAILED','INTERRUPTED')")
+    suspend fun retry(id:String,revision:String,next:String):Int
+    @Query("UPDATE redactions SET state='SCAN_FAILED', error='Transcript saved. Rebuild the preview before sending.' WHERE sessionId=:id AND attemptedAt IS NULL AND state='PREVIEW'")
+    suspend fun invalidate(id:String):Int
     @Query("UPDATE redactions SET state='INTERRUPTED',error='Send interrupted. Delivery to Google is uncertain; no repeat request is allowed for this recording.' WHERE state='SENDING'") suspend fun recoverSends():Int
     @Query("UPDATE redactions SET state='SCAN_FAILED',error='Local scan interrupted. Prepare the preview again.' WHERE state='SCANNING'") suspend fun recoverScans():Int
 }

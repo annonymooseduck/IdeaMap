@@ -32,6 +32,11 @@ private class DraftDao:RedactionDao {
         val r=row?:return 0;if(r.state!="SENDING")return 0
         row=r.copy(state=state,resultJson=json,warnings=warnings,error=error);return 1
     }
+    override suspend fun retry(id:String,revision:String,next:String):Int {
+        val r=row?:return 0;if(r.revision!=revision || r.state !in listOf("FAILED","INTERRUPTED"))return 0
+        row=r.copy(revision=next,state="PREVIEW",attemptedAt=null,error=null);return 1
+    }
+    override suspend fun invalidate(id:String):Int {val r=row?:return 0;if(r.state!="PREVIEW" || r.attemptedAt!=null)return 0;row=r.copy(state="SCAN_FAILED");return 1}
     override suspend fun recoverSends():Int {if(row?.state=="SENDING")row=row!!.copy(state="INTERRUPTED");return 1}
     override suspend fun recoverScans():Int {if(row?.state=="SCANNING")row=row!!.copy(state="SCAN_FAILED");return 1}
 }
@@ -78,6 +83,22 @@ class RedactionRepositoryTest {
         try{f.repo.send(a);fail()}catch(_:IllegalStateException){}
         try{f.repo.begin("s","local");fail()}catch(_:IllegalStateException){}
         assertEquals(1,f.gateway.calls);assertNotNull(f.dao.row!!.attemptedAt)
+    }
+    @Test fun explicitRetryRequiresFreshApproval()=runBlocking {
+        val f=Fixture();val old=f.prepare();f.gateway.failure=true;f.repo.send(old)
+        f.repo.retry("s",old.revision)
+        try{f.repo.send(old);fail()}catch(_:IllegalStateException){}
+        f.gateway.failure=false;f.repo.send(f.approval());assertEquals(2,f.gateway.calls)
+    }
+    @Test fun removeManualHidingPreservesAutomaticNames()=runBlocking {
+        val f=Fixture();f.prepare();f.repo.hide("s",f.dao.row!!.revision,"fictional plans")
+        f.repo.removeManual("s",f.dao.row!!.revision,"[PRIVATE_1]")
+        assertTrue(f.dao.row!!.preview.contains("fictional plans"));assertFalse(f.dao.row!!.preview.contains("Maya"))
+    }
+    @Test fun savingInvalidatesEvenIdenticalSource()=runBlocking {
+        val f=Fixture();val old=f.prepare();f.dao.invalidate("s")
+        try{f.repo.send(old);fail()}catch(_:IllegalStateException){}
+        assertEquals(0,f.gateway.calls)
     }
     @Test fun duplicateTapAndCancellationAreTerminal()=runBlocking {
         val f=Fixture();val a=f.prepare();f.gateway.gate=CompletableDeferred()

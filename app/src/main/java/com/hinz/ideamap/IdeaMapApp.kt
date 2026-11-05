@@ -20,7 +20,7 @@ class IdeaMapApp : Application() {
     val redactionActions by lazy { com.hinz.ideamap.redaction.RedactionActions(scope) }
     val reviewedDrafts by lazy {
         com.hinz.ideamap.cleanup.ReviewedDraftSaver(scope,
-            readRaw = { repository.get(it)?.rawTranscript }, write = { cleanup.save(it) },
+            readRaw = { repository.get(it)?.rawTranscript }, write = { redactions.dao.invalidate(it.sessionId); cleanup.save(it) },
             claim = { id ->
                 val current = com.hinz.ideamap.cleanup.CleanupBus.state.value
                 !current.busy && com.hinz.ideamap.cleanup.CleanupBus.state.compareAndSet(current,

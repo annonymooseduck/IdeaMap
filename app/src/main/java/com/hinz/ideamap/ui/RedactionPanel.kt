@@ -31,8 +31,9 @@ import com.hinz.ideamap.render.MindMapActivity
     val stale=row!=null && selected!=row.source
     val model=ModelCatalog.cleanup.find{it.id==app.getSharedPreferences("local-models",0).getString("cleanup",ModelCatalog.small.id)}?:ModelCatalog.small
     var phrase by rememberSaveable(session.id,row?.revision){mutableStateOf("")}
-    var approved by remember(session.id,row?.revision){mutableStateOf(false)}
+    var approved by remember(session.id,row?.revision,selected,row?.state){mutableStateOf(false)}
     var confirmation by remember(session.id,row?.revision){mutableStateOf<PreviewApproval?>(null)}
+    var retryDialog by remember(session.id){mutableStateOf(false)}
     var showKey by remember(session.id){mutableStateOf(false)}
     val context=LocalContext.current
     val uri=LocalUriHandler.current
@@ -66,21 +67,35 @@ import com.hinz.ideamap.render.MindMapActivity
             TextButton(onClick={showKey=!showKey}){Text(if(showKey)"Hide local replacement key" else "Inspect replacement key · stays on phone")}
             if(showKey)SelectionContainer{Text(RedactionRules.mapping(row.mappingJson).entries.joinToString("\n"){"${it.key} = ${it.value}"}.ifEmpty{"No identifiers detected. Review carefully."})}
             if(row.state=="PREVIEW" && row.attemptedAt==null) {
+                for((key,value) in RedactionRules.mapping(row.mappingJson).filterKeys{it.startsWith("[PRIVATE_")}) {
+                    Text("$key = $value")
+                    TextButton(enabled=enabled && !stale,onClick={
+                        approved=false
+                        app.redactionActions.run(session.id){app.redactions.removeManual(session.id,row.revision,key)}
+                    }){Text("Remove hiding for this phrase")}
+                }
                 OutlinedTextField(value=phrase,onValueChange={phrase=it.take(500)},label={Text("Additional name or phrase to hide")},modifier=Modifier.fillMaxWidth())
                 OutlinedButton(enabled=enabled && !stale && phrase.isNotBlank(),onClick={
                     approved=false
                     val phraseToHide=phrase
                     app.redactionActions.run(session.id){app.redactions.hide(session.id,row.revision,phraseToHide)}
                 }){Text("Hide every occurrence")}
-                Text("After hiding more text, review the updated preview. To undo additional hiding, rebuild from the selected transcript.",style=MaterialTheme.typography.bodySmall)
+                Text("After hiding more text, review the updated preview. To change a hidden phrase, remove it above and hide the corrected phrase.",style=MaterialTheme.typography.bodySmall)
                 Row { Checkbox(checked=approved,onCheckedChange={approved=it},enabled=enabled && !stale)
                     Text("I reviewed the entire preview, including names and indirect identifiers, and approve this text for Google.",modifier=Modifier.weight(1f)) }
                 val geminiModel=app.geminiSettings.model()
-                Text("Destination: Google Gemini · $geminiModel. Your API project's billing and quota apply. One send attempt per recording, including failures; no automatic retry.")
+                Text("Destination: Google Gemini · $geminiModel. Your API project's billing and quota apply. No automatic retry. Failed sends can be retried after a fresh review.")
                 TextButton(onClick={uri.openUri("https://ai.google.dev/gemini-api/terms")}){Text("Google API data terms")}
                 Button(enabled=enabled && approved && !stale && phrase.isBlank(),onClick={confirmation=PreviewApproval(session.id,row.revision,row.preview,geminiModel)}){Text("Approve and send once")}
                 if(phrase.isNotBlank())Text("Hide the entered phrase or clear the field before approving.")
             }
+        }
+        if(row.state in listOf("FAILED","INTERRUPTED")) {
+            Button(enabled=enabled,onClick={retryDialog=true}){Text("Review for another attempt")}
+            if(retryDialog)AlertDialog(onDismissRequest={retryDialog=false},title={Text("Prepare another attempt?")},
+                text={Text("The earlier request may have reached Google and used quota. This only reopens review; nothing is sent until you approve again. If you changed the transcript, rebuild the preview first.")},
+                confirmButton={TextButton(onClick={retryDialog=false;approved=false;app.redactionActions.run(session.id){app.redactions.retry(session.id,row.revision)}}){Text("Reopen review")}},
+                dismissButton={TextButton(onClick={retryDialog=false}){Text("Cancel")}})
         }
         if(row.state=="SUCCEEDED") {
             Text("Map saved on this phone. Original identifiers are restored only for local viewing.")

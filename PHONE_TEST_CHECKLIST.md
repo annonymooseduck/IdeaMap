@@ -1,11 +1,11 @@
-# IdeaMap 0.6.2 — redaction and approval
+# IdeaMap 0.6.3 — redaction and approval
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
 
 ## First retest: Milestone 6 (use a fictional note first)
 
-1. Install 0.6.2 over the existing app. Open the previous recording and confirm its
+1. Install 0.6.3 over the existing app. Open the previous recording and confirm its
    saved draft is visible without copying a report; recordings/models should remain.
 2. Record a short fictional note: “Maya Finch is planning a garden with Northbridge
    Club in Riverton. Maya Finch will bring chairs. We need to decide who waters it.”
@@ -27,7 +27,7 @@ recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
    professional/business API use and paid services for API clients made available to
    UK/EEA/Swiss users). With your own configured key/model, approve the fictional preview again
    and tap Send once now. Confirm it saves a map. Repeated taps/reopening must not
-   make another call. The session is locked after its one attempt, even on failure.
+   make another call. Failed/interrupted sends offer Review for another attempt. Reopening review must not send; require fresh approval. Successful sends remain locked.
 8. Open saved map offline and rotate. Names should be restored in labels/details
    where Gemini retained the placeholders; the cached response remains redacted.
    Reloading/viewing the map must make no new request.
@@ -180,3 +180,5 @@ No real note was sent by the developer. Milestone 7 remains on hold for these re
 
 Real text is still local. There is no real-note Gemini send action. Stop at this
 milestone and report results before Milestone 6 redaction/approval work starts.
+
+0.6.3 retest: remove a manually hidden phrase, then hide a corrected phrase. Save the reviewed transcript again; the old preview must require rebuilding. Test offline failure, reopen review, reconnect and explicitly approve again.

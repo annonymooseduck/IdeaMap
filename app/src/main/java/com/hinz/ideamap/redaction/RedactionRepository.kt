@@ -33,6 +33,18 @@ class RedactionRepository(val dao:RedactionDao,private val source:suspend(String
         require(result.text!=draft.preview){"Choose text outside an existing placeholder."}
         check(dao.edit(id,revision,UUID.randomUUID().toString(),result.text,RedactionRules.mappingJson(result.mapping))==1){"Preview changed. Reopen it before editing."}
     }
+    suspend fun removeManual(id:String,revision:String,key:String) {
+        val draft=checkNotNull(dao.get(id))
+        check(draft.revision==revision && draft.state=="PREVIEW" && draft.attemptedAt==null)
+        require(Regex("""\[PRIVATE_\d+]""").matches(key))
+        val mapping=RedactionRules.mapping(draft.mappingJson).toMutableMap()
+        val original=checkNotNull(mapping.remove(key))
+        val preview=RedactionRules.restore(draft.preview,mapOf(key to original))
+        check(dao.edit(id,revision,UUID.randomUUID().toString(),preview,RedactionRules.mappingJson(mapping))==1)
+    }
+    suspend fun retry(id:String,revision:String) {
+        check(dao.retry(id,revision,UUID.randomUUID().toString())==1) { "Request state changed. Reopen this recording." }
+    }
     suspend fun send(approval:PreviewApproval) {
         val draft=checkNotNull(dao.get(approval.sessionId))
         check(draft.state=="PREVIEW" && draft.attemptedAt==null && draft.revision==approval.revision && draft.preview==approval.text){"Preview changed or already sent. Review again."}
@@ -49,7 +61,7 @@ class RedactionRepository(val dao:RedactionDao,private val source:suspend(String
         } catch(e:CancellationException) {
             withContext(NonCancellable){dao.finish(draft.sessionId,"INTERRUPTED",null,null,"Send interrupted. Delivery is uncertain; no automatic retry.")};throw e
         } catch(_:Exception) {
-            dao.finish(draft.sessionId,"FAILED",null,null,"The request, response validation or save failed. Delivery to Google may have occurred. No repeat request is allowed for this recording.")
+            dao.finish(draft.sessionId,"FAILED",null,null,"The request, response validation or save failed. Delivery to Google may have occurred. Review the preview again before explicitly retrying.")
         }
     }
 }
