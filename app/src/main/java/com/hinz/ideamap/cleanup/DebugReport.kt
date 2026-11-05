@@ -17,6 +17,7 @@ object DebugReport {
             appendLine("\n=== REDACTION / APPROVED SEND ===")
             appendLine("State: ${redaction.state}; local scan model: ${redaction.scanModel}; Gemini model: ${redaction.model.ifBlank { "not sent" }}")
             appendLine("Send attempt recorded: ${redaction.attemptedAt!=null}; error: ${redaction.error ?: "none"}")
+            if(redaction.state=="FAILED" && redaction.resultJson!=null)appendLine("Rejected Google result (not rendered):\n${redaction.resultJson}")
             appendLine("Outgoing preview:\n${redaction.preview}")
             appendLine("Local replacement key omitted from this section.")
         }

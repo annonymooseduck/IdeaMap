@@ -1,11 +1,11 @@
-# IdeaMap 0.6.3 — redaction and approval
+# IdeaMap 0.6.4 — redaction and approval
 
 Install over the existing app with no uninstall or data clearing. Check that old
 recordings, transcripts and saved maps remain. Milestone 4 passed on 0.4.3.
 
 ## First retest: Milestone 6 (use a fictional note first)
 
-1. Install 0.6.3 over the existing app. Open the previous recording and confirm its
+1. Install 0.6.4 over the existing app. Open the previous recording and confirm its
    saved draft is visible without copying a report; recordings/models should remain.
 2. Record a short fictional note: “Maya Finch is planning a garden with Northbridge
    Club in Riverton. Maya Finch will bring chairs. We need to decide who waters it.”
@@ -181,4 +181,4 @@ No real note was sent by the developer. Milestone 7 remains on hold for these re
 Real text is still local. There is no real-note Gemini send action. Stop at this
 milestone and report results before Milestone 6 redaction/approval work starts.
 
-0.6.3 retest: remove a manually hidden phrase, then hide a corrected phrase. Save the reviewed transcript again; the old preview must require rebuilding. Test offline failure, reopen review, reconnect and explicitly approve again.
+0.6.4 retest: remove a manually hidden phrase, then hide a corrected phrase. Save the reviewed transcript again; the old preview must require rebuilding. Test offline failure, reopen review, reconnect and explicitly approve again.

@@ -52,16 +52,29 @@ class RedactionRepository(val dao:RedactionDao,private val source:suspend(String
         require(GeminiClient.validModel(approval.model)){"Choose a valid Gemini model in settings."}
         val key=settings.key();check(!key.isNullOrBlank()){"Save your Gemini API key in settings first."}
         if(dao.claim(draft.sessionId,draft.revision,System.currentTimeMillis(),approval.model)!=1)return
+        var stage="request"
+        var received:String?=null
         try {
             val raw=gateway.generateNote(ApprovedNote(draft.preview),approval.model,key)
+            received=raw
+            stage="map validation"
             val valid=MapContract.validate(raw,draft.preview)
             val known=RedactionRules.token.findAll(draft.preview).map{it.value}.toSet()
             check(RedactionRules.token.findAll(valid.formattedJson).all{it.value in known}){"Google changed a placeholder."}
+            stage="saving map"
             check(dao.finish(draft.sessionId,"SUCCEEDED",valid.formattedJson,valid.warnings.joinToString("\n").ifEmpty{null},null)==1)
         } catch(e:CancellationException) {
             withContext(NonCancellable){dao.finish(draft.sessionId,"INTERRUPTED",null,null,"Send interrupted. Delivery is uncertain; no automatic retry.")};throw e
-        } catch(_:Exception) {
-            dao.finish(draft.sessionId,"FAILED",null,null,"The request, response validation or save failed. Delivery to Google may have occurred. Review the preview again before explicitly retrying.")
+        } catch(e:Exception) {
+            val detail=when(e) {
+                is GeminiFailure -> e.message
+                is InvalidMap -> e.message
+                is java.net.UnknownHostException -> "Could not resolve Google. Check your connection."
+                is java.net.SocketTimeoutException -> "Network timeout; delivery is uncertain."
+                else -> if(stage=="map validation" && e.message=="Google changed a placeholder.") e.message else "${e.javaClass.simpleName}."
+            }
+            dao.finish(draft.sessionId,"FAILED",received,null,
+                "Failed at $stage: $detail " + if(received!=null) "Google returned a result; it is retained locally in Copy debug report. No automatic retry." else "Delivery to Google may have occurred. No automatic retry.")
         }
     }
 }

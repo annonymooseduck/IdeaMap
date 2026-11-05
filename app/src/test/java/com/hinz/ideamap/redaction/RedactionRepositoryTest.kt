@@ -42,8 +42,8 @@ private class DraftDao:RedactionDao {
 }
 private class Prefs:GeminiPreferences {var saved:String?="fictional-key";override fun key()=saved;override fun model()="gemini-test"}
 private class Notes:NoteGateway {
-    var calls=0;var text="";var failure=false;var gate:CompletableDeferred<Unit>?=null
-    override suspend fun generateNote(note:ApprovedNote,model:String,key:String):String {calls++;text=note.text;gate?.await();if(failure)error("network");return validMap()}
+    var result=validMap();var calls=0;var text="";var failure=false;var gate:CompletableDeferred<Unit>?=null
+    override suspend fun generateNote(note:ApprovedNote,model:String,key:String):String {calls++;text=note.text;gate?.await();if(failure)error("network");return result}
 }
 class RedactionRepositoryTest {
     private class Fixture {
@@ -99,6 +99,20 @@ class RedactionRepositoryTest {
         val f=Fixture();val old=f.prepare();f.dao.invalidate("s")
         try{f.repo.send(old);fail()}catch(_:IllegalStateException){}
         assertEquals(0,f.gateway.calls)
+    }
+    @Test fun invalidResultIsRetainedWithValidationReason()=runBlocking {
+        val f=Fixture();val a=f.prepare();f.gateway.result="{}";f.repo.send(a)
+        assertEquals("FAILED",f.dao.row!!.state)
+        assertEquals("{}",f.dao.row!!.resultJson)
+        assertTrue(f.dao.row!!.error!!.contains("map validation: Missing or invalid title."))
+        assertEquals(1,f.gateway.calls)
+    }
+    @Test fun apiFailurePreservesActionableReason()=runBlocking {
+        val f=Fixture();val repo=RedactionRepository(f.dao,{f.source},f.prefs,object:NoteGateway {
+            override suspend fun generateNote(note:ApprovedNote,model:String,key:String):String {throw GeminiFailure("Google's quota or rate limit was reached.")}
+        })
+        val a=f.prepare();repo.send(a)
+        assertTrue(f.dao.row!!.error!!.contains("quota or rate limit"));assertNull(f.dao.row!!.resultJson)
     }
     @Test fun duplicateTapAndCancellationAreTerminal()=runBlocking {
         val f=Fixture();val a=f.prepare();f.gateway.gate=CompletableDeferred()
