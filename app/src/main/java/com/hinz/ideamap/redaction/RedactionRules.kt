@@ -63,7 +63,24 @@ object RedactionRules {
         val array=parser.nextValue() as? JSONArray ?: error("Invalid name scan")
         require(parser.nextClean()=='\u0000' && array.length()<=100)
         return (0 until array.length()).map { i ->
-            val obj=array.getJSONObject(i);val text=obj.getString("text");val kind=obj.getString("kind")
+            val entry=array.get(i)
+            val mention=when(entry) {
+                is JSONObject -> {
+                    val text=entry.opt("text") as? String
+                    val kind=entry.opt("kind") as? String
+                    require(text!=null && kind!=null) { "Name scan returned an invalid name entry. Retry the local scan." }
+                    EntityMention(text,kind)
+                }
+                is String -> {
+                    // Some small models emit ["Mya Finch (PERSON)"]. Accept only
+                    // this complete, explicitly typed form; never guess a category.
+                    val match=Regex("""(.+) \((PERSON|PLACE|ORG)\)""").matchEntire(entry.trim())
+                    require(match!=null) { "Name scan returned an unrecognised name entry. Retry the local scan." }
+                    EntityMention(match.groupValues[1],match.groupValues[2])
+                }
+                else -> error("Name scan returned an invalid name entry. Retry the local scan.")
+            }
+            val text=mention.text;val kind=mention.kind
             require(kind in setOf("PERSON","PLACE","ORG") && text.isNotBlank() && text.length<=500 && input.contains(text) && !token.containsMatchIn(text)) { "Name scan could not be verified against the input. Retry the scan." }
             EntityMention(text,kind)
         }

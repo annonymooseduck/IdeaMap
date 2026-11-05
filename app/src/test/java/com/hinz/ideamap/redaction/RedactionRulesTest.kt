@@ -41,6 +41,21 @@ class RedactionRulesTest {
         }
         assertTrue(RedactionRules.parseEntities("nothing named here","[]").isEmpty())
     }
+    @Test fun typedStringNamesAreVerifiedAndRedacted() {
+        val input="Mya Finch visits Riverton with Northbridge Club."
+        val mentions=RedactionRules.parseEntities(input,
+            """["Mya Finch (PERSON)","Riverton (PLACE)",{"text":"Northbridge Club","kind":"ORG"}]""")
+        assertEquals("[PERSON_1] visits [PLACE_1] with [ORG_1].",RedactionRules.redact(input,mentions).text)
+    }
+    @Test fun malformedStringEntriesFailTheWholeScan() {
+        for(bad in listOf("Invented (PERSON)","Mya Finch", "Mya Finch (SECRET)", "Mya Finch (PERSON) trailing", "Maya Finch (PERSON)")) {
+            val response=org.json.JSONArray().put("Riverton (PLACE)").put(bad).toString()
+            try { RedactionRules.parseEntities("Mya Finch visits Riverton",response);fail(bad) } catch(_:IllegalArgumentException) {}
+        }
+        for(response in listOf("[42]", "[null]", """[{"text":42,"kind":"PERSON"}]""")) {
+            try { RedactionRules.parseEntities("42",response);fail(response) } catch(_:Exception) {}
+        }
+    }
     @Test fun restorationNeverRecursesOrChangesIds() {
         assertEquals("[PERSON_2]",RedactionRules.restore("[PERSON_1]",mapOf("[PERSON_1]" to "[PERSON_2]","[PERSON_2]" to "Maya")))
         val json=JSONObject(validMap());json.put("title","[PERSON_1]")
