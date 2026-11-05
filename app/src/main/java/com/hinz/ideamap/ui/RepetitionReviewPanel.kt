@@ -24,11 +24,17 @@ fun RepetitionReviewPanel(sessionId: String, raw: String, enabled: Boolean,
     var index by rememberSaveable(sessionId, raw) { mutableIntStateOf(0) }
     Text("Review repetitions", style = MaterialTheme.typography.titleMedium)
     Text("No model needed. Choose whether to remove each exact repetition. Repetition can be intentional; nothing is removed automatically.")
-    if (!opened) {
+    if (suggestions.isEmpty()) {
+        Text("No eligible adjacent repetitions found. Review the transcript, then save it unchanged to continue to redaction.")
+        SelectionContainer { Text(raw) }
+        Text("Saving selects this unchanged transcript and replaces any previous cleanup draft. The original recording is kept.", style = MaterialTheme.typography.bodySmall)
+        Button(enabled = enabled && !saving, onClick = {
+            onSave(raw, "Local repetition review: 0 suggestions; unchanged transcript selected. Raw transcript preserved.")
+        }) { Text(if (saving) "Saving transcript…" else "Save unchanged transcript") }
+        if (!saving && savedDraft == raw) Text("Unchanged transcript saved. Continue with Prepare private preview below.", color = MaterialTheme.colorScheme.primary)
+        saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    } else if (!opened) {
         OutlinedButton(enabled = enabled, onClick = { opened = true }) { Text("Review ${suggestions.size} suggestions") }
-    } else if (suggestions.isEmpty()) {
-        Text("No eligible adjacent repetitions found. Your draft has not changed.")
-        TextButton(onClick = { opened = false }) { Text("Close review") }
     } else {
         Text("${choices.count { it != '-' }}/${suggestions.size} reviewed · review each choice, then save the draft")
         if (index < suggestions.size) {

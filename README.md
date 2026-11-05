@@ -2,8 +2,9 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.6.0** adds local redaction and an explicit approval flow for recording maps.
-Reviewed drafts appear immediately when a recording is reopened. Pattern matching
+**0.6.1** adds local redaction and an explicit approval flow for recording maps.
+Notes with no repetition suggestions offer Save unchanged transcript so they can
+continue to redaction without model cleanup. Reviewed drafts appear immediately when a recording is reopened. Pattern matching
 hides contacts and numbers, then the selected on-device model scans names, places
 and organisations. Review the highlighted outgoing text, hide any additional phrase,
 and confirm Send once now. The replacement key stays local; cached maps restore

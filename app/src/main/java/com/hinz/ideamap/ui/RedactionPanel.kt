@@ -39,7 +39,7 @@ import com.hinz.ideamap.render.MindMapActivity
     HorizontalDivider()
     Text("Redact and create a map",style=MaterialTheme.typography.titleLarge)
     Text("Contact details and long numbers are hidden first, then a local model checks names, places and organisations. Scans can miss identifiers; review the whole outgoing note.")
-    if(selected==null)Text("Save a reviewed draft or choose Use raw transcript first.")
+    if(selected==null)Text("Save a reviewed draft or tap Save unchanged transcript first.")
     if(row?.attemptedAt==null) {
         Button(enabled=enabled && !action.busy && selected!=null && app.models.ready(model),onClick={
             CleanupController(app).start(session.id,model.id,redaction=true)
