@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.6.4** adds local redaction and an explicit approval flow for recording maps.
+**0.6.5** adds local redaction and an explicit approval flow for recording maps.
 Notes with no repetition suggestions offer Save unchanged transcript so they can
 continue to redaction without model cleanup. Reviewed drafts appear immediately when a recording is reopened. Pattern matching
 hides contacts and numbers, then the selected on-device model scans names, places
@@ -348,4 +348,4 @@ No billing settings are changed by IdeaMap. No quota or free allowance is assume
 REST structured-output documentation: https://ai.google.dev/gemini-api/docs/structured-output .
 The existing responseJsonSchema transport and local MapContract validation are retained.
 
-0.6.4: manual phrase hiding can be removed individually. Saving a reviewed transcript invalidates its unsent preview. Failed/interrupted real-note sends may be explicitly reopened for fresh approval; the previous request may have consumed quota. No automatic retries or queues. Successful maps stay cached.
+0.6.5: manual phrase hiding can be removed individually. Saving a reviewed transcript invalidates its unsent preview. Failed/interrupted real-note sends may be explicitly reopened for fresh approval; the previous request may have consumed quota. No automatic retries or queues. Successful maps stay cached.

@@ -82,15 +82,31 @@ class GeminiClient(private val api: GeminiApi = productionApi()) : SyntheticGate
         val body=json.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
         val response = api.generate(model, key, body)
         if (!response.isSuccessful) {
-            response.errorBody()?.close()
-            throw GeminiFailure(when (response.code()) {
+            // Keep structured status only: error messages can echo request data or credentials.
+            val apiStatus=runCatching {
+                response.errorBody()?.use { errorBody ->
+                    val output=java.io.ByteArrayOutputStream()
+                    val stream=errorBody.byteStream();val buffer=ByteArray(4096)
+                    while(output.size()<16_385) {
+                        val count=stream.read(buffer,0,minOf(buffer.size,16_385-output.size()))
+                        if(count<0)break
+                        output.write(buffer,0,count)
+                    }
+                    val bytes=output.toByteArray()
+                    if(bytes.size>16_384)null else JSONObject(bytes.toString(Charsets.UTF_8))
+                        .optJSONObject("error")?.optString("status")?.takeIf { Regex("[A-Z_]{1,64}").matches(it) }
+                }
+            }.getOrNull()
+            val retryAfter=response.headers()["Retry-After"]?.toLongOrNull()?.takeIf{it in 0..86400}
+            val prefix="HTTP ${response.code()}"+(apiStatus?.let{" ($it)"}?:"")+": "
+            throw GeminiFailure(prefix + when (response.code()) {
                 400 -> "Google rejected the request. Check the model and API-key configuration."
                 401, 403 -> "Google denied access. Check your API key and its Generative Language API access."
                 404 -> "That model is unavailable. Change the model ID in settings."
                 429 -> "Google's quota or rate limit was reached. No automatic retry was made."
                 in 500..599 -> "Google is temporarily unavailable. No automatic retry was made."
                 else -> "Google returned HTTP ${response.code()}. No automatic retry was made."
-            })
+            } + (retryAfter?.let{" Retry-After: $it seconds."}?:""))
         }
         val result = response.body() ?: throw IOException("Empty response")
         return result.use {
