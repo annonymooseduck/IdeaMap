@@ -17,7 +17,7 @@ its result. One Gemini call per session; layouts reuse cached map JSON.
 - [x] 4. Offline markmap viewer and compact landscape layout; phone acceptance confirmed on 0.4.3.
 - [x] 5. Local models benchmarked; reviewed repetition removal/keeping and persistent draft confirmed on 0.5.13. Automatic model cleanup remains optional and limited.
 - [x] 6. Phone acceptance confirmed on 0.6.5: regex + local-model name scan, editable redactions, mandatory preview approval, explicit sends with manual failure recovery and local placeholder restoration. Approved fictional note produced a restored map using gemini-3.1-flash-lite; offline reopening confirmed.
-- [ ] 7. Offline queue, retries and request limits.
+- [ ] 7. Implemented in 0.7.0: persistent approved-note queue, bounded retries, cancellation and local limits. Phone acceptance pending. Optional batching deferred pending combined approval.
 - [ ] 8. Additional layouts from cached results.
 - [ ] 9. Node/audio links, export and polish.
 

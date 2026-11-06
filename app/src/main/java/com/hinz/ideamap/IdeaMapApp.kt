@@ -38,7 +38,7 @@ class IdeaMapApp : Application() {
         redactions = com.hinz.ideamap.redaction.RedactionRepository(database.redactions(),
             source = { id -> com.hinz.ideamap.redaction.SelectedTranscript.text(repository.get(id)?.rawTranscript, cleanup.get(id)) },
             settings = geminiSettings, gateway = GeminiClient())
-        ready = scope.async { repository.recoverInterrupted(); syntheticRepository.recover(); cleanup.recover(); database.redactions().recoverSends(); database.redactions().recoverScans(); Unit }
+        ready = scope.async { repository.recoverInterrupted(); syntheticRepository.recover(); cleanup.recover(); database.redactions().recoverSends(); database.redactions().recoverScans(); com.hinz.ideamap.queue.MapQueue(this@IdeaMapApp).recover(); Unit }
         geminiController = GeminiController(syntheticRepository, scope, ready)
     }
 }

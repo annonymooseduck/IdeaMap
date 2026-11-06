@@ -12,8 +12,8 @@ android {
         minSdk = 29
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 36
-        versionCode = 30
-        versionName = "0.6.5"
+        versionCode = 31
+        versionName = "0.7.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         javaCompileOptions { annotationProcessorOptions { arguments["room.schemaLocation"] = "$projectDir/schemas" } }
     }
@@ -27,6 +27,7 @@ android {
 // Use the installed JDK to compile Java 17 bytecode without downloading another JDK.
 kotlin { jvmToolchain(21); compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
+    implementation("androidx.work:work-runtime-ktx:2.11.1")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

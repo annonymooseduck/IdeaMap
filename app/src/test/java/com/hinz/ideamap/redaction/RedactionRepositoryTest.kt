@@ -37,6 +37,11 @@ private class DraftDao:RedactionDao {
         row=r.copy(revision=next,state="PREVIEW",attemptedAt=null,error=null);return 1
     }
     override suspend fun invalidate(id:String):Int {val r=row?:return 0;if(r.state!="PREVIEW" || r.attemptedAt!=null)return 0;row=r.copy(state="SCAN_FAILED");return 1}
+    override suspend fun enqueue(id:String,revision:String,model:String):Int {val r=row?:return 0;if(r.state!="PREVIEW" || r.revision!=revision || r.attemptedAt!=null)return 0;row=r.copy(state="QUEUED",model=model);return 1}
+    override suspend fun claimQueued(id:String,revision:String,time:Long):Int {val r=row?:return 0;if(r.state!="QUEUED" || r.revision!=revision)return 0;row=r.copy(state="SENDING",attemptedAt=time);return 1}
+    override suspend fun requeue(id:String,revision:String,error:String):Int {val r=row?:return 0;if(r.state!="FAILED" || r.revision!=revision)return 0;row=r.copy(state="QUEUED",error=error);return 1}
+    override suspend fun cancelQueued(id:String,revision:String,next:String):Int {val r=row?:return 0;if(r.state!="QUEUED" || r.revision!=revision)return 0;row=r.copy(state="SCAN_FAILED",revision=next);return 1}
+    override suspend fun queued()=listOfNotNull(row?.takeIf{it.state=="QUEUED"})
     override suspend fun recoverSends():Int {if(row?.state=="SENDING")row=row!!.copy(state="INTERRUPTED");return 1}
     override suspend fun recoverScans():Int {if(row?.state=="SCANNING")row=row!!.copy(state="SCAN_FAILED");return 1}
 }
@@ -113,6 +118,17 @@ class RedactionRepositoryTest {
         })
         val a=f.prepare();repo.send(a)
         assertTrue(f.dao.row!!.error!!.contains("quota or rate limit"));assertNull(f.dao.row!!.resultJson)
+    }
+    @Test fun queuedSendUsesApprovedModelAndCannotSendTwice()=runBlocking {
+        val f=Fixture();val a=f.prepare();assertEquals(1,f.dao.enqueue("s",a.revision,a.model))
+        f.repo.send(a,queued=true);assertEquals("SUCCEEDED",f.dao.row!!.state)
+        try{f.repo.send(a,queued=true);fail()}catch(_:IllegalStateException){}
+        assertEquals(1,f.gateway.calls)
+    }
+    @Test fun queuedSourceChangeIsBlockedBeforeTransport()=runBlocking {
+        val f=Fixture();val a=f.prepare();f.dao.enqueue("s",a.revision,a.model);f.source="changed"
+        try{f.repo.send(a,queued=true);fail()}catch(_:IllegalStateException){}
+        assertEquals(0,f.gateway.calls)
     }
     @Test fun duplicateTapAndCancellationAreTerminal()=runBlocking {
         val f=Fixture();val a=f.prepare();f.gateway.gate=CompletableDeferred()

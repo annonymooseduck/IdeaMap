@@ -21,7 +21,7 @@ class GeminiFailure(message: String) : Exception(message)
 interface SyntheticGateway { suspend fun generate(fixtureId: String, model: String, key: String): String }
 class GeminiClient(private val api: GeminiApi = productionApi()) : SyntheticGateway, com.hinz.ideamap.redaction.NoteGateway {
     companion object {
-        const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+        const val DEFAULT_MODEL = "gemini-3.1-flash-lite"
         fun validModel(model: String) = Regex("gemini-[a-z0-9][a-z0-9.-]{0,79}").matches(model)
         fun httpClient(): OkHttpClient = OkHttpClient.Builder().retryOnConnectionFailure(false)
             .followRedirects(false).followSslRedirects(false)

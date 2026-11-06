@@ -1,3 +1,25 @@
+# IdeaMap 0.7.0 — Milestone 7 phone tests
+
+Install over the existing app. Existing recordings, downloaded models and offline maps must remain.
+Keep gemini-3.1-flash-lite selected; existing custom preferences are preserved.
+
+1. Use a new fictional garden note. Save unchanged/reviewed transcript, prepare and inspect redactions.
+2. Enable airplane mode BEFORE approving. Approve and queue. Confirm QUEUED and the exact preview, close/reopen app; it must remain queued with no call.
+3. Cancel it while offline. Reconnect: no request should occur. Prepare and approve again to send.
+4. Queue another fictional note offline, close the app normally, restore connectivity and wait. Android may defer background work; reopening should show eventual saved map. Do not force-stop for this test.
+5. Open the map offline and confirm restored names. Opening/reloading must not send again.
+6. Set daily queue limit to 1. After one queued attempt today, queue another fictional note: it must wait. Raise the limit to 20; WorkManager may wait until its next scheduled retry. Counter includes failed attempts, uses phone-local midnight and is not Google's project-wide quota. Synthetic tests are outside this counter.
+7. Queue two fictional notes: calls must be serialized and at least 60 seconds apart. Repeated approval taps must not duplicate an approved revision.
+8. While offline/queued, save a different reviewed transcript. Old approval must be invalidated; reconnecting must not send the old preview. Rebuild/review/approve anew.
+9. For an actual 429/5xx response, observe waiting/retry status and no more than 3 attempts per approval. A numeric Retry-After must delay retries when longer. Timings are minimums; Android may schedule later.
+10. Timeouts, interrupted/uncertain delivery, invalid map, 4xx other than 429 require explicit review; no automatic repeat. Force-stop requires manual reopening; interrupted sends must not silently restart.
+11. Copy debug report for failures using fictional data. Check previous saved maps still work.
+
+Batching remains optional and deferred: combining notes needs a combined preview and approval. No new models or recordings are bundled.
+
+---
+Previous milestone checklist retained below for regression reference.
+
 # IdeaMap 0.6.5 — redaction and approval
 
 Install over the existing app with no uninstall or data clearing. Check that old

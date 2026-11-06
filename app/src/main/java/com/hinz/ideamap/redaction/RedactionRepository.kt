@@ -45,13 +45,13 @@ class RedactionRepository(val dao:RedactionDao,private val source:suspend(String
     suspend fun retry(id:String,revision:String) {
         check(dao.retry(id,revision,UUID.randomUUID().toString())==1) { "Request state changed. Reopen this recording." }
     }
-    suspend fun send(approval:PreviewApproval) {
+    suspend fun send(approval:PreviewApproval,queued:Boolean=false) {
         val draft=checkNotNull(dao.get(approval.sessionId))
-        check(draft.state=="PREVIEW" && draft.attemptedAt==null && draft.revision==approval.revision && draft.preview==approval.text){"Preview changed or already sent. Review again."}
+        check((if(queued) draft.state=="QUEUED" else draft.state=="PREVIEW" && draft.attemptedAt==null) && draft.revision==approval.revision && draft.preview==approval.text){"Preview changed or already sent. Review again."}
         check(source(draft.sessionId)==draft.source){"Selected transcript changed. Prepare a new preview."}
         require(GeminiClient.validModel(approval.model)){"Choose a valid Gemini model in settings."}
         val key=settings.key();check(!key.isNullOrBlank()){"Save your Gemini API key in settings first."}
-        if(dao.claim(draft.sessionId,draft.revision,System.currentTimeMillis(),approval.model)!=1)return
+        if((if(queued) dao.claimQueued(draft.sessionId,draft.revision,System.currentTimeMillis()) else dao.claim(draft.sessionId,draft.revision,System.currentTimeMillis(),approval.model))!=1)return
         var stage="request"
         var received:String?=null
         try {

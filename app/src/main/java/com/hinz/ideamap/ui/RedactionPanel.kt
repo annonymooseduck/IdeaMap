@@ -35,13 +35,22 @@ import com.hinz.ideamap.render.MindMapActivity
     var confirmation by remember(session.id,row?.revision){mutableStateOf<PreviewApproval?>(null)}
     var retryDialog by remember(session.id){mutableStateOf(false)}
     var showKey by remember(session.id){mutableStateOf(false)}
+    val queue=remember(app){com.hinz.ideamap.queue.MapQueue(app)}
+    var dailyLimit by remember{mutableStateOf(queue.limit().toString())}
     val context=LocalContext.current
     val uri=LocalUriHandler.current
     HorizontalDivider()
     Text("Redact and create a map",style=MaterialTheme.typography.titleLarge)
     Text("Contact details and long numbers are hidden first, then a local model checks names, places and organisations. Scans can miss identifiers; review the whole outgoing note.")
+    Text("Queued API attempts today: ${queue.used()}/${queue.limit()} · this phone only; includes retries.")
+    OutlinedTextField(value=dailyLimit,onValueChange={dailyLimit=it.filter(Char::isDigit).take(3)},label={Text("Daily queue attempt limit (1–500)")})
+    TextButton(onClick={dailyLimit.toIntOrNull()?.takeIf{it in 1..500}?.let{queue.prefs.edit().putInt("limit",it).apply()}}){Text("Save daily limit")}
+    if(row?.state=="QUEUED") {
+        Text("Approved note queued · sends when online and within limits. Up to 3 attempts; at least 60 seconds between calls.")
+        Button(onClick={app.redactionActions.run(session.id){queue.cancel(row)}}){Text("Cancel queued note")}
+    }
     if(selected==null)Text("Save a reviewed draft or tap Save unchanged transcript first.")
-    if(row?.attemptedAt==null) {
+    if(row?.attemptedAt==null && row?.state!="QUEUED") {
         Button(enabled=enabled && !action.busy && selected!=null && app.models.ready(model),onClick={
             CleanupController(app).start(session.id,model.id,redaction=true)
         }){Text(if(row==null)"Prepare private preview" else "Rebuild preview from selected transcript")}
@@ -52,7 +61,7 @@ import com.hinz.ideamap.render.MindMapActivity
     if(row!=null) {
         Text("Preview status: ${row.state.lowercase()}")
         if(stale && row.attemptedAt==null)Text("The selected transcript changed. Rebuild this preview before sending.",color=MaterialTheme.colorScheme.error)
-        if(row.state=="PREVIEW" || row.attemptedAt!=null) {
+        if(row.state=="PREVIEW" || row.state=="QUEUED" || row.attemptedAt!=null) {
             Text(if(row.attemptedAt==null) "Exact note text to send to Google" else "Approved outgoing note text",style=MaterialTheme.typography.titleMedium)
             if(row.attemptedAt==null)Text("Not sent yet. The app adds fixed map instructions and a JSON schema to this text.",style=MaterialTheme.typography.bodySmall)
             SelectionContainer { Text(buildAnnotatedString {
@@ -84,9 +93,9 @@ import com.hinz.ideamap.render.MindMapActivity
                 Row { Checkbox(checked=approved,onCheckedChange={approved=it},enabled=enabled && !stale)
                     Text("I reviewed the entire preview, including names and indirect identifiers, and approve this text for Google.",modifier=Modifier.weight(1f)) }
                 val geminiModel=app.geminiSettings.model()
-                Text("Destination: Google Gemini Â· $geminiModel. Your API project's billing and quota apply. No automatic retry. Failed sends can be retried after a fresh review.")
+                Text("Destination: Google Gemini Â· $geminiModel. Your API project's billing and quota apply. Queues until online; retries HTTP 429/5xx up to 3 total attempts. Interrupted or uncertain sends need fresh review.")
                 TextButton(onClick={uri.openUri("https://ai.google.dev/gemini-api/terms")}){Text("Google API data terms")}
-                Button(enabled=enabled && approved && !stale && phrase.isBlank(),onClick={confirmation=PreviewApproval(session.id,row.revision,row.preview,geminiModel)}){Text("Approve and send once")}
+                Button(enabled=enabled && approved && !stale && phrase.isBlank(),onClick={confirmation=PreviewApproval(session.id,row.revision,row.preview,geminiModel)}){Text("Approve and queue")}
                 if(phrase.isNotBlank())Text("Hide the entered phrase or clear the field before approving.")
             }
         }
@@ -104,12 +113,12 @@ import com.hinz.ideamap.render.MindMapActivity
         }
     }
     confirmation?.let { snapshot ->
-        AlertDialog(onDismissRequest={confirmation=null},title={Text("Send this preview to Google?")},
+        AlertDialog(onDismissRequest={confirmation=null},title={Text("Queue this preview for Google?")},
             text={Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
-                Text("Model: ${snapshot.model}\nOnly this redacted note plus fixed map instructions is sent. Audio, raw transcript and the replacement key stay on your phone.\n\n${snapshot.text}")
+                Text("Model: ${snapshot.model}\nThis approval allows sending when online and up to 3 attempts on temporary HTTP failures. Only this redacted note plus fixed map instructions is sent. Audio, raw transcript and the replacement key stay on your phone.\n\n${snapshot.text}")
             }},confirmButton={TextButton(onClick={
                 confirmation=null;approved=false
-                app.redactionActions.run(session.id){app.redactions.send(snapshot)}
-            }){Text("Send once now")}},dismissButton={TextButton(onClick={confirmation=null}){Text("Cancel")}})
+                app.redactionActions.run(session.id){queue.approve(snapshot)}
+            }){Text("Queue approved note")}},dismissButton={TextButton(onClick={confirmation=null}){Text("Cancel")}})
     }
 }

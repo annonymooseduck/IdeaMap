@@ -25,8 +25,17 @@ data class RedactionDraft(@PrimaryKey val sessionId:String,val revision:String,v
     suspend fun finish(id:String,state:String,json:String?,warnings:String?,error:String?):Int
     @Query("UPDATE redactions SET state='PREVIEW', revision=:next, attemptedAt=NULL, error=NULL WHERE sessionId=:id AND revision=:revision AND state IN ('FAILED','INTERRUPTED')")
     suspend fun retry(id:String,revision:String,next:String):Int
-    @Query("UPDATE redactions SET state='SCAN_FAILED', error='Transcript saved. Rebuild the preview before sending.' WHERE sessionId=:id AND attemptedAt IS NULL AND state='PREVIEW'")
+    @Query("UPDATE redactions SET state='SCAN_FAILED', attemptedAt=NULL, error='Transcript saved. Rebuild the preview before sending.' WHERE sessionId=:id AND ((attemptedAt IS NULL AND state='PREVIEW') OR state='QUEUED')")
     suspend fun invalidate(id:String):Int
+    @Query("UPDATE redactions SET state='QUEUED',model=:model,error=NULL WHERE sessionId=:id AND revision=:revision AND state='PREVIEW' AND attemptedAt IS NULL")
+    suspend fun enqueue(id:String,revision:String,model:String):Int
+    @Query("UPDATE redactions SET state='SENDING',attemptedAt=:time,error=NULL WHERE sessionId=:id AND revision=:revision AND state='QUEUED'")
+    suspend fun claimQueued(id:String,revision:String,time:Long):Int
+    @Query("UPDATE redactions SET state='QUEUED',error=:error WHERE sessionId=:id AND revision=:revision AND state='FAILED'")
+    suspend fun requeue(id:String,revision:String,error:String):Int
+    @Query("UPDATE redactions SET state='SCAN_FAILED',attemptedAt=NULL,revision=:next,error='Queue cancelled. Prepare and approve again.' WHERE sessionId=:id AND revision=:revision AND state='QUEUED'")
+    suspend fun cancelQueued(id:String,revision:String,next:String):Int
+    @Query("SELECT * FROM redactions WHERE state='QUEUED'") suspend fun queued():List<RedactionDraft>
     @Query("UPDATE redactions SET state='INTERRUPTED',error='Send interrupted. Delivery to Google is uncertain; no repeat request is allowed for this recording.' WHERE state='SENDING'") suspend fun recoverSends():Int
     @Query("UPDATE redactions SET state='SCAN_FAILED',error='Local scan interrupted. Prepare the preview again.' WHERE state='SCANNING'") suspend fun recoverScans():Int
 }
