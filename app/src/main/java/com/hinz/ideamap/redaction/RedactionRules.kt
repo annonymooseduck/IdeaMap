@@ -74,11 +74,13 @@ object RedactionRules {
                 is String -> {
                     val value=entry.trim()
                     val typed=Regex("""(.+) \((PERSON|PLACE|ORG)\)""").matchEntire(value)
+                    val dashed=Regex("""(.+) [\-–—] (PERSON|PLACE|ORG)""").matchEntire(value)
                     val prefixed=Regex("""(PERSON|PLACE|ORG): (.+)""").matchEntire(value)
                     when {
                         // Prefer exact source text: a genuine name may contain parentheses.
                         value.isNotBlank() && input.contains(value) -> EntityMention(value,"PRIVATE")
                         typed!=null -> EntityMention(typed.groupValues[1],typed.groupValues[2])
+                        dashed!=null -> EntityMention(dashed.groupValues[1],dashed.groupValues[2])
                         prefixed!=null -> EntityMention(prefixed.groupValues[2],prefixed.groupValues[1])
                         else -> throw IllegalArgumentException("Unrecognised name entry: ${JSONObject.quote(value.take(200))}. It must match transcript text exactly.")
                     }

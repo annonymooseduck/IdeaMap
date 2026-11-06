@@ -59,6 +59,15 @@ class RedactionRulesTest {
             try{RedactionRules.parseEntities("Mya Finch visits Riverton",response);fail()}catch(_:IllegalArgumentException){}
         }
     }
+    @Test fun dashLabelledNamesRetainExactEvidence() {
+        for(dash in listOf("-","–","—")) {
+            val names=RedactionRules.parseEntities("Mya Finch visits Riverton",org.json.JSONArray().put("Mya Finch $dash PERSON").put("Riverton $dash PLACE").toString())
+            assertEquals("[PERSON_1] visits [PLACE_1]",RedactionRules.redact("Mya Finch visits Riverton",names).text)
+        }
+        for(value in listOf("Maya Finch - PERSON","Mya Finch - SECRET","Mya Finch - PERSON trailing")) {
+            try{RedactionRules.parseEntities("Mya Finch visits Riverton",org.json.JSONArray().put(value).toString());fail()}catch(_:IllegalArgumentException){}
+        }
+    }
     @Test fun malformedStringEntriesFailTheWholeScan() {
         for(bad in listOf("Invented (PERSON)","Invented", "Mya Finch (SECRET)", "Mya Finch (PERSON) trailing", "Maya Finch (PERSON)")) {
             val response=org.json.JSONArray().put("Riverton (PLACE)").put(bad).toString()

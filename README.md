@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.7.1** adds local redaction and an explicit approval flow for recording maps.
+**0.7.2** adds local redaction and an explicit approval flow for recording maps.
 Notes with no repetition suggestions offer Save unchanged transcript so they can
 continue to redaction without model cleanup. Reviewed drafts appear immediately when a recording is reopened. Pattern matching
 hides contacts and numbers, then the selected on-device model scans names, places
