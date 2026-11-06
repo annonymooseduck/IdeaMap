@@ -130,6 +130,18 @@ class RedactionRepositoryTest {
         try{f.repo.send(a,queued=true);fail()}catch(_:IllegalStateException){}
         assertEquals(0,f.gateway.calls)
     }
+    @Test fun dnsFailureIsPersistedAsSafeToRetryWithoutUncertainDelivery()=runBlocking {
+        val f=Fixture();val a=f.prepare()
+        val repo=RedactionRepository(f.dao,{f.source},f.prefs,object:NoteGateway {
+            override suspend fun generateNote(note:ApprovedNote,model:String,key:String):String {throw java.net.UnknownHostException("fictional host")}
+        })
+        repo.send(a)
+        val error=f.dao.row!!.error!!
+        assertTrue(error.contains("No API request was sent."))
+        assertFalse(error.contains("Delivery to Google may have occurred"))
+        assertTrue(com.hinz.ideamap.queue.QueuePolicy.retryable(error))
+        assertNull(f.dao.row!!.resultJson)
+    }
     @Test fun duplicateTapAndCancellationAreTerminal()=runBlocking {
         val f=Fixture();val a=f.prepare();f.gateway.gate=CompletableDeferred()
         val job=launch(start=CoroutineStart.UNDISPATCHED){f.repo.send(a)}

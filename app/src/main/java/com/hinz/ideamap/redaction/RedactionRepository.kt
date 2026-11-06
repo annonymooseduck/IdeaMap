@@ -69,12 +69,12 @@ class RedactionRepository(val dao:RedactionDao,private val source:suspend(String
             val detail=when(e) {
                 is GeminiFailure -> e.message
                 is InvalidMap -> e.message
-                is java.net.UnknownHostException -> "Could not resolve Google. Check your connection."
+                is java.net.UnknownHostException -> "DNS_LOOKUP_FAILED: Could not resolve Google. Waiting for a usable connection."
                 is java.net.SocketTimeoutException -> "Network timeout; delivery is uncertain."
                 else -> if(stage=="map validation" && e.message=="Google changed a placeholder.") e.message else "${e.javaClass.simpleName}."
             }
             dao.finish(draft.sessionId,"FAILED",received,null,
-                "Failed at $stage: $detail " + if(received!=null) "Google returned a result; it is retained locally in Copy debug report. No automatic retry." else "Delivery to Google may have occurred. No automatic retry.")
+                "Failed at $stage: $detail " + if(e is java.net.UnknownHostException && stage=="request") "No API request was sent. Queued notes can retry within the attempt limit." else if(received!=null) "Google returned a result; it is retained locally in Copy debug report. No automatic retry." else "Delivery to Google may have occurred. No automatic retry.")
         }
     }
 }

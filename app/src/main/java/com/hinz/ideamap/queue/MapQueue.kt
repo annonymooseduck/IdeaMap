@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 
 object QueuePolicy {
     const val MAX_ATTEMPTS=3
-    fun retryable(error:String?)=Regex("HTTP (429|5[0-9]{2})(?: |:)").containsMatchIn(error.orEmpty())
+    fun retryable(error:String?)=error.orEmpty().startsWith("Failed at request: DNS_LOOKUP_FAILED:") || Regex("HTTP (429|5[0-9]{2})(?: |:)").containsMatchIn(error.orEmpty())
     fun delayMs(attempt:Int,error:String?):Long {
         val server=Regex("Retry-After: ([0-9]+) seconds").find(error.orEmpty())?.groupValues?.get(1)?.toLongOrNull()?:0
         return maxOf(60L shl (attempt-1).coerceIn(0,5),server.coerceAtMost(86400))*1000

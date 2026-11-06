@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.7.2** adds local redaction and an explicit approval flow for recording maps.
+**0.7.3** adds local redaction and an explicit approval flow for recording maps.
 Notes with no repetition suggestions offer Save unchanged transcript so they can
 continue to redaction without model cleanup. Reviewed drafts appear immediately when a recording is reopened. Pattern matching
 hides contacts and numbers, then the selected on-device model scans names, places
@@ -356,6 +356,6 @@ Approved real-note maps use WorkManager 2.11.1 with a network constraint. The pe
 
 Queue attempts are serialized, at least 60 seconds apart, with a phone-local daily counter (default 20, configurable 1–500). This counts queue attempts including failures, not synthetic tests or other clients using the API key. Reservations are committed before sending; a crash may overcount. Limits are not estimates of Google quota. Day changes follow phone-local calendar date; changing the device clock can affect the local limit.
 
-Explicit HTTP 429/5xx responses retry with backoff, at most 3 attempts per approved revision. Numeric Retry-After is honoured up to 24 hours; WorkManager scheduling can be later. Unknown-delivery interruptions, timeouts and invalid results require manual review. Waiting notes can be cancelled; an in-flight request may already be delivered. Successful results remain cached. Android force-stop suppresses background jobs until reopening. Batch short notes remains optional and deferred pending combined preview design.
+DNS lookup failures and explicit HTTP 429/5xx responses retry with backoff, at most 3 attempts per approved revision. Numeric Retry-After is honoured up to 24 hours; WorkManager scheduling can be later. Unknown-delivery interruptions, timeouts and invalid results require manual review. Waiting notes can be cancelled; an in-flight request may already be delivered. Successful results remain cached. Android force-stop suppresses background jobs until reopening. Batch short notes remains optional and deferred pending combined preview design.
 
 New settings default to gemini-3.1-flash-lite; existing model preferences are not overwritten.

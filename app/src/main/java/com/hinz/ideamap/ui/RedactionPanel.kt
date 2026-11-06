@@ -93,7 +93,7 @@ import com.hinz.ideamap.render.MindMapActivity
                 Row { Checkbox(checked=approved,onCheckedChange={approved=it},enabled=enabled && !stale)
                     Text("I reviewed the entire preview, including names and indirect identifiers, and approve this text for Google.",modifier=Modifier.weight(1f)) }
                 val geminiModel=app.geminiSettings.model()
-                Text("Destination: Google Gemini · $geminiModel. Your API project's billing and quota apply. Queues until online; retries HTTP 429/5xx up to 3 total attempts. Interrupted or uncertain sends need fresh review.")
+                Text("Destination: Google Gemini · $geminiModel. Your API project's billing and quota apply. Queues until online; retries DNS failures and HTTP 429/5xx up to 3 total attempts. Interrupted or uncertain sends need fresh review.")
                 TextButton(onClick={uri.openUri("https://ai.google.dev/gemini-api/terms")}){Text("Google API data terms")}
                 Button(enabled=enabled && approved && !stale && phrase.isBlank(),onClick={confirmation=PreviewApproval(session.id,row.revision,row.preview,geminiModel)}){Text("Approve and queue")}
                 if(phrase.isNotBlank())Text("Hide the entered phrase or clear the field before approving.")
@@ -115,7 +115,7 @@ import com.hinz.ideamap.render.MindMapActivity
     confirmation?.let { snapshot ->
         AlertDialog(onDismissRequest={confirmation=null},title={Text("Queue this preview for Google?")},
             text={Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
-                Text("Model: ${snapshot.model}\nThis approval allows sending when online and up to 3 attempts on temporary HTTP failures. Only this redacted note plus fixed map instructions is sent. Audio, raw transcript and the replacement key stay on your phone.\n\n${snapshot.text}")
+                Text("Model: ${snapshot.model}\nThis approval allows sending when online and up to 3 attempts on DNS or temporary HTTP failures. Only this redacted note plus fixed map instructions is sent. Audio, raw transcript and the replacement key stay on your phone.\n\n${snapshot.text}")
             }},confirmButton={TextButton(onClick={
                 confirmation=null;approved=false
                 app.redactionActions.run(session.id){queue.approve(snapshot)}
