@@ -93,7 +93,7 @@ class CleanupService:Service() {
         catch(_:LinkageError){error="This phone could not load the cleanup runtime. Raw transcript is kept."}
         finally{
             monitor.cancel()
-            if(redaction && error!=null)try{app.redactions.dao.scanFailed(id,"Local name scan failed or was stopped. Prepare the preview again. Nothing was sent.")}catch(_:Exception){}
+            if(redaction && error!=null)try{app.redactions.dao.scanFailed(id,"Local name scan failed: ${error?.take(400)} Prepare the preview again. Nothing was sent.")}catch(_:Exception){}
 
             if(synthetic)try{saveDiagnostic(diagnosticText+"\nRun status: ${if(error==null) "COMPLETED" else if(stopped) "STOPPED" else "FAILED"}\nError: ${error ?: "none"}\nTotal elapsed: ${SystemClock.elapsedRealtime()-started} ms; highest sampled app PSS: ${peak/1024} MB")}catch(_:Exception){error="Could not save synthetic test report."}
             try{result?.let{app.cleanup.save(it.copy(status=if(error!=null)if(stopped)"CANCELLED" else "FAILED" else it.status,error=error,elapsedMs=SystemClock.elapsedRealtime()-started,memoryKb=peak,batteryEnd=battery()))}}

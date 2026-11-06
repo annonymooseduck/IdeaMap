@@ -1,4 +1,4 @@
-# IdeaMap 0.7.0 — Milestone 7 phone tests
+# IdeaMap 0.7.1 — Milestone 7 phone tests
 
 Install over the existing app. Existing recordings, downloaded models and offline maps must remain.
 Keep gemini-3.1-flash-lite selected; existing custom preferences are preserved.

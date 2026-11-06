@@ -47,8 +47,20 @@ class RedactionRulesTest {
             """["Mya Finch (PERSON)","Riverton (PLACE)",{"text":"Northbridge Club","kind":"ORG"}]""")
         assertEquals("[PERSON_1] visits [PLACE_1] with [ORG_1].",RedactionRules.redact(input,mentions).text)
     }
+    @Test fun exactPlainNamesUseGenericPrivateTokens() {
+        val input="Mya Finch visits Riverton with Northbridge Club."
+        val names=RedactionRules.parseEntities(input,"""["Mya Finch", "PLACE: Riverton", {"text":"Northbridge Club","kind":"ORG"}]""")
+        val redacted=RedactionRules.redact(input,names)
+        assertEquals("[PRIVATE_1] visits [PLACE_1] with [ORG_1].",redacted.text)
+        assertEquals(input,RedactionRules.restore(redacted.text,redacted.mapping))
+    }
+    @Test fun bareNamesStillRequireExactEvidence() {
+        for(response in listOf("""["Maya Finch"]""","""["Mya Finch","Invented"]""")) {
+            try{RedactionRules.parseEntities("Mya Finch visits Riverton",response);fail()}catch(_:IllegalArgumentException){}
+        }
+    }
     @Test fun malformedStringEntriesFailTheWholeScan() {
-        for(bad in listOf("Invented (PERSON)","Mya Finch", "Mya Finch (SECRET)", "Mya Finch (PERSON) trailing", "Maya Finch (PERSON)")) {
+        for(bad in listOf("Invented (PERSON)","Invented", "Mya Finch (SECRET)", "Mya Finch (PERSON) trailing", "Maya Finch (PERSON)")) {
             val response=org.json.JSONArray().put("Riverton (PLACE)").put(bad).toString()
             try { RedactionRules.parseEntities("Mya Finch visits Riverton",response);fail(bad) } catch(_:IllegalArgumentException) {}
         }
