@@ -42,6 +42,8 @@ private class DraftDao:RedactionDao {
     override suspend fun requeue(id:String,revision:String,error:String):Int {val r=row?:return 0;if(r.state!="FAILED" || r.revision!=revision)return 0;row=r.copy(state="QUEUED",error=error);return 1}
     override suspend fun cancelQueued(id:String,revision:String,next:String):Int {val r=row?:return 0;if(r.state!="QUEUED" || r.revision!=revision)return 0;row=r.copy(state="SCAN_FAILED",revision=next);return 1}
     override suspend fun queued()=listOfNotNull(row?.takeIf{it.state=="QUEUED"})
+    override suspend fun explainInterrupted(id:String,revision:String,error:String):Int {val r=row?:return 0;if(r.revision!=revision || r.state!="INTERRUPTED")return 0;row=r.copy(error=error);return 1}
+    override suspend fun deleteMap(id:String,revision:String,next:String):Int {val r=row?:return 0;if(r.revision!=revision || r.state!="SUCCEEDED")return 0;row=r.copy(state="PREVIEW",revision=next,attemptedAt=null,resultJson=null,warnings=null,error=null);return 1}
     override suspend fun recoverSends():Int {if(row?.state=="SENDING")row=row!!.copy(state="INTERRUPTED");return 1}
     override suspend fun recoverScans():Int {if(row?.state=="SCANNING")row=row!!.copy(state="SCAN_FAILED");return 1}
 }
@@ -141,6 +143,21 @@ class RedactionRepositoryTest {
         assertFalse(error.contains("Delivery to Google may have occurred"))
         assertTrue(com.hinz.ideamap.queue.QueuePolicy.retryable(error))
         assertNull(f.dao.row!!.resultJson)
+    }
+    @Test fun deletingSavedMapKeepsPreviewAndRequiresNewApproval()=runBlocking {
+        val f=Fixture();val a=f.prepare();f.repo.send(a)
+        val key=f.dao.row!!.mappingJson
+        f.repo.deleteMap("s",a.revision)
+        assertNull(f.dao.row!!.resultJson);assertNull(f.dao.row!!.attemptedAt)
+        assertEquals(key,f.dao.row!!.mappingJson);assertEquals(a.text,f.dao.row!!.preview)
+        assertEquals(1,f.gateway.calls)
+        try{f.repo.send(a);fail()}catch(_:IllegalStateException){}
+        f.repo.send(f.approval());assertEquals(2,f.gateway.calls)
+    }
+    @Test fun deletingMapCannotResetActiveSend()=runBlocking {
+        val f=Fixture();val a=f.prepare();f.dao.enqueue("s",a.revision,a.model);f.dao.claimQueued("s",a.revision,1)
+        try{f.repo.deleteMap("s",a.revision);fail()}catch(_:IllegalStateException){}
+        assertEquals("SENDING",f.dao.row!!.state)
     }
     @Test fun duplicateTapAndCancellationAreTerminal()=runBlocking {
         val f=Fixture();val a=f.prepare();f.gateway.gate=CompletableDeferred()

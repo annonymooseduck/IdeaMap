@@ -42,6 +42,9 @@ class RedactionRepository(val dao:RedactionDao,private val source:suspend(String
         val preview=RedactionRules.restore(draft.preview,mapOf(key to original))
         check(dao.edit(id,revision,UUID.randomUUID().toString(),preview,RedactionRules.mappingJson(mapping))==1)
     }
+    suspend fun deleteMap(id:String,revision:String) {
+        check(dao.deleteMap(id,revision,UUID.randomUUID().toString())==1){"Map state changed. Reopen this recording."}
+    }
     suspend fun retry(id:String,revision:String) {
         check(dao.retry(id,revision,UUID.randomUUID().toString())==1) { "Request state changed. Reopen this recording." }
     }

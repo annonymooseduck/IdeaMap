@@ -1,6 +1,13 @@
 package com.hinz.ideamap.queue
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import androidx.work.*
 import com.hinz.ideamap.IdeaMapApp
 import com.hinz.ideamap.redaction.*
@@ -46,6 +53,20 @@ class MapQueue(private val app:IdeaMapApp) {
     }
     companion object {val lock=Mutex()}
 }
+private suspend fun stableInternet(context:Context):Boolean {
+    val manager=context.getSystemService(ConnectivityManager::class.java)
+    return awaitStableNetwork(callbackFlow {
+        val callback=object:ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network:Network){trySend(null)}
+            override fun onCapabilitiesChanged(network:Network,caps:NetworkCapabilities) {
+                trySend(if(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))network.toString() else null)
+            }
+            override fun onLost(network:Network){trySend(null)}
+        }
+        manager.registerDefaultNetworkCallback(callback)
+        awaitClose{manager.unregisterNetworkCallback(callback)}
+    })
+}
 class MapWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params) {
     override suspend fun doWork():Result {
         val app=applicationContext as IdeaMapApp
@@ -63,11 +84,25 @@ class MapWorker(context:Context,params:WorkerParameters):CoroutineWorker(context
             }
             val waitUntil=maxOf(p.getLong("next-$revision",0),p.getLong("last",0)+60_000)
             if(queue.used()>=queue.limit() || now<waitUntil)return@withLock Result.retry()
+            // Wait before claiming SENDING: constraint loss here leaves approval queued.
+            if(!stableInternet(app))return@withLock Result.retry()
+            val current=app.redactions.dao.get(id)
+            if(current?.state!="QUEUED" || current.revision!=revision)return@withLock Result.success()
+            if(queue.used()>=queue.limit() || System.currentTimeMillis()<waitUntil)return@withLock Result.retry()
             // Reserve before transport: process death can overcount but cannot undercount calls.
             check(p.edit().putString("day",LocalDate.now().toString()).putInt("used",queue.used()+1)
-                .putLong("last",now).putInt("attempt-$revision",attempts+1).commit())
+                .putLong("last",System.currentTimeMillis()).putInt("attempt-$revision",attempts+1).commit())
             try {app.redactions.send(PreviewApproval(id,revision,row.preview,row.model),queued=true)}
-            catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:kotlinx.coroutines.CancellationException){
+                withContext(NonCancellable) {
+                    val reason=if(android.os.Build.VERSION.SDK_INT>=31)stopReason else null
+                    app.redactions.dao.explainInterrupted(id,revision,
+                        "Send interrupted by Android. Worker stop reason: $reason" +
+                        (if(android.os.Build.VERSION.SDK_INT>=31 && reason==WorkInfo.STOP_REASON_CONSTRAINT_CONNECTIVITY) " (network constraint lost)" else "") +
+                        ". Delivery is uncertain; review before retrying.")
+                }
+                throw e
+            }
             catch(_:Exception){
                 app.redactions.dao.cancelQueued(id,revision,UUID.randomUUID().toString())
                 return@withLock Result.success()

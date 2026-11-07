@@ -33,6 +33,7 @@ import com.hinz.ideamap.render.MindMapActivity
     var phrase by rememberSaveable(session.id,row?.revision){mutableStateOf("")}
     var approved by remember(session.id,row?.revision,selected,row?.state){mutableStateOf(false)}
     var confirmation by remember(session.id,row?.revision){mutableStateOf<PreviewApproval?>(null)}
+    var deleteMapDialog by remember(session.id){mutableStateOf(false)}
     var retryDialog by remember(session.id){mutableStateOf(false)}
     var showKey by remember(session.id){mutableStateOf(false)}
     val queue=remember(app){com.hinz.ideamap.queue.MapQueue(app)}
@@ -108,6 +109,12 @@ import com.hinz.ideamap.render.MindMapActivity
         }
         if(row.state=="SUCCEEDED") {
             Text("Map saved on this phone. Original identifiers are restored only for local viewing.")
+            TextButton(enabled=enabled,onClick={deleteMapDialog=true}){Text("Delete saved map")}
+            if(deleteMapDialog)AlertDialog(onDismissRequest={deleteMapDialog=false},title={Text("Delete this saved map?")},
+                text={Text("Your recording, transcript and replacement key stay on this phone. The preview will reopen for review. Mapping again requires new approval and uses API quota.")},
+                confirmButton={TextButton(onClick={deleteMapDialog=false;approved=false;app.redactionActions.run(session.id){app.redactions.deleteMap(session.id,row.revision)}}){Text("Delete map")}},
+                dismissButton={TextButton(onClick={deleteMapDialog=false}){Text("Cancel")}})
+
             row.warnings?.let{Text(it)}
             Button(onClick={context.startActivity(Intent(context,MindMapActivity::class.java).putExtra(MindMapActivity.SESSION_ID,session.id))}){Text("Open saved map · offline")}
         }

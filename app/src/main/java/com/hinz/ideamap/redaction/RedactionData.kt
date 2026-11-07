@@ -35,6 +35,10 @@ data class RedactionDraft(@PrimaryKey val sessionId:String,val revision:String,v
     suspend fun requeue(id:String,revision:String,error:String):Int
     @Query("UPDATE redactions SET state='SCAN_FAILED',attemptedAt=NULL,revision=:next,error='Queue cancelled. Prepare and approve again.' WHERE sessionId=:id AND revision=:revision AND state='QUEUED'")
     suspend fun cancelQueued(id:String,revision:String,next:String):Int
+    @Query("UPDATE redactions SET error=:error WHERE sessionId=:id AND revision=:revision AND state='INTERRUPTED'")
+    suspend fun explainInterrupted(id:String,revision:String,error:String):Int
+    @Query("UPDATE redactions SET state='PREVIEW',revision=:next,attemptedAt=NULL,resultJson=NULL,warnings=NULL,error=NULL WHERE sessionId=:id AND revision=:revision AND state='SUCCEEDED'")
+    suspend fun deleteMap(id:String,revision:String,next:String):Int
     @Query("SELECT * FROM redactions WHERE state='QUEUED'") suspend fun queued():List<RedactionDraft>
     @Query("UPDATE redactions SET state='INTERRUPTED',error='Send interrupted. Delivery to Google is uncertain; no repeat request is allowed for this recording.' WHERE state='SENDING'") suspend fun recoverSends():Int
     @Query("UPDATE redactions SET state='SCAN_FAILED',error='Local scan interrupted. Prepare the preview again.' WHERE state='SCANNING'") suspend fun recoverScans():Int
