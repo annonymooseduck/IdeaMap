@@ -1,3 +1,5 @@
+Samsung phone note (confirmed 2026-11-07): set IdeaMap App info > Battery to Unrestricted / allow background usage for queue tests. With restricted background execution, Android stopped a send with worker reason 11; both queued notes succeeded after changing this setting. Android can still defer jobs; this does not guarantee delivery under every power condition.
+
 0.7.4 retest: queue two fictional notes offline using Qwen 4B, reconnect without closing the app, and check both complete. There is a 10-second stable-network gate plus spacing/backoff. If interrupted, copy its worker stop reason. On a successful recording, test Delete saved map (cancel first, then confirm); transcript/audio/key must remain. Review and approve again to re-map. Deleting alone must make no API request.
 
 # IdeaMap 0.7.4 — Milestone 7 phone tests
