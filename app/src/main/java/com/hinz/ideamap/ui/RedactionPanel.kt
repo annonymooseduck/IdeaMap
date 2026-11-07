@@ -43,11 +43,11 @@ import com.hinz.ideamap.render.MindMapActivity
     HorizontalDivider()
     Text("Redact and create a map",style=MaterialTheme.typography.titleLarge)
     Text("Contact details and long numbers are hidden first, then a local model checks names, places and organisations. Scans can miss identifiers; review the whole outgoing note.")
-    Text("Queued API attempts today: ${queue.used()}/${queue.limit()} · this phone only; includes retries.")
-    OutlinedTextField(value=dailyLimit,onValueChange={dailyLimit=it.filter(Char::isDigit).take(3)},label={Text("Daily queue attempt limit (1–500)")})
+    Text("Queued API attempts today: ${queue.used()}/${queue.limit()} Â· this phone only; includes retries.")
+    OutlinedTextField(value=dailyLimit,onValueChange={dailyLimit=it.filter(Char::isDigit).take(3)},label={Text("Daily queue attempt limit (1â€“500)")})
     TextButton(onClick={dailyLimit.toIntOrNull()?.takeIf{it in 1..500}?.let{queue.prefs.edit().putInt("limit",it).apply()}}){Text("Save daily limit")}
     if(row?.state=="QUEUED") {
-        Text("Approved note queued · sends when online and within limits. Up to 3 attempts; at least 60 seconds between calls.")
+        Text("Approved note queued Â· sends when online and within limits. Up to 3 attempts; at least 60 seconds between calls.")
         Button(onClick={app.redactionActions.run(session.id){queue.cancel(row)}}){Text("Cancel queued note")}
     }
     if(selected==null)Text("Save a reviewed draft or tap Save unchanged transcript first.")
@@ -112,7 +112,7 @@ import com.hinz.ideamap.render.MindMapActivity
             TextButton(enabled=enabled,onClick={deleteMapDialog=true}){Text("Delete saved map")}
             if(deleteMapDialog)AlertDialog(onDismissRequest={deleteMapDialog=false},title={Text("Delete this saved map?")},
                 text={Text("Your recording, transcript and replacement key stay on this phone. The preview will reopen for review. Mapping again requires new approval and uses API quota.")},
-                confirmButton={TextButton(onClick={deleteMapDialog=false;approved=false;app.redactionActions.run(session.id){app.redactions.deleteMap(session.id,row.revision)}}){Text("Delete map")}},
+                confirmButton={TextButton(onClick={deleteMapDialog=false;approved=false;app.redactionActions.run(session.id){app.redactions.deleteMap(session.id,row.revision);app.clearMapViews(session.id)}}){Text("Delete map")}},
                 dismissButton={TextButton(onClick={deleteMapDialog=false}){Text("Cancel")}})
 
             row.warnings?.let{Text(it)}

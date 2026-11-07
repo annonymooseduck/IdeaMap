@@ -1,3 +1,23 @@
+# IdeaMap 0.8.0 — Milestone 8 phone tests
+
+Install over the existing app. Reuse existing saved maps; no recording or API call is required. Local models, recordings and queue settings must remain.
+
+1. Open an existing saved recording map. Enable airplane mode. Use the Layout dropdown to select Mind map, Outline, Flowchart, Graph, Pros / cons, Sequence and Custom tiers. The controls row scrolls horizontally on narrow screens.
+2. Mind map: Fit, Expand all, Collapse, node/branch taps, pinch/pan still work. Native Back, JSON and Reload remain visible.
+3. Outline: collapse/expand branches and tap labels for details/quotes. Flowchart/Graph: pinch/pan, Fit, tap a node; cross-links (when present) show dashed arrows and confidence. Parent arrows show hierarchy, not necessarily time.
+4. Pros/cons: initial nodes are unassigned/context. Assign one to Pros and another to Cons, then change one back. Every node should remain accessible.
+5. Custom tiers: Edit tier names, enter Problem / Causes / Solutions on separate lines, Apply tiers. Move nodes using their Group selectors. Rename or reduce tiers; no nodes should disappear.
+6. Sequence: ideas appear in saved JSON order; no dates or chronological inference. Suggested chooses the map's cached suggested_layout.
+7. Set tiers or groups, tap Reload, close/reopen and rotate: selected layout, tier labels and assignments should persist for that map. Other maps must keep separate preferences. Pan/zoom/fold position may reset.
+8. Test portrait, landscape and split-screen. Main content must not become a thin strip or blank screen. Scroll horizontal controls to reach Details. Detail panel overlays at most 45% of the viewer.
+9. JSON must be unchanged by layout/group edits. Old restored names must remain correct. Airplane-mode viewing and switches must work. Google usage and local queue counter must not increase.
+10. Open a saved synthetic test map as well. No new request is needed. Existing map deletion/re-map and recording list still work.
+
+Report any failure with app version, layout, orientation and a screenshot if useful. Milestone 8 remains pending until phone results.
+
+---
+Earlier checklist follows for regression reference.
+
 Samsung phone note (confirmed 2026-11-07): set IdeaMap App info > Battery to Unrestricted / allow background usage for queue tests. With restricted background execution, Android stopped a send with worker reason 11; both queued notes succeeded after changing this setting. Android can still defer jobs; this does not guarantee delivery under every power condition.
 
 0.7.4 retest: queue two fictional notes offline using Qwen 4B, reconnect without closing the app, and check both complete. There is a 10-second stable-network gate plus spacing/backoff. If interrupted, copy its worker stop reason. On a successful recording, test Delete saved map (cancel first, then confirm); transcript/audio/key must remain. Review and approve again to re-map. Deleting alone must make no API request.

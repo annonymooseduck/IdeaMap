@@ -33,6 +33,16 @@ class MindMapActivity : ComponentActivity() {
     private var web: WebView? = null
     private var payload: String? = null
     private var savedJson: String? = null
+    private var nodeIds:Set<String> = emptySet()
+    private var resultFingerprint=""
+    private val preferenceKey get() = run { (if(intent.hasExtra(SESSION_ID)) "session:" else "test:") + (intent.getStringExtra(SESSION_ID)?:intent.getStringExtra(TEST_ID).orEmpty()) + ":" + resultFingerprint }
+    private inner class ViewPreferences {
+        @JavascriptInterface fun save(text:String) {
+            runCatching { ViewerSettings.clean(text,nodeIds) }.getOrNull()?.let {
+                getSharedPreferences("map-views",0).edit().putString(preferenceKey,it).apply()
+            }
+        }
+    }
     private val handler = Handler(Looper.getMainLooper())
     private var closed = false
     private var loaded = false
@@ -95,8 +105,12 @@ class MindMapActivity : ComponentActivity() {
                     }
                 }
                 savedJson=json;jsonButton.isEnabled=true
+                resultFingerprint=java.security.MessageDigest.getInstance("SHA-256").digest(json.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
+                val nodes=JSONObject(json).getJSONArray("nodes")
+                nodeIds=(0 until nodes.length()).map{nodes.getJSONObject(it).getString("id")}.toSet()
                 payload=withContext(Dispatchers.Default) {
-                    val data=JSONObject().put("map",JSONObject(json)).put("source",source).toString()
+                    val preferences=runCatching{ViewerSettings.clean(getSharedPreferences("map-views",0).getString(preferenceKey,"{}")?:"{}",nodeIds)}.getOrDefault("{}")
+                    val data=JSONObject().put("map",JSONObject(json)).put("source",source).put("view",JSONObject(preferences)).toString()
                     Base64.encodeToString(data.toByteArray(Charsets.UTF_8),Base64.NO_WRAP)
                 }
                 reload.isEnabled = true
@@ -139,6 +153,7 @@ class MindMapActivity : ComponentActivity() {
             val view = WebView(this)
             web = view
             view.id = R.id.map_web
+            view.addJavascriptInterface(ViewPreferences(),"IdeaMapViewPrefs")
             view.setBackgroundColor(Color.rgb(246, 248, 244))
             view.settings.apply {
                 javaScriptEnabled = true; useWideViewPort = true
@@ -171,7 +186,8 @@ class MindMapActivity : ComponentActivity() {
                 }
                 override fun onPageFinished(view: WebView, url: String) {
                     if (web !== view || closed || url != MapAssetPolicy.PAGE) return
-                    view.evaluateJavascript("window.ideaMap ? (window.ideaMap.loadBase64(${JSONObject.quote(data)}), 'started') : 'missing';") { result ->
+                    val currentView=runCatching{ViewerSettings.clean(getSharedPreferences("map-views",0).getString(preferenceKey,"{}")?:"{}",nodeIds)}.getOrDefault("{}")
+                    view.evaluateJavascript("window.ideaMap ? (window.ideaMap.loadBase64(${JSONObject.quote(data)}, ${JSONObject.quote(currentView)}), 'started') : 'missing';") { result ->
                         if (web === view && result == "\"missing\"") fail("MAP_SCRIPT", "The local scripts did not initialize. Try Reload or view JSON.")
                     }
                 }

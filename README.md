@@ -2,7 +2,7 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.7.4** adds local redaction and an explicit approval flow for recording maps.
+**0.8.0** adds offline alternative layouts and local grouping preferences for saved maps.
 Notes with no repetition suggestions offer Save unchanged transcript so they can
 continue to redaction without model cleanup. Reviewed drafts appear immediately when a recording is reopened. Pattern matching
 hides contacts and numbers, then the selected on-device model scans names, places
@@ -133,16 +133,16 @@ by bundled markmap-lib/view 0.18.12 and D3 7.9.0. No renderer assets are downloa
 on the phone. Fit, Expand all and Collapse controls work without a Gemini call.
 Tap a label for detail/source quote; tap its circle or the branch button to fold it.
 Pinch/drag navigates the SVG. Cross-links are listed with confidence in node details;
-summary and open questions are available below. Alternative graph layouts remain M8.
+summary and open questions are available below. Milestone 8 adds cached alternative views (see below).
 
 The viewer takes only one saved test, revalidates it and has no Gemini client.
 It does not modify the cached JSON or database schema. Back/reopen/rotation can reset
 pan, zoom and expansion; saved map content remains unchanged. Rejected JSON stays in
 the text view and cannot be rendered. Existing 0.3.0 successful results work as-is.
 
-WebView serves six allowlisted assets through a synthetic HTTPS origin, returning
+WebView serves explicitly allowlisted bundled assets through a synthetic HTTPS origin, returning
 403 for everything else. Network loads, file/content access, storage, mixed content,
-popups and navigation are blocked. There is no JavaScript/native interface. The
+popups and navigation are blocked. A bounded, write-only JavaScript/native interface saves display preferences for known node IDs; it cannot send requests or change map/source data. The
 page's CSP disallows network connections, images and external scripts. Model labels
 become literal Markdown text, and details/quotes use textContent, never model HTML.
 Bundled Markdown plugins are disabled. Runtime JSON passes as Base64, not HTML.
@@ -359,3 +359,13 @@ Queue attempts are serialized, at least 60 seconds apart, with a phone-local dai
 DNS lookup failures and explicit HTTP 429/5xx responses retry with backoff, at most 3 attempts per approved revision. Numeric Retry-After is honoured up to 24 hours; WorkManager scheduling can be later. Unknown-delivery interruptions, timeouts and invalid results require manual review. Waiting notes can be cancelled; an in-flight request may already be delivered. Successful results remain cached. Android force-stop suppresses background jobs until reopening. Batch short notes remains optional and deferred pending combined preview design.
 
 New settings default to gemini-3.1-flash-lite; existing model preferences are not overwritten.
+
+## Milestone 8: cached layouts (0.8.0)
+
+Saved synthetic and approved recording maps support Mind map, Outline, Mermaid Flowchart, Mermaid Graph, Pros/cons grouping, Sequence (saved JSON order), and Custom tiers. Suggested selects the cached suggested_layout. Nothing calls Gemini: the renderer receives cached restored text. Graphs show parent links and explicit cross-links with confidence; hierarchy arrows are not a claim of chronology or causality.
+
+Pros/cons begins unassigned/context; select each idea's group locally. Custom tiers supports 1–8 editable names and manual assignments (initial columns follow cached depth). Sequence shows cached node order and does not infer dates. Display state persists per saved recording/test, survives Reload/reopen and never overwrites JSON. User-defined semantic tiers cannot be inferred from the existing schema without inventing a classification; use manual local assignments.
+
+Mermaid 12.3.0 is bundled with license, pinned npm archive integrity and SHA256. Strict mode, non-HTML labels and app-owned IDs/grammar; literal label text is assigned using textContent. No model-supplied Mermaid source, click directives, URLs or init blocks run. The new view-preference bridge accepts at most 32,000 characters, validates layouts/labels/known node IDs and drops unknown fields. It has only one annotated save method, writing a fixed private preferences key. Page navigation, frames, network and external resources remain blocked. No new Room schema, model or Android permissions.
+
+Browser regression commands: node tools/test_mindmap.cjs and node tools/test_layouts.cjs (Playwright via NODE_PATH, installed Edge). Tests cover seven views offline, deep tree and fold controls, hostile HTML/IDs/Unicode, literal diagram labels, source details, grouping/state reload, suggestion, portrait/short landscape, zero external requests. Native bridge persistence still requires phone acceptance.

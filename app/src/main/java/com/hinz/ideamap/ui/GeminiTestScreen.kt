@@ -76,7 +76,7 @@ fun GeminiTestScreen(app: IdeaMapApp, onBack: () -> Unit) {
         title = { Text("Delete synthetic test?") }, text = { Text("Remove this test and its saved result from the phone?") },
         confirmButton = { TextButton(onClick = {
             val id = deleteId!!; deleteId = null
-            change { withContext(Dispatchers.IO) { app.syntheticRepository.delete(id) }; if (selectedId == id) selectedId = null }
+            change { withContext(Dispatchers.IO) { app.syntheticRepository.delete(id); app.clearMapViews(id,synthetic=true) }; if (selectedId == id) selectedId = null }
         }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { deleteId = null }) { Text("Cancel") } })
     Scaffold { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

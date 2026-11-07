@@ -27,6 +27,13 @@ class IdeaMapApp : Application() {
                     com.hinz.ideamap.cleanup.CleanupState(id, "Saving reviewed draft…"))
             }, release = { com.hinz.ideamap.cleanup.CleanupBus.state.value = com.hinz.ideamap.cleanup.CleanupState() })
     }
+    fun clearMapViews(id:String,synthetic:Boolean=false) {
+        val prefs=getSharedPreferences("map-views",0)
+        val prefix=(if(synthetic)"test:" else "session:")+id+":"
+        val editor=prefs.edit()
+        prefs.all.keys.filter{it.startsWith(prefix)}.forEach{editor.remove(it)}
+        editor.apply()
+    }
     override fun onCreate() {
         super.onCreate()
         models = com.hinz.ideamap.models.ModelStore(File(noBackupFilesDir,"models"))

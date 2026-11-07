@@ -13,6 +13,8 @@ import com.hinz.ideamap.IdeaMapApp
 import com.hinz.ideamap.R
 import com.hinz.ideamap.data.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,7 +40,7 @@ class MindMapActivityTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val app = context.applicationContext as IdeaMapApp
         app.ready.await()
-        val db = Room.databaseBuilder(context, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+        val db = Room.databaseBuilder(context, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build()
         val id = "map-host-test-" + UUID.randomUUID()
         val json = """{"title":"Garden","summary":"A fictional garden.","nodes":[{"id":"n1","label":"Garden","detail":"Fictional example","tier":0,"parent_id":null,"tags":[],"source_quote":"garden"}],"cross_links":[],"gaps":[],"suggested_layout":"mind_map"}"""
         try {
@@ -54,8 +56,20 @@ class MindMapActivityTest {
                 awaitStatus(scenario,"Saved JSON")
                 scenario.onActivity { it.findViewById<Button>(R.id.map_reload).performClick() }
                 awaitStatus(scenario,"Offline map")
+                val changed=CompletableDeferred<String>()
+                scenario.onActivity { activity ->
+                    activity.findViewById<WebView>(R.id.map_web).evaluateJavascript("document.getElementById('layout').value='tiers'; document.getElementById('layout').dispatchEvent(new Event('change')); 'changed';") { changed.complete(it) }
+                }
+                withTimeout(5000){changed.await()}
+                val until=System.currentTimeMillis()+5000
+                val preferences=app.getSharedPreferences("map-views",0)
+                while(System.currentTimeMillis()<until && preferences.all.none{(key,value)->key.startsWith("test:$id:") && value.toString().contains("\"layout\":\"tiers\"")})Thread.sleep(50)
+                assertTrue(preferences.all.any{(key,value)->key.startsWith("test:$id:") && value.toString().contains("\"layout\":\"tiers\"")})
                 scenario.recreate()
                 awaitStatus(scenario,"Offline map")
+                val restored=CompletableDeferred<String>()
+                scenario.onActivity { activity -> activity.findViewById<WebView>(R.id.map_web).evaluateJavascript("window.ideaMap.viewState().layout"){restored.complete(it)} }
+                assertEquals("\"tiers\"",withTimeout(5000){restored.await()})
             }
         } finally { db.syntheticTests().delete(id); db.close() }
     }

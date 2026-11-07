@@ -4,12 +4,12 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'none'; font-src 'none'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="map.css">
 <script defer src="vendor/d3.min.js"></script><script defer src="vendor/markmap-lib.js"></script>
-<script defer src="vendor/markmap-view.js"></script><script defer src="map.js"></script>
+<script defer src="vendor/markmap-view.js"></script><script defer src="vendor/mermaid.min.js"></script><script defer src="map.js"></script><script defer src="layouts.js"></script>
 <title>IdeaMap offline map</title></head>
 <body>
 <header><h1 id="title">Saved mind map</h1><p id="status" role="status">Loading local renderer…</p>
-<nav aria-label="Map controls"><button id="fit">Fit</button><button id="expand">Expand all</button><button id="collapse">Collapse</button><button id="details-button" aria-expanded="false" aria-controls="detail">Details</button></nav></header>
-<main><svg id="map" aria-label="Interactive mind map"></svg></main>
+<nav aria-label="Map controls"><select id="layout" disabled aria-label="Layout"><option value="mind_map">Mind map</option><option value="outline">Outline</option><option value="flowchart">Flowchart</option><option value="graph">Graph</option><option value="pros_cons">Pros / cons</option><option value="timeline">Sequence</option><option value="tiers">Custom tiers</option></select><button id="suggested" disabled>Suggested</button><button id="fit">Fit</button><button id="expand">Expand all</button><button id="collapse">Collapse</button><button id="details-button" aria-expanded="false" aria-controls="detail">Details</button></nav></header>
+<main><svg id="map" aria-label="Interactive mind map"></svg><div id="alternate" hidden></div></main>
 <section id="detail" aria-label="Selected node" hidden>
 <button id="hide-details">Hide details</button>
 <h2 id="node-label">Tap a label for details</h2><button id="toggle" hidden>Toggle branch</button>

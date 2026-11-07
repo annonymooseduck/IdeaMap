@@ -1,4 +1,4 @@
-/* All data is cached JSON. No fetch, external links, JS bridge or dynamic plugins. */
+/* All data is cached JSON. No fetch, external links or dynamic plugins. */
 (() => {
   'use strict';
   let mm, model, selected, lookup = new Map(), controlsBusy = false;
@@ -97,6 +97,6 @@
   window.ideaMap = {
     loadBase64(encoded) { return load(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded), c => c.charCodeAt(0))))); },
     // Pure conversion is also exercised by browser regression tests.
-    markdown
+    markdown, select
   };
 })();

@@ -1,7 +1,7 @@
 const fs=require('fs'), path=require('path'), http=require('http'), assert=require('assert/strict');
 const {chromium}=require('playwright');
 const root=path.join(process.argv[2] || path.resolve(__dirname,'..'),'app/src/main/assets/mindmap');
-const allowed=new Set(['index.html','map.css','map.js','vendor/d3.min.js','vendor/markmap-lib.js','vendor/markmap-view.js']);
+const allowed=new Set(['index.html','map.css','map.js','layouts.js','vendor/mermaid.min.js','vendor/d3.min.js','vendor/markmap-lib.js','vendor/markmap-view.js']);
 const server=http.createServer((req,res)=>{
  const name=req.url.slice(1);if(!allowed.has(name)){res.writeHead(404);res.end();return;}
  res.setHeader('Content-Type',name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(path.join(root,name)));
@@ -15,7 +15,7 @@ const server=http.createServer((req,res)=>{
  await page.route('**/*',route=>{requests.push(route.request().url());return route.request().url().startsWith(origin+'/')?route.continue():route.abort();});
  page.on('pageerror',e=>errors.push(String(e)));
  await page.goto(origin+'/index.html');
- const bad='</script><img src="https://example.com/leak" onerror="window.injected=true"> [PERSON_1] & café 🌱';
+ const bad='</script><img src="https://example.com/leak" onerror="window.ideaMapInjected=true"> [PERSON_1] & café 🌱';
  const nodes=[
  {id:'root',label:'Garden & growing',parent_id:null,tier:0},
  {id:'beds',label:'Raised beds',parent_id:'root',tier:1},
@@ -36,7 +36,7 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator('#detail').isVisible(),false);
  assert.equal(await page.locator('svg a').count(),6);
  assert.equal(await page.locator('svg a[href="#n-5"]').textContent(),bad);
- assert.equal(await page.locator('img,iframe').count(),0);assert.equal(await page.evaluate(()=>window.injected),undefined);
+ assert.equal(await page.locator('img,iframe').count(),0);assert.equal(await page.evaluate(()=>window.ideaMapInjected),undefined);
  await page.locator('svg a[href="#n-1"]').click();assert.equal(await page.locator('#node-label').textContent(),'Raised beds');
  assert.match(await page.locator('#related').textContent(),/low confidence/);
  await page.locator('#toggle').click();await page.waitForTimeout(150);assert.equal(await page.locator('svg a').count(),4);

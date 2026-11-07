@@ -5,6 +5,9 @@ import org.junit.Test
 
 class MapAssetPolicyTest {
     @Test fun onlyBundledMapFilesAreReadable() {
+        assertEquals("mindmap/layouts.js" to "application/javascript",MapAssetPolicy.resolve("https://appassets.androidplatform.net/mindmap/layouts.js"))
+        assertEquals("mindmap/vendor/mermaid.min.js" to "application/javascript",MapAssetPolicy.resolve("https://appassets.androidplatform.net/mindmap/vendor/mermaid.min.js"))
+        assertNull(MapAssetPolicy.resolve("https://appassets.androidplatform.net/mindmap/vendor/chunks/unknown.js"))
         assertEquals("mindmap/index.html" to "text/html", MapAssetPolicy.resolve(MapAssetPolicy.PAGE))
         assertEquals("mindmap/vendor/d3.min.js" to "application/javascript", MapAssetPolicy.resolve("https://appassets.androidplatform.net/mindmap/vendor/d3.min.js"))
     }

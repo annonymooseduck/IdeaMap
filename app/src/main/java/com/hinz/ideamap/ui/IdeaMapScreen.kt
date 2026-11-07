@@ -100,6 +100,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                     scope.launch {
                         try {
                             app.repository.delete(pendingDelete.id)
+                            app.clearMapViews(pendingDelete.id)
                             if (selectedId == pendingDelete.id) selectedId = null
                             message = null
                         } catch (e: CancellationException) { throw e }

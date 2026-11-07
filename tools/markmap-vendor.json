@@ -25,5 +25,14 @@
     "member": "dist/browser/index.js",
     "asset": "markmap-view.js",
     "sha256": "861eb6d20af18aaa300878d46d695722a73625c58b40f49236af027f18b74e07"
+  },
+  {
+    "package": "mermaid",
+    "version": "12.3.0",
+    "url": "https://registry.npmjs.org/mermaid/-/mermaid-12.3.0.tgz",
+    "integrity": "sha512-4113TdXeLAsMruJ79OpFL5O8+LTFXhQqZ260rF3tgUmiNAtRm4Uume04I+65PRN6yZ69J4f8rVYWW8zRk65UYw==",
+    "member": "dist/mermaid.min.js",
+    "asset": "mermaid.min.js",
+    "sha256": "336df803d87a38b70a01e736e666c8f7601d2ce42f5e47c8fafe5d721074b9a3"
   }
 ]
