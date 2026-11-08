@@ -9,7 +9,7 @@ const server=http.createServer((req,res)=>{const name=req.url.slice(1);if(!allow
  try {
   const page=await browser.newPage({viewport:{width:390,height:740},hasTouch:true});const requests=[],errors=[];
   await page.addInitScript(()=>{window.savedViews=[];window.IdeaMapViewPrefs={save:json=>window.savedViews.push(JSON.parse(json))};});
-  await page.route('**/*',route=>{requests.push(route.request().url());return route.request().url().startsWith(origin+'/')?route.continue():route.abort();});page.on('pageerror',e=>errors.push(String(e)));
+  await page.route('**/*',route=>{requests.push(route.request().url());return route.request().url().startsWith(origin+'/')?route.continue():route.abort();});page.on('pageerror',e=>errors.push(String(e)));page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
   await page.goto(origin+'/index.html');assert.equal(await page.locator('#layout').isDisabled(),true);assert.equal(await page.locator('#suggested').isDisabled(),true);
   const bad='</script><img src="https://example.com/leak" onerror="window.ideaMapInjected=true"> Café 🌱 [PERSON_1]';
   const nodes=[{id:'constructor',label:'Garden',tier:0,parent_id:null},{id:'pros',label:'Reused wood',tier:1,parent_id:'constructor'},{id:'cons',label:'Maintenance',tier:1,parent_id:'constructor'},{id:'__proto__',label:bad,tier:2,parent_id:'pros'}].map(n=>({...n,detail:'Detail '+n.label,tags:[],source_quote:n.label}));

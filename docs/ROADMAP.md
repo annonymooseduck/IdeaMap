@@ -18,7 +18,7 @@ its result. One Gemini call per session; layouts reuse cached map JSON.
 - [x] 5. Local models benchmarked; reviewed repetition removal/keeping and persistent draft confirmed on 0.5.13. Automatic model cleanup remains optional and limited.
 - [x] 6. Phone acceptance confirmed on 0.6.5: regex + local-model name scan, editable redactions, mandatory preview approval, explicit sends with manual failure recovery and local placeholder restoration. Approved fictional note produced a restored map using gemini-3.1-flash-lite; offline reopening confirmed.
 - [x] 7. Phone acceptance confirmed on 0.7.4: offline queue/reconnect, automatic retry, daily limit, map reuse, two-note completion, cancellation and stale-preview blocking. Samsung battery usage requires Unrestricted. Optional batching deferred pending combined approval.
-- [ ] 8. Implemented in 0.8.0: outline, Mermaid flowchart/graph, manual pros/cons and custom tiers, sequence in cached order, suggested view and local view preferences. Phone acceptance pending.
+- [ ] 8. Implemented in 0.8.0: outline, Mermaid flowchart/graph, manual pros/cons and custom tiers, sequence in cached order, suggested view and local view preferences. Automated Samsung device layout/reopen/preferences checks passed on 0.8.1; remaining broader acceptance checks pending (see V0.8.1_VERIFICATION.md).
 - [ ] 9. Node/audio links, export and polish.
 
 Test each milestone on the phone before moving on. Hardware baseline: Samsung

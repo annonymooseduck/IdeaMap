@@ -53,6 +53,13 @@
       el('related').appendChild(line);
     });
   }
+  function fitMap() {
+    // Alternate views hide this SVG. Fitting a zero-size viewport produces NaN
+    // transforms and Android treats the resulting console error as load failure.
+    const bounds = el('map').getBoundingClientRect();
+    if (!mm || bounds.width <= 0 || bounds.height <= 0) return;
+    return mm.fit();
+  }
   async function action(fn) {
     if (!mm || controlsBusy) return; controlsBusy = true;
     try { await fn(); if (selected) select(selected); } catch (_) { error(); }
@@ -69,7 +76,7 @@
       if (transformedCount !== data.map.nodes.length) throw Error('Incomplete hierarchy');
       if (mm) mm.destroy();
       mm = markmap.Markmap.create('#map', {duration:0,maxWidth:220,paddingX:12,spacingVertical:14,initialExpandLevel:-1,zoom:true,pan:true});
-      await mm.setData(root); await mm.fit();
+      await mm.setData(root); await fitMap();
       el('title').textContent = data.map.title;
       el('summary').textContent = data.map.summary;
       el('gaps').replaceChildren();
@@ -88,12 +95,12 @@
   });
   el('details-button').onclick = () => showDetails(el('detail').hidden);
   el('hide-details').onclick = () => showDetails(false);
-  el('fit').onclick = () => { showDetails(false); action(() => mm.fit()); };
-  el('expand').onclick = () => action(async () => { showDetails(false); walk(mm.state.data, n => { n.payload = {...n.payload,fold:0}; }); await mm.setData(); await mm.fit(); });
-  el('collapse').onclick = () => action(async () => { showDetails(false); walk(mm.state.data, (n,d) => { n.payload = {...n.payload,fold:d === 0 ? 0 : 1}; }); await mm.setData(); await mm.fit(); });
-  el('toggle').onclick = () => action(async () => { const item = treeNode(selected); if (item) { await mm.toggleNode(item); await mm.fit(); } });
+  el('fit').onclick = () => { showDetails(false); action(() => fitMap()); };
+  el('expand').onclick = () => action(async () => { showDetails(false); walk(mm.state.data, n => { n.payload = {...n.payload,fold:0}; }); await mm.setData(); await fitMap(); });
+  el('collapse').onclick = () => action(async () => { showDetails(false); walk(mm.state.data, (n,d) => { n.payload = {...n.payload,fold:d === 0 ? 0 : 1}; }); await mm.setData(); await fitMap(); });
+  el('toggle').onclick = () => action(async () => { const item = treeNode(selected); if (item) { await mm.toggleNode(item); await fitMap(); } });
   let resize;
-  new ResizeObserver(() => { clearTimeout(resize); resize = setTimeout(() => action(() => mm.fit()), 120); }).observe(el('map'));
+  new ResizeObserver(() => { clearTimeout(resize); resize = setTimeout(() => action(() => fitMap()), 120); }).observe(el('map'));
   window.ideaMap = {
     loadBase64(encoded) { return load(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded), c => c.charCodeAt(0))))); },
     // Pure conversion is also exercised by browser regression tests.

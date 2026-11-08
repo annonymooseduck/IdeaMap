@@ -1,3 +1,7 @@
+## 0.8.1 — automated device checks completed
+
+2026-11-08: all seven layouts in portrait/landscape, node details, Reload, Activity recreation and edited view preferences passed on the Samsung phone through ADB. Fixed hidden-map resizing that caused MAP_SCRIPT during reopening. See docs/V0.8.1_VERIFICATION.md for exact coverage and remaining limits. These checks do not need another round of user screenshots.
+
 # IdeaMap 0.8.0 — Milestone 8 phone tests
 
 Install over the existing app. Reuse existing saved maps; no recording or API call is required. Local models, recordings and queue settings must remain.
