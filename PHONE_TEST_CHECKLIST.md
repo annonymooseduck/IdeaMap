@@ -1,3 +1,23 @@
+## 0.9.0 — audio links, export and open questions
+
+Install over the existing app; downloaded models and saved recordings stay in place.
+No new Google request is needed to use these features on an existing map.
+
+1. For an older recording, open Audio and tap **Build audio links locally**. After it
+   finishes, open its saved map. Select a node with a verbatim source quote, then
+   **Play source section**. Check that the right passage is audible. Pause/resume,
+   replay and Close should work; leaving the app stops playback.
+2. Sections are usually 20–25 seconds. Repeated/ambiguous quotes and rewritten
+   quotes may have no link. New transcriptions create timing automatically.
+3. Map → **More → Export map**: choose JSON, Markdown, Mermaid or PNG, then a
+   destination. Exports contain restored names. PNG includes only the visible
+   WebView; Fit the map first when appropriate. Audio/private keys are excluded.
+4. **More → Open questions**: enter an answer and mark it Resolved. Close/reopen
+   the map to confirm persistence. Markdown export includes the answer. No request
+   is sent and the cached map itself stays unchanged.
+5. Question answers belong to this saved map. Deleting it also removes its answers.
+   Multi-note batching remains deferred.
+
 ## 0.8.2 — simpler screens
 
 - Home: recording button and your recordings; configuration is under Settings.

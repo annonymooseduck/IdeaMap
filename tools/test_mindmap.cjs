@@ -15,6 +15,7 @@ const server=http.createServer((req,res)=>{
  await page.route('**/*',route=>{requests.push(route.request().url());return route.request().url().startsWith(origin+'/')?route.continue():route.abort();});
  page.on('pageerror',e=>errors.push(String(e)));
  await page.goto(origin+'/index.html');
+ await page.evaluate(()=>{window.played=[];window.IdeaMapAudio={play:id=>window.played.push(id)};});
  const bad='</script><img src="https://example.com/leak" onerror="window.ideaMapInjected=true"> [PERSON_1] & café 🌱';
  const nodes=[
  {id:'root',label:'Garden & growing',parent_id:null,tier:0},
@@ -24,7 +25,7 @@ const server=http.createServer((req,res)=>{
  {id:'water',label:'Rainwater',parent_id:'root',tier:1},
  {id:'safe',label:bad,parent_id:'water',tier:2}].map(n=>({...n,detail:n.label,tags:[],source_quote:n.label}));
  const source=nodes.slice(0,-1).map(n=>n.label).join('. ');
- const data={source,map:{title:'Fictional garden',summary:'Safe offline map.',nodes,cross_links:[{from:'beds',to:'water',relation:'shares space with',confidence:'low'}],gaps:[{about_node:'water',question:'Who waters it?'}],suggested_layout:'mind_map'}};
+ const data={source,audioNodes:['beds'],hasRecording:true,map:{title:'Fictional garden',summary:'Safe offline map.',nodes,cross_links:[{from:'beds',to:'water',relation:'shares space with',confidence:'low'}],gaps:[{about_node:'water',question:'Who waters it?'}],suggested_layout:'mind_map'}};
  await page.evaluate(encoded=>window.ideaMap.loadBase64(encoded),Buffer.from(JSON.stringify(data)).toString('base64'));
  assert.equal(await page.locator('html').getAttribute('data-ready'),'true');
  assert.equal(await page.locator('#detail').isVisible(),false);
@@ -39,11 +40,12 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator('img,iframe').count(),0);assert.equal(await page.evaluate(()=>window.ideaMapInjected),undefined);
  await page.locator('svg a[href="#n-1"]').click();assert.equal(await page.locator('#node-label').textContent(),'Raised beds');
  assert.match(await page.locator('#related').textContent(),/low confidence/);
+ await page.locator('#play-source').click();assert.deepEqual(await page.evaluate(()=>window.played),['beds']);
  await page.locator('#toggle').click();await page.waitForTimeout(150);assert.equal(await page.locator('svg a').count(),4);
  await page.locator('#expand').click();await page.waitForTimeout(150);assert.equal(await page.locator('svg a').count(),6);
  await page.locator('#collapse').click();await page.waitForTimeout(150);assert.equal(await page.locator('svg a').count(),3);
  await page.locator('#expand').click();await page.waitForTimeout(150);
- await page.locator('svg a[href="#n-5"]').click();assert.match(await page.locator('#warning').textContent(),/not found/);
+ await page.locator('svg a[href="#n-5"]').click();assert.equal(await page.locator('#play-source').isVisible(),false);assert.match(await page.locator('#warning').textContent(),/not found/);
  await page.locator('#fit').click();await page.waitForTimeout(150);
  if(process.env.IDEAMAP_SCREENSHOTS_DIR) await page.screenshot({path:path.join(process.env.IDEAMAP_SCREENSHOTS_DIR,'map-portrait.png')});
  await page.setViewportSize({width:740,height:390});await page.waitForTimeout(250);

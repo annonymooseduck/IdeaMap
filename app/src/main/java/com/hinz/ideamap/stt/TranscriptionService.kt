@@ -17,6 +17,7 @@ import java.io.File
 class TranscriptionService : Service() {
     companion object {
         const val SESSION = "sessionId"
+        const val LINKS_ONLY = "linksOnly"
         const val STOP = "com.hinz.ideamap.STOP_TRANSCRIPTION"
         private const val CHANNEL = "transcription"
         private const val NOTIFICATION = 2
@@ -26,6 +27,7 @@ class TranscriptionService : Service() {
     @Volatile private var cancelled = false
     @Volatile private var interruption: String? = null
     @Volatile private var destroyed = false
+    private var linksOnly = false
     private var finalized = false
     private var finalError: String? = null
     override fun onBind(intent: Intent?) = null
@@ -48,6 +50,7 @@ class TranscriptionService : Service() {
             val type = if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             // ServiceCompat masks out mediaProcessing; minSdk 29 supports this native overload.
             startForeground(NOTIFICATION, notification(0, true), type)
+            linksOnly = intent.getBooleanExtra(LINKS_ONLY, false)
             job = scope.launch { transcribe(id) }
         } catch (e: Exception) {
             finalError = e.message ?: "Cannot start local transcription."
@@ -61,7 +64,7 @@ class TranscriptionService : Service() {
         val open = PendingIntent.getActivity(this, 10, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this, 11, Intent(this, TranscriptionService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mic)
-            .setContentTitle("Transcribing on this phone")
+            .setContentTitle(if (linksOnly) "Building audio links locally" else "Transcribing on this phone")
             .setContentText(if (preparing) "Loading Whisper base…" else "$progress% complete")
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
             .setProgress(100, progress, preparing).addAction(0, "Stop", stop).build()
@@ -77,21 +80,34 @@ class TranscriptionService : Service() {
             lock.acquire(10 * 60_000L)
             app.ready.await()
             if (cancelled) return
-            val session = app.repository.beginTranscription(id, WhisperEngine.MODEL_ID, battery())
-            claimed = true
+            val session = if (linksOnly) checkNotNull(app.repository.get(id)) else app.repository.beginTranscription(id, WhisperEngine.MODEL_ID, battery())
+            check(session.status != com.hinz.ideamap.data.RecordingStatus.RECORDING)
+            claimed = !linksOnly
+            val audio = File(session.audioPath)
+            val sections = AudioLinks.read(audio, session.sampleRate).filter { linksOnly || it.end <= session.transcribedFrames }.toMutableList()
+            // Legacy/partial indexes without the beginning are rebuilt without touching saved text.
+            if (linksOnly && sections.firstOrNull()?.start != 0L) sections.clear()
+            val initialFrames = if (linksOnly) sections.lastOrNull()?.end ?: 0L else session.transcribedFrames
+            val initialText = if (linksOnly) sections.map { it.text }.filter { it.isNotBlank() }.joinToString("\n\n") else session.rawTranscript.orEmpty()
+            var previousText = initialText
+            var previousFrame = initialFrames
             val memoryInfo = ActivityManager.MemoryInfo()
             getSystemService(ActivityManager::class.java).getMemoryInfo(memoryInfo)
             check(!memoryInfo.lowMemory && memoryInfo.availMem >= 768L * 1024 * 1024) { "Not enough free memory to load Whisper base. Close other apps and retry." }
             var peakMemory = maxOf(session.transcriptionMemoryKb, Debug.getPss())
             PcmChunkReader(File(session.audioPath), session.sampleRate).use { reader ->
-                require(session.transcribedFrames <= reader.totalFrames) { "Saved progress does not match the recording." }
+                require(initialFrames <= reader.totalFrames) { "Saved progress does not match the recording." }
                 WhisperEngine(app.models.verify(com.hinz.ideamap.models.ModelCatalog.speech)).use { engine ->
                     peakMemory = maxOf(peakMemory, Debug.getPss())
-                    TranscriptionBus.state.value = TranscriptionUiState(id, if (cancelled) TranscriptionPhase.STOPPING else TranscriptionPhase.RUNNING, (session.transcribedFrames * 100 / reader.totalFrames).toInt())
-                    val result = TranscriptionRunner().run(reader, engine, session.rawTranscript.orEmpty(), session.transcribedFrames,
+                    TranscriptionBus.state.value = TranscriptionUiState(id, if (cancelled) TranscriptionPhase.STOPPING else TranscriptionPhase.RUNNING, (initialFrames * 100 / reader.totalFrames).toInt())
+                    val result = TranscriptionRunner().run(reader, engine, initialText, initialFrames,
                         cancelled = { cancelled }, checkpoint = { text, frames ->
                             peakMemory = maxOf(peakMemory, Debug.getPss())
-                            app.repository.saveTranscript(id, text, frames, session.transcriptionMs + SystemClock.elapsedRealtime() - started, peakMemory, battery())
+                            val sectionText = if (previousText.isBlank()) text else text.removePrefix(previousText).trim()
+                            sections.add(TimedSection(sectionText, previousFrame, frames))
+                            AudioLinks.save(audio, session.sampleRate, sections)
+                            if (!linksOnly) app.repository.saveTranscript(id, text, frames, session.transcriptionMs + SystemClock.elapsedRealtime() - started, peakMemory, battery())
+                            previousText = text; previousFrame = frames
                             val progress = (frames * 100 / reader.totalFrames).toInt()
                             TranscriptionBus.state.value = TranscriptionUiState(id, if (cancelled) TranscriptionPhase.STOPPING else TranscriptionPhase.RUNNING, progress)
                             if (!destroyed) getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(progress))

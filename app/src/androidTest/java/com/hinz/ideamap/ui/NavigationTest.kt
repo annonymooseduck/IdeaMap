@@ -92,7 +92,7 @@ class NavigationTest {
                 click("Transcript");waitFor("Saved draft · available after restart")
                 scenario.recreate();waitFor("Saved draft · available after restart")
                 scrollTo("Advanced tools & debug report");click("Advanced tools & debug report")
-                assertTrue(nodes().any { it.text?.toString()=="Copy debug report" })
+                scrollTo("Copy debug report");waitFor("Copy debug report")
                 assertEquals("DONE",app.cleanup.get(id)?.status)
                 assertNull(app.redactions.dao.get(id)) // Navigation must not scan, approve or send.
             }

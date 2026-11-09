@@ -33,6 +33,7 @@ class MindMapActivity : ComponentActivity() {
     private var web: WebView? = null
     private var payload: String? = null
     private var savedJson: String? = null
+    internal lateinit var extras: MapExtras
     private var nodeIds:Set<String> = emptySet()
     private var resultFingerprint=""
     private val preferenceKey get() = run { (if(intent.hasExtra(SESSION_ID)) "session:" else "test:") + (intent.getStringExtra(SESSION_ID)?:intent.getStringExtra(TEST_ID).orEmpty()) + ":" + resultFingerprint }
@@ -50,6 +51,7 @@ class MindMapActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        extras = MapExtras(this) { web }; extras.restore(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
@@ -77,6 +79,7 @@ class MindMapActivity : ComponentActivity() {
             setOnClickListener { openMap() }
         }
         toolbar.addView(reload, LinearLayout.LayoutParams(dp(88), dp(48)))
+        toolbar.addView(Button(this).apply { text = "More"; isAllCaps = false; setOnClickListener { extras.menu() } }, LinearLayout.LayoutParams(dp(72), dp(48)))
         root.addView(toolbar)
         status = TextView(this).apply {
             id = R.id.map_status; text = "Preparing saved map…"; textSize = 14f
@@ -108,9 +111,20 @@ class MindMapActivity : ComponentActivity() {
                 resultFingerprint=java.security.MessageDigest.getInstance("SHA-256").digest(json.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
                 val nodes=JSONObject(json).getJSONArray("nodes")
                 nodeIds=(0 until nodes.length()).map{nodes.getJSONObject(it).getString("id")}.toSet()
+                extras.json = json; extras.key = preferenceKey
+                withContext(Dispatchers.IO) {
+                    intent.getStringExtra(SESSION_ID)?.let { id -> app.repository.get(id)?.let { session ->
+                        extras.audioPath = session.audioPath
+                        val sections = com.hinz.ideamap.stt.AudioLinks.read(java.io.File(session.audioPath), session.sampleRate)
+                        extras.ranges = (0 until nodes.length()).mapNotNull { i ->
+                            val node = nodes.getJSONObject(i)
+                            com.hinz.ideamap.stt.AudioLinks.match(node.getString("source_quote"), sections, session.sampleRate)?.let { node.getString("id") to it }
+                        }.toMap()
+                    } }
+                }
                 payload=withContext(Dispatchers.Default) {
                     val preferences=runCatching{ViewerSettings.clean(getSharedPreferences("map-views",0).getString(preferenceKey,"{}")?:"{}",nodeIds)}.getOrDefault("{}")
-                    val data=JSONObject().put("map",JSONObject(json)).put("source",source).put("view",JSONObject(preferences)).toString()
+                    val data=JSONObject().put("map",JSONObject(json)).put("source",source).put("view",JSONObject(preferences)).put("audioNodes",org.json.JSONArray(extras.ranges.keys.toList())).put("hasRecording",intent.hasExtra(SESSION_ID)).toString()
                     Base64.encodeToString(data.toByteArray(Charsets.UTF_8),Base64.NO_WRAP)
                 }
                 reload.isEnabled = true
@@ -154,6 +168,7 @@ class MindMapActivity : ComponentActivity() {
             web = view
             view.id = R.id.map_web
             view.addJavascriptInterface(ViewPreferences(),"IdeaMapViewPrefs")
+            view.addJavascriptInterface(extras.AudioBridge(), "IdeaMapAudio")
             view.setBackgroundColor(Color.rgb(246, 248, 244))
             view.settings.apply {
                 javaScriptEnabled = true; useWideViewPort = true
@@ -231,7 +246,8 @@ class MindMapActivity : ComponentActivity() {
             fail("MAP_WEBVIEW", "The Android map viewer could not start. Your saved JSON is still available.")
         }
     }
-    override fun onPause() { web?.onPause(); super.onPause() }
+    override fun onSaveInstanceState(outState: Bundle) { extras.save(outState); super.onSaveInstanceState(outState) }
+    override fun onPause() { extras.stopPlayback(); web?.onPause(); super.onPause() }
     override fun onResume() { super.onResume(); web?.onResume() }
-    override fun onDestroy() { closed = true; releaseWeb(); super.onDestroy() }
+    override fun onDestroy() { closed = true; extras.stopPlayback(); releaseWeb(); super.onDestroy() }
 }

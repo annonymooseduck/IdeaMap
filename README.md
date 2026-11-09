@@ -2,7 +2,19 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.8.2** simplifies everyday navigation: recordings have Audio, Transcript and Map tabs;
+**0.9.0** adds local audio links, exports and open-question answers. In a saved map,
+tap a node then **Play source section** when a unique transcript match is available.
+Existing recordings can build timing from **Audio → Build audio links locally**;
+this does not replace saved transcripts or maps. Timing follows roughly 20–25-second
+speech sections, not individual words. New transcriptions save timing automatically.
+
+**More → Export map** offers restored JSON, Markdown (including local answers),
+Mermaid and a PNG of the visible map view. Choose the destination with Android's
+file picker. Exports contain restored names but no audio or replacement key.
+**More → Open questions** saves answers and resolved status on this phone; it does
+not modify the map or make an API request. Deleting the map removes these answers.
+
+The simplified navigation from 0.8.2 remains: recordings have Audio, Transcript and Map tabs;
 model/API configuration lives in Settings; optional cleanup experiments and debug reports
 are collapsed under Advanced tools on the Transcript tab. Saved maps open directly from
 the Map tab. View preferences and all seven offline layouts remain available.

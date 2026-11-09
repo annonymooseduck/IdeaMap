@@ -42,6 +42,7 @@ class SessionRepository(private val dao: SessionDao, private val audioDirectory:
     /** Finish an approved deletion even if the screen rotates or leaves composition. */
     suspend fun delete(id: String) = withContext(NonCancellable + Dispatchers.IO) {
         check(com.hinz.ideamap.cleanup.CleanupBus.state.value.id != id) { "Stop cleanup before deleting this recording." }
+        check(com.hinz.ideamap.stt.TranscriptionBus.state.value.sessionId != id) { "Stop audio processing before deleting this recording." }
         val session = dao.get(id) ?: return@withContext
         check(session.status != RecordingStatus.RECORDING) { "Stop the recording before deleting it." }
         check(session.transcriptionStatus != TranscriptionStatus.RUNNING) { "Stop transcription before deleting this recording." }
@@ -54,6 +55,9 @@ class SessionRepository(private val dao: SessionDao, private val audioDirectory:
         check(!file.exists() || (file.isFile && file.delete())) {
             "Could not delete the audio file. The recording is still listed; try again."
         }
+        val index = com.hinz.ideamap.stt.AudioLinks.file(file)
+        check(!index.exists() || index.delete()) { "Could not delete audio links. Try again." }
+        File(index.path + ".tmp").delete()
         dao.delete(id)
         Unit
     }
