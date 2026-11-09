@@ -37,7 +37,7 @@ object RepetitionSuggestions {
             }
             if (!found) i++
         }
-        return result
+        return result.filter { s -> !Regex("\\[[^\\]\\r\\n]+]").findAll(input).any { it.range.first < s.end && it.range.last >= s.start } }
     }
 
     fun apply(input: String, suggestions: List<RepetitionSuggestion>, remove: Set<Int>): String = buildString {

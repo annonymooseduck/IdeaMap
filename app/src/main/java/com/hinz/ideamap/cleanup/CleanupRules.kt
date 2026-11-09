@@ -54,6 +54,7 @@ object CleanupRules {
         val clean=s.removeSuffix(END).trim()
         val input=tokens(raw);val output=tokens(clean)
         fun reject(reason:String):Nothing=throw CleanupRejected(clean,"$reason Input: ${input.size} words; model output: ${output.size} words.")
+        if (!CleanupComparison.preservesMarkers(raw, clean)) reject("Qwen changed or removed an audio marker.")
         // A complete word-for-word echo needs no model edit. Keep original punctuation,
         // spacing and case rather than adopting any model formatting or quote wrapper.
         if(input.isNotEmpty() && output==input) return raw

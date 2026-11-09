@@ -1,3 +1,10 @@
+## 0.9.2 — cleanup markers and comparison
+
+- Transcript defaults to reviewed repetition suggestions; optional Qwen cleanup remains under Advanced tools.
+- Compare original and saved draft shows both complete texts. Older drafts with changed/missing bracketed markers show a warning; existing drafts are not overwritten.
+- New model cleanup rejects changed/missing audio markers, including [inaudible], [Music] and [Applause].
+- Check the existing 5:15 draft warning and comparison. No cleanup rerun or Google request is required.
+
 ## 0.9.1 — recording names and local scan recovery
 
 Phone checks pending: the phone was unplugged during implementation.

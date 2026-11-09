@@ -25,6 +25,7 @@ import android.os.PersistableBundle
     if (mapOnly) { RedactionPanel(app,session,result,canStart,onReview,onModels); return }
     var advanced by rememberSaveable(session.id) { mutableStateOf(false) }
     var savedExpanded by rememberSaveable(session.id) { mutableStateOf(false) }
+    var compare by rememberSaveable(session.id) { mutableStateOf(false) }
     val model=ModelCatalog.cleanup.find{it.id==app.getSharedPreferences("local-models",0).getString("cleanup",ModelCatalog.small.id)}?:ModelCatalog.small
     var showRejected by remember(session.id){mutableStateOf(false)}
     var reportParts by remember(session.id){mutableStateOf<List<String>>(emptyList())}
@@ -37,9 +38,17 @@ import android.os.PersistableBundle
             Text(if(result?.status in listOf("DONE","REVIEW")) "Saved draft · available after restart" else "Previous saved draft · not selected",style=MaterialTheme.typography.titleMedium)
             TextButton(onClick={savedExpanded=!savedExpanded}){Text(if(savedExpanded)"Hide saved draft" else "Read saved draft")}
             if(savedExpanded)SelectionContainer{Text(result!!.cleanText)}
+            val before = result!!.input
+            if (!CleanupComparison.preservesMarkers(before, result.cleanText)) Text("This saved draft changed or removed an audio marker. Compare it with the original before using it.",color=MaterialTheme.colorScheme.error)
+            if (before == result.cleanText) Text("No changes to the original transcript.")
+            else {
+                TextButton(onClick={compare=!compare}) { Text(if(compare)"Hide comparison" else "Compare original and saved draft") }
+                if(compare)SelectionContainer { Text(CleanupComparison.report(before,result.cleanText)) }
+            }
         }
 
         if(session.transcriptionStatus==TranscriptionStatus.DONE && !session.rawTranscript.isNullOrBlank()) {
+            Text("Recommended: review repetition suggestions. No model needed; unclear speech stays unchanged.",style=MaterialTheme.typography.bodySmall)
             RepetitionReviewPanel(session.id, session.rawTranscript, canStart && !saving,
                 saving = reviewSave.sessionId == session.id && reviewSave.saving,
                 saveError = reviewSave.error.takeIf { reviewSave.sessionId == session.id },
