@@ -1,3 +1,12 @@
+## 0.8.2 — simpler screens
+
+- Home: recording button and your recordings; configuration is under Settings.
+- Recording: Audio for playback/deletion, Transcript for review/save, Map for privacy preview and saved maps.
+- Transcript → Advanced tools & debug report retains report copying and optional model experiments.
+- Settings → Manage local models, API settings & test lab, and daily sending limit.
+- Long original transcripts and saved drafts can be expanded to read in full.
+- Approval still requires reviewing the outgoing preview; changing tabs does not approve or send anything.
+
 ## 0.8.1 — automated device checks completed
 
 2026-11-08: all seven layouts in portrait/landscape, node details, Reload, Activity recreation and edited view preferences passed on the Samsung phone through ADB. Fixed hidden-map resizing that caused MAP_SCRIPT during reopening. See docs/V0.8.1_VERIFICATION.md for exact coverage and remaining limits. These checks do not need another round of user screenshots.

@@ -15,10 +15,12 @@ import com.hinz.ideamap.stt.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,7 +41,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 
-private val colors = lightColorScheme(primary = Color(0xFF286752), secondary = Color(0xFF52665C), background = Color(0xFFF6F8F4), surface = Color(0xFFF6F8F4))
+private val colors = lightColorScheme(primary = Color(0xFF286752), secondary = Color(0xFF52665C), background = Color(0xFFF6F8F4), surface = Color(0xFFF6F8F4), surfaceVariant = Color(0xFFE8EEE8), surfaceContainerHighest = Color(0xFFE8EEE8))
 fun duration(value: Long): String { val seconds = value / 1000; return "%02d:%02d".format(seconds / 60, seconds % 60) }
 private fun date(value: Long) = SimpleDateFormat("EEE d MMM, HH:mm", Locale.getDefault()).format(Date(value))
 
@@ -53,6 +55,8 @@ fun IdeaMapScreen(app: IdeaMapApp) {
     val reviewSave by app.reviewedDrafts.state.collectAsStateWithLifecycle()
     val cleanup by com.hinz.ideamap.cleanup.CleanupBus.state.collectAsStateWithLifecycle()
     val download by com.hinz.ideamap.models.DownloadBus.state.collectAsStateWithLifecycle()
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    val tabStates = rememberSaveableStateHolder()
     var showModels by rememberSaveable { mutableStateOf(false) }
     val capture by recorder.state.collectAsStateWithLifecycle()
     val sessions by app.repository.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -84,11 +88,15 @@ fun IdeaMapScreen(app: IdeaMapApp) {
         }
     }
     val selected = sessions.firstOrNull { it.id == selectedId }
+    var detailTab by rememberSaveable(selectedId) { mutableIntStateOf(if (selected?.transcriptionStatus == TranscriptionStatus.DONE) 1 else 0) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(selectedId, detailTab) { listState.scrollToItem(0) }
     val pendingDelete = sessions.firstOrNull { it.id == pendingDeleteId }
     BackHandler(selectedId != null && !deleting) { selectedId = null }
     MaterialTheme(colorScheme = colors) {
         if (showModels) { LocalModelsScreen(app, onBack = { showModels = false }); return@MaterialTheme }
         if (showGemini) { GeminiTestScreen(app, onBack = { showGemini = false }); return@MaterialTheme }
+        if (showSettings) { SettingsScreen(app, onBack = { showSettings = false }, onModels = { showModels = true }, onGoogle = { showGemini = true }, canConfigure = initialized && !busy && !deleting); return@MaterialTheme }
         if (pendingDelete != null) AlertDialog(
             onDismissRequest = { pendingDeleteId = null },
             title = { Text("Delete recording?") },
@@ -112,17 +120,19 @@ fun IdeaMapScreen(app: IdeaMapApp) {
             dismissButton = { TextButton(onClick = { pendingDeleteId = null }) { Text("Cancel") } },
         )
         Scaffold { padding ->
-            LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp), state = listState) {
                 item {
-                    Spacer(Modifier.height(20.dp))
-                    Text("IdeaMap", style = MaterialTheme.typography.headlineLarge)
-                    TextButton(enabled = initialized && !busy && !deleting, onClick = { showGemini = true }) { Text("Gemini test lab · synthetic only") }
-                    TextButton(enabled = initialized && !deleting, onClick = { showModels = true }) { Text("Local models · download and manage") }
-                    Text("A little space for your thoughts", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary)
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (selected == null) Text("IdeaMap", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+                        else TextButton(onClick = { selectedId = null }, enabled = !deleting, modifier = Modifier.weight(1f)) { Text("← All recordings") }
+                        TextButton(enabled = initialized && !deleting, onClick = { showSettings = true }) { Text("Settings") }
+                    }
+                    if (selected == null) Text("A little space for your thoughts", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary)
                 }
-                item {
-                    val error = initializationError ?: message ?: cleanup.message?.takeIf { !cleanup.busy } ?: transcription.error ?: capture.error
-                    if (error != null) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                val error = initializationError ?: message ?: cleanup.message?.takeIf { !cleanup.busy } ?: transcription.error ?: capture.error
+                if (error != null) item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                         Column(Modifier.padding(16.dp)) {
                             Text(error)
                             if (message?.contains("permission") == true) TextButton(onClick = {
@@ -154,21 +164,37 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                     }
                 }
                 if (selected != null) {
-                    item { TextButton(onClick = { selectedId = null }, enabled = !deleting) { Text("← All recordings") } }
-                    item { Text(date(selected.createdAt), style = MaterialTheme.typography.headlineSmall) }
-                    item { Text("${selected.status.name.lowercase().replaceFirstChar { it.uppercase() }} · ${duration(selected.durationMs)} · ${selected.sampleRate} Hz mono") }
+                    item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(date(selected.createdAt), style = MaterialTheme.typography.titleMedium)
+                        Text("${duration(selected.durationMs)} · ${if(selected.status == RecordingStatus.RECORDING) "Recording" else "On this phone"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    } }
                     selected.errorMessage?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
-                    // Disposing playback before confirmation releases the file and stops sound.
-                    if (pendingDeleteId != selected.id && !deleting) item { AudioPlayback(selected, enabled = !busy) }
                     item {
-                        TextButton(onClick = { pendingDeleteId = selected.id },
-                            enabled = initialized && !busy && !deleting && selected.status != RecordingStatus.RECORDING,
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                            Text(if (deleting) "Deleting…" else "Delete recording")
+                        TabRow(selectedTabIndex = detailTab) {
+                            listOf("Audio", "Transcript", "Map").forEachIndexed { index, label ->
+                                Tab(selected = detailTab == index, onClick = { detailTab = index }, text = { Text(label) })
+                            }
                         }
                     }
-                    item { TranscriptPanel(selected, canStart = initialized && !busy && !deleting, onTranscribe = { message = null; transcriber.start(selected.id) }) }
-                    item(key = "cleanup-${selected.id}") { CleanupPanel(app, selected, canStart = initialized && !busy && !deleting, onModels = { showModels = true }) }
+                    item(key = "recording-content-${selected.id}-$detailTab") {
+                        tabStates.SaveableStateProvider("${selected.id}:$detailTab") {
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                when (detailTab) {
+                                    0 -> {
+                                        if (pendingDeleteId != selected.id && !deleting) AudioPlayback(selected, enabled = !busy)
+                                        Button(onClick = { detailTab = 1 }) { Text(if (selected.transcriptionStatus == TranscriptionStatus.DONE) "Review transcript" else "Continue to transcript") }
+                                        TextButton(onClick = { pendingDeleteId = selected.id }, enabled = initialized && !busy && !deleting && selected.status != RecordingStatus.RECORDING,
+                                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Delete recording") }
+                                    }
+                                    1 -> {
+                                        TranscriptPanel(selected, canStart = initialized && !busy && !deleting, onTranscribe = { message = null; transcriber.start(selected.id) })
+                                        CleanupPanel(app, selected, canStart = initialized && !busy && !deleting, onModels = { showModels = true }, onMap = { detailTab = 2 })
+                                    }
+                                    2 -> CleanupPanel(app, selected, canStart = initialized && !busy && !deleting, onModels = { showModels = true }, mapOnly = true, onReview = { detailTab = 1 })
+                                }
+                            }
+                        }
+                    }
                 } else {
                     item {
                         Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -269,7 +295,7 @@ private fun AudioPlayback(session: Session, enabled: Boolean) {
 private fun TranscriptPanel(session: Session, canStart: Boolean, onTranscribe: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Transcript", style = MaterialTheme.typography.titleLarge)
-        Text("Whisper base · on this phone · automatic language detection", style = MaterialTheme.typography.bodySmall)
+        Text("Transcription stays on this phone", style = MaterialTheme.typography.bodySmall)
         if (session.transcriptionStatus != TranscriptionStatus.DONE) Button(onClick = onTranscribe,
             enabled = canStart && session.status != RecordingStatus.RECORDING && session.durationMs > 0 && session.transcriptionStatus != TranscriptionStatus.RUNNING) {
             Text(if (session.transcribedFrames > 0) "Resume transcription" else if (session.transcriptionStatus == TranscriptionStatus.NOT_STARTED) "Transcribe" else "Retry transcription")
@@ -278,12 +304,11 @@ private fun TranscriptPanel(session: Session, canStart: Boolean, onTranscribe: (
         val text = session.rawTranscript
         if (!text.isNullOrBlank()) {
             if (session.transcriptionStatus != TranscriptionStatus.DONE) Text("Saved partial transcript", style = MaterialTheme.typography.labelLarge)
-            SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge) }
+            var expanded by rememberSaveable(session.id) { mutableStateOf(false) }
+            var overflow by remember(session.id) { mutableStateOf(false) }
+            SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge, maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow }) }
+            if (overflow || expanded) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Read full original transcript") }
         } else Text(if (session.transcriptionStatus == TranscriptionStatus.DONE) "No speech was recognized." else "Your spoken words will appear here. Audio and text stay on this phone.")
-        if (session.transcriptionMs > 0) {
-            Text("Processing time: ${duration(session.transcriptionMs)} · Highest sampled app memory: ${session.transcriptionMemoryKb / 1024} MB", style = MaterialTheme.typography.bodySmall)
-            if (session.transcriptionBatteryStart != null && session.transcriptionBatteryEnd != null)
-                Text("Battery: ${session.transcriptionBatteryStart}% → ${session.transcriptionBatteryEnd}% (coarse reading)", style = MaterialTheme.typography.bodySmall)
-        }
+        // Performance diagnostics remain available in the copied debug report.
     }
 }

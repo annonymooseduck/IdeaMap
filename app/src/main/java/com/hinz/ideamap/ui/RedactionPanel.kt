@@ -23,7 +23,7 @@ import com.hinz.ideamap.models.ModelCatalog
 import com.hinz.ideamap.redaction.*
 import com.hinz.ideamap.render.MindMapActivity
 
-@Composable fun RedactionPanel(app:IdeaMapApp,session:Session,cleanup:CleanupResult?,enabled:Boolean) {
+@Composable fun RedactionPanel(app:IdeaMapApp,session:Session,cleanup:CleanupResult?,enabled:Boolean,onReview:()->Unit={},onModels:()->Unit={}) {
     val rows by app.redactions.drafts.collectAsStateWithLifecycle(initialValue=emptyList())
     val action by app.redactionActions.state.collectAsStateWithLifecycle()
     val row=rows.firstOrNull{it.sessionId==session.id}
@@ -37,32 +37,35 @@ import com.hinz.ideamap.render.MindMapActivity
     var retryDialog by remember(session.id){mutableStateOf(false)}
     var showKey by remember(session.id){mutableStateOf(false)}
     val queue=remember(app){com.hinz.ideamap.queue.MapQueue(app)}
-    var dailyLimit by remember{mutableStateOf(queue.limit().toString())}
+    var showSentPreview by rememberSaveable(session.id){mutableStateOf(false)}
     val context=LocalContext.current
     val uri=LocalUriHandler.current
     HorizontalDivider()
-    Text("Redact and create a map",style=MaterialTheme.typography.titleLarge)
-    Text("Contact details and long numbers are hidden first, then a local model checks names, places and organisations. Scans can miss identifiers; review the whole outgoing note.")
-    Text("Queued API attempts today: ${queue.used()}/${queue.limit()} · this phone only; includes retries.")
-    OutlinedTextField(value=dailyLimit,onValueChange={dailyLimit=it.filter(Char::isDigit).take(3)},label={Text("Daily queue attempt limit (1–500)")})
-    TextButton(onClick={dailyLimit.toIntOrNull()?.takeIf{it in 1..500}?.let{queue.prefs.edit().putInt("limit",it).apply()}}){Text("Save daily limit")}
+    Text(if(row?.state=="SUCCEEDED") "Your map" else "Create a private preview",style=MaterialTheme.typography.titleLarge)
+    if(row?.state!="SUCCEEDED") Text("Hide identifying details on this phone, then review the exact text before sending it to Google.")
     if(row?.state=="QUEUED") {
         Text("Approved note queued · sends when online and within limits. Up to 3 attempts; at least 60 seconds between calls.")
         Button(onClick={app.redactionActions.run(session.id){queue.cancel(row)}}){Text("Cancel queued note")}
     }
-    if(selected==null)Text("Save a reviewed draft or tap Save unchanged transcript first.")
+    if(selected==null) { Text("Review and save your transcript first."); OutlinedButton(onClick=onReview){Text("Go to transcript")} }
     if(row?.attemptedAt==null && row?.state!="QUEUED") {
         Button(enabled=enabled && !action.busy && selected!=null && app.models.ready(model),onClick={
             CleanupController(app).start(session.id,model.id,redaction=true)
         }){Text(if(row==null)"Prepare private preview" else "Rebuild preview from selected transcript")}
-        Text("Name scan: ${model.label}. Choose/download a local model below if needed. Nothing is sent by preparing a preview.",style=MaterialTheme.typography.bodySmall)
+        Text("Name checks run on this phone. Nothing is sent until you approve the preview.",style=MaterialTheme.typography.bodySmall)
     }
+    if(!app.models.ready(model) && row?.state!="SUCCEEDED") OutlinedButton(onClick=onModels){Text("Set up local model")}
     if(action.id==session.id)action.message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
     row?.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
     if(row!=null) {
         Text("Preview status: ${row.state.lowercase()}")
         if(stale && row.attemptedAt==null)Text("The selected transcript changed. Rebuild this preview before sending.",color=MaterialTheme.colorScheme.error)
-        if(row.state=="PREVIEW" || row.state=="QUEUED" || row.attemptedAt!=null) {
+        if(row.state=="SUCCEEDED") {
+            Button(onClick={context.startActivity(Intent(context,MindMapActivity::class.java).putExtra(MindMapActivity.SESSION_ID,session.id))}){Text("Open map")}
+            Text("Saved on this phone · available offline")
+            TextButton(onClick={showSentPreview=!showSentPreview}){Text(if(showSentPreview)"Hide sent preview" else "View sent preview")}
+        }
+        if(row.state=="PREVIEW" || row.state=="QUEUED" || (row.attemptedAt!=null && (row.state!="SUCCEEDED" || showSentPreview))) {
             Text(if(row.attemptedAt==null) "Exact note text to send to Google" else "Approved outgoing note text",style=MaterialTheme.typography.titleMedium)
             if(row.attemptedAt==null)Text("Not sent yet. The app adds fixed map instructions and a JSON schema to this text.",style=MaterialTheme.typography.bodySmall)
             SelectionContainer { Text(buildAnnotatedString {
@@ -116,7 +119,6 @@ import com.hinz.ideamap.render.MindMapActivity
                 dismissButton={TextButton(onClick={deleteMapDialog=false}){Text("Cancel")}})
 
             row.warnings?.let{Text(it)}
-            Button(onClick={context.startActivity(Intent(context,MindMapActivity::class.java).putExtra(MindMapActivity.SESSION_ID,session.id))}){Text("Open saved map · offline")}
         }
     }
     confirmation?.let { snapshot ->

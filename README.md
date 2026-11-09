@@ -2,12 +2,15 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.8.0** adds offline alternative layouts and local grouping preferences for saved maps.
+**0.8.2** simplifies everyday navigation: recordings have Audio, Transcript and Map tabs;
+model/API configuration lives in Settings; optional cleanup experiments and debug reports
+are collapsed under Advanced tools on the Transcript tab. Saved maps open directly from
+the Map tab. View preferences and all seven offline layouts remain available.
 Notes with no repetition suggestions offer Save unchanged transcript so they can
 continue to redaction without model cleanup. Reviewed drafts appear immediately when a recording is reopened. Pattern matching
 hides contacts and numbers, then the selected on-device model scans names, places
 and organisations. Review the highlighted outgoing text, hide any additional phrase,
-and confirm Send once now. The replacement key stays local; cached maps restore
+and explicitly approve the queued request. The replacement key stays local; cached maps restore
 identifiers only for viewing. Models remain downloaded separately from app updates.
 
 ## Current milestone
@@ -17,8 +20,7 @@ Reported benchmark: two minutes of audio transcribed in six seconds, about 900 M
 highest sampled app memory, no coarse battery-percentage change. Whisper base int8
 remains the selected default. These are one reported run, not separate one/five-minute measurements.
 
-Milestone 3 passed the owner's full checklist on 0.3.0 with the default gemini-3.5-flash-lite. Milestone 4 passed phone acceptance on 0.4.3. Milestone 5 reviewed repetition removal/keeping/saving/restart checks passed on 0.5.13. Model cleanup remains optional with known quality limits. Milestone 6 awaits phone acceptance. Open **Gemini test
-lab**, enter your own key, save settings, choose a fictional example, review its text,
+Milestone 3 passed the owner's full checklist on 0.3.0 with the default gemini-3.5-flash-lite. Milestone 4 passed phone acceptance on 0.4.3. Milestone 5 reviewed repetition removal/keeping/saving/restart checks passed on 0.5.13. Model cleanup remains optional with known quality limits. Milestones 6 and 7 passed phone acceptance; see [the roadmap](docs/ROADMAP.md) for current scope. Open **Settings → API settings & test lab**, enter your own key, save settings, choose a fictional example, review its text,
 and tap **Send fictional text to Google once**. A validated JSON result is saved and
 displayed as text. Tap **Open mind map · offline** to view its cached hierarchy.
 
@@ -29,9 +31,9 @@ The synthetic test lab still accepts only built-in fictional fixtures. Recording
 requests use a separate typed approved-preview boundary, with no audio, raw transcript
 field or replacement key in the request. Preparing and editing a preview is local.
 Every send checks the saved preview revision, displayed text and current selected
-transcript before claiming the session durably. A claimed recording is never sent
-again, including after an error or app restart. No automatic retries or offline queue
-are implemented in Milestone 6. Cancelling the confirmation sends nothing.
+transcript before claiming the session durably. Approved recordings can queue offline. DNS failures and HTTP 429/5xx may retry up to
+three total attempts, with spacing and a configurable daily limit. Uncertain/interrupted
+delivery requires fresh review. Cancelling the confirmation sends nothing.
 
 Redaction is fallible, including indirect identifiers and names split across sections.
 Manual preview review is mandatory; it cannot be disabled. Extra phrases can be hidden
@@ -40,13 +42,13 @@ a new scan succeeds. Existing placeholders are reserved to avoid accidental rest
 
 Gemini requests go only to https://generativelanguage.googleapis.com over TLS. Separately, explicit model downloads use pinned Hugging Face URLs and HTTPS CDN redirects, without notes, transcripts or API keys. API keys go
 in the x-goog-api-key header, never the URL, result database or logs. No HTTP logging,
-analytics, redirects or automatic repeat requests are enabled. Each saved test has
+analytics or redirects are enabled. HTTP-client retries are disabled; the approved recording queue owns its bounded retry policy. Each saved test has
 one durable READY -> SENDING claim. Success, invalid output, failure and interrupted
 delivery are terminal; create a new test explicitly if another request is wanted.
 Reopening results is offline. A timeout/process death can leave delivery uncertain;
 reopening marks the attempt INTERRUPTED without resending. This is at-most-one
 client HTTP exchange per test, not a promise of server-side exactly-once execution.
-Queueing, backoff and daily limits remain Milestone 7.
+Recording queues, backoff and daily limits are implemented; the one-send rule above applies to synthetic tests.
 
 The API key is encrypted with AES-256-GCM using Android Keystore; only ciphertext
 is saved in app-private preferences. The key edit field is masked, excluded from

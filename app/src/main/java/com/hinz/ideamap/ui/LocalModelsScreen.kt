@@ -33,7 +33,7 @@ import kotlinx.coroutines.*
     var error by remember{mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope()
     Scaffold{padding->LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        item{TextButton(onClick=onBack){Text("← IdeaMap")};Text("Local models",style=MaterialTheme.typography.headlineMedium)}
+        item{TextButton(onClick=onBack){Text("← Back")};Text("Local models",style=MaterialTheme.typography.headlineMedium)}
         item{Text("Download once, use offline. Models stay on this phone across app updates. Downloads use internet (Wi-Fi recommended); audio and transcripts are never uploaded. Clearing app data or uninstalling removes models too.")}
         item{Text("Whisper is unchanged. Cleanup models are trial candidates: start with 1.7B and compare its output with the raw transcript. 4B needs more free RAM and storage.")}
         item{Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Switch(checked=gpu,enabled=!busy,onCheckedChange={gpu=it;prefs.edit().putBoolean("gpu",it).apply()});Text("Use GPU for cleanup")};Text("GPU is enabled by default. CPU is used if GPU initialization fails. Disable to compare speed or if GPU processing fails. Speech transcription stays on CPU.")}

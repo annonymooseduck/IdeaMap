@@ -23,15 +23,14 @@ fun RepetitionReviewPanel(sessionId: String, raw: String, enabled: Boolean,
     var choices by rememberSaveable(sessionId, raw) { mutableStateOf("-".repeat(suggestions.size)) }
     var index by rememberSaveable(sessionId, raw) { mutableIntStateOf(0) }
     Text("Review repetitions", style = MaterialTheme.typography.titleMedium)
-    Text("No model needed. Choose whether to remove each exact repetition. Repetition can be intentional; nothing is removed automatically.")
+    Text("Choose which repeated phrases to keep. Nothing is removed automatically.")
     if (suggestions.isEmpty()) {
-        Text("No eligible adjacent repetitions found. Review the transcript, then save it unchanged to continue to redaction.")
-        SelectionContainer { Text(raw) }
-        Text("Saving selects this unchanged transcript and replaces any previous cleanup draft. The original recording is kept.", style = MaterialTheme.typography.bodySmall)
+        Text("No repeated phrases found. Review the transcript, then save it to continue.")
+        Text("Saving replaces any previous draft. Your original recording is kept.", style = MaterialTheme.typography.bodySmall)
         Button(enabled = enabled && !saving, onClick = {
             onSave(raw, "Local repetition review: 0 suggestions; unchanged transcript selected. Raw transcript preserved.")
         }) { Text(if (saving) "Saving transcript…" else "Save unchanged transcript") }
-        if (!saving && savedDraft == raw) Text("Unchanged transcript saved. Continue with Prepare private preview below.", color = MaterialTheme.colorScheme.primary)
+        if (!saving && savedDraft == raw) Text("Unchanged transcript saved. Continue to the Map tab.", color = MaterialTheme.colorScheme.primary)
         saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     } else if (!opened) {
         OutlinedButton(enabled = enabled, onClick = { opened = true }) { Text("Review ${suggestions.size} suggestions") }
@@ -75,7 +74,7 @@ fun RepetitionReviewPanel(sessionId: String, raw: String, enabled: Boolean,
             TextButton(enabled = index > 0, onClick = { index-- }) { Text("Previous") }
             TextButton(onClick = { opened = false }) { Text("Close review") }
         }
-        Text("Choices survive rotation. Leaving this recording may discard unsaved choices.", style = MaterialTheme.typography.bodySmall)
+        Text("Choices survive rotation. Save before leaving this recording.", style = MaterialTheme.typography.bodySmall)
     }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
 }

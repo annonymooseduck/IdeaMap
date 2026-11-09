@@ -81,7 +81,7 @@ fun GeminiTestScreen(app: IdeaMapApp, onBack: () -> Unit) {
     Scaffold { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
-                TextButton(onClick = onBack) { Text("← Recordings") }
+                TextButton(onClick = onBack) { Text("← Back") }
                 Text("Gemini test lab", style = MaterialTheme.typography.headlineMedium)
                 Text("Fictional examples · saved maps work offline")
                 Text("Only the built-in example and map instructions are sent to Google when you tap Send. Your recordings and transcripts are not connected to this screen.")

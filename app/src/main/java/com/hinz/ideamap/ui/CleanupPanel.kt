@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,10 +18,13 @@ import android.content.ClipboardManager
 import android.os.Build
 import android.os.PersistableBundle
 
-@Composable fun CleanupPanel(app:IdeaMapApp,session:Session,canStart:Boolean,onModels:()->Unit){
+@Composable fun CleanupPanel(app:IdeaMapApp,session:Session,canStart:Boolean,onModels:()->Unit,mapOnly:Boolean=false,onMap:()->Unit={},onReview:()->Unit={}){
     val results by app.cleanup.observe().collectAsStateWithLifecycle(initialValue=emptyList())
     val reviewSave by app.reviewedDrafts.state.collectAsStateWithLifecycle()
     val result=results.firstOrNull{it.sessionId==session.id}
+    if (mapOnly) { RedactionPanel(app,session,result,canStart,onReview,onModels); return }
+    var advanced by rememberSaveable(session.id) { mutableStateOf(false) }
+    var savedExpanded by rememberSaveable(session.id) { mutableStateOf(false) }
     val model=ModelCatalog.cleanup.find{it.id==app.getSharedPreferences("local-models",0).getString("cleanup",ModelCatalog.small.id)}?:ModelCatalog.small
     var showRejected by remember(session.id){mutableStateOf(false)}
     var reportParts by remember(session.id){mutableStateOf<List<String>>(emptyList())}
@@ -28,11 +32,11 @@ import android.os.PersistableBundle
     var copyMessage by remember(session.id){mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope();var saving by remember{mutableStateOf(false)};var error by remember{mutableStateOf<String?>(null)}
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-        Text("Local cleanup",style=MaterialTheme.typography.titleLarge)
         if(result?.status=="RAW")Text("Saved selection: original transcript")
         if(!result?.cleanText.isNullOrBlank()) {
             Text(if(result?.status in listOf("DONE","REVIEW")) "Saved draft · available after restart" else "Previous saved draft · not selected",style=MaterialTheme.typography.titleMedium)
-            SelectionContainer{Text(result!!.cleanText)}
+            TextButton(onClick={savedExpanded=!savedExpanded}){Text(if(savedExpanded)"Hide saved draft" else "Read saved draft")}
+            if(savedExpanded)SelectionContainer{Text(result!!.cleanText)}
         }
 
         if(session.transcriptionStatus==TranscriptionStatus.DONE && !session.rawTranscript.isNullOrBlank()) {
@@ -48,6 +52,11 @@ import android.os.PersistableBundle
             }
         }
 
+        val selectedDraft=runCatching{com.hinz.ideamap.redaction.SelectedTranscript.text(session.rawTranscript,result)}.getOrNull()
+        if(selectedDraft!=null) Button(onClick=onMap,enabled=canStart && !saving && !reviewSave.saving){Text("Continue to map")}
+        result?.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+        TextButton(onClick={advanced=!advanced}){Text(if(advanced)"Hide advanced tools" else "Advanced tools & debug report")}
+        if(advanced) {
         OutlinedButton(enabled=!reviewSave.saving,onClick={
             scope.launch { try{
                 val parts=reportParts.ifEmpty {
@@ -65,7 +74,6 @@ import android.os.PersistableBundle
         }){Text(if(reportParts.isEmpty())"Copy debug report" else "Copy next part (${nextPart+1}/${reportParts.size})")}
         Text("Includes this recording's raw transcript, cleanup text and saved diagnostics.",style=MaterialTheme.typography.bodySmall)
         copyMessage?.let{Text(it)}
-        RedactionPanel(app,session,result,canStart && !saving)
         Text("Optional model cleanup",style=MaterialTheme.typography.titleMedium)
         CleanupDiagnosticPanel(app,model,canStart && !saving)
         Text("${model.label} · ${if(app.getSharedPreferences("local-models",0).getBoolean("gpu",true)) "GPU preferred" else "CPU"} · original transcript always kept")
@@ -79,14 +87,13 @@ import android.os.PersistableBundle
                 catch(_:Exception){error="Could not save that choice. Please retry."}finally{saving=false}
             }}}){Text("Use raw transcript")}
         }else Text("Finish transcription first.")
-        if(result?.status=="RAW")Text("Using the original raw transcript. Any cleanup draft is kept below for comparison.")
-        if(result?.status=="REVIEW")Text("Cleanup finished with original text kept in flagged sections. Review the result below.")
+        if(result?.status=="RAW")Text("Using the original raw transcript. Use Read saved draft to compare an existing cleanup draft.")
+        if(result?.status=="REVIEW")Text("Cleanup finished with original text kept in flagged sections. Open Read saved draft to review the result.")
         result?.reviewNotes?.let{Text(it)}
         if(result?.rejectedPreview!=null){
             TextButton(onClick={showRejected=!showRejected}){Text(if(showRejected)"Hide rejected output" else "Inspect rejected output · stays on phone")}
             if(showRejected)SelectionContainer{Text(result.rejectedPreview)}
         }
-        result?.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         if(result!=null && result.elapsedMs>0){
             Text("${result.completedChunks}/${result.totalChunks} sections · ${duration(result.elapsedMs)} · highest sampled app memory ${result.memoryKb/1024} MB",style=MaterialTheme.typography.bodySmall)
@@ -94,6 +101,7 @@ import android.os.PersistableBundle
             Text("Backend: ${result.backend}${result.backendNote?.let{" · $it"} ?: ""}",style=MaterialTheme.typography.bodySmall)
             Text("Model: ${result.model}",style=MaterialTheme.typography.bodySmall)
             if(result.batteryStart!=null && result.batteryEnd!=null)Text("Battery ${result.batteryStart}% → ${result.batteryEnd}% (coarse)",style=MaterialTheme.typography.bodySmall)
+        }
         }
     }
 }
