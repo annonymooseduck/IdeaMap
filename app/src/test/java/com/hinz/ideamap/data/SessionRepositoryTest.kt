@@ -16,6 +16,11 @@ class SessionRepositoryTest {
         override suspend fun insert(session: Session) { check(!rows.containsKey(session.id)); rows[session.id] = session; changes.value = rows.values.toList() }
         override suspend fun update(session: Session) { check(rows.containsKey(session.id)); rows[session.id] = session; changes.value = rows.values.toList() }
         override suspend fun get(id: String) = rows[id]
+        override suspend fun rename(id: String, name: String?): Int {
+            val row = rows[id] ?: return 0
+            if (row.status == RecordingStatus.RECORDING) return 0
+            update(row.copy(name = name)); return 1
+        }
         override suspend fun claimTranscription(id: String, model: String, battery: Int?): Int {
             val row = rows[id] ?: return 0
             if (row.status == RecordingStatus.RECORDING || row.durationMs <= 0 || row.transcriptionStatus in listOf(TranscriptionStatus.RUNNING, TranscriptionStatus.DONE)) return 0
@@ -49,6 +54,18 @@ class SessionRepositoryTest {
         val directory = kotlin.io.path.createTempDirectory("ideamap-repository").toFile()
         try { val dao = MemoryDao(); block(SessionRepository(dao, directory), dao) }
         finally { directory.deleteRecursively() }
+    }
+    @Test fun renamingKeepsAudioAndProcessingMetadata() = withRepository { repository, dao ->
+        val session = repository.create(16000)
+        WavFile.create(File(session.audioPath),16000); File(session.audioPath).appendBytes(ByteArray(32000))
+        repository.finish(session)
+        repository.beginTranscription(session.id,"base",80)
+        repository.saveTranscript(session.id,"Keep these words",8000,20,30,79)
+        val before = dao.get(session.id)!!
+        repository.rename(session.id,"  Garden plans  ")
+        assertEquals(before.copy(name="Garden plans"),dao.get(session.id))
+        repository.rename(session.id," ")
+        assertEquals(before,dao.get(session.id))
     }
     @Test fun identityIsSavedBeforeAudioFileExists() = withRepository { repository, dao ->
         val session = repository.create(16000)

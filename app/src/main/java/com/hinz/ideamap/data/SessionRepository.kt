@@ -10,6 +10,11 @@ import kotlinx.coroutines.withContext
 class SessionRepository(private val dao: SessionDao, private val audioDirectory: File) {
     val sessions = dao.observeAll()
     suspend fun get(id: String) = dao.get(id)
+    suspend fun rename(id: String, name: String) = withContext(NonCancellable + Dispatchers.IO) {
+        val clean = name.trim().replace(Regex("\\s+"), " ")
+        require(clean.length <= 120 && clean.none { it.isISOControl() }) { "Use a name of up to 120 characters." }
+        check(dao.rename(id, clean.ifBlank { null }) == 1) { "Stop recording before renaming, or reopen the recording." }
+    }
     suspend fun beginTranscription(id: String, model: String, battery: Int?): Session {
         val session = checkNotNull(dao.get(id)) { "This recording no longer exists." }
         check(session.transcriptionModel == null || session.transcriptionModel == model) { "This partial transcript uses a different model." }

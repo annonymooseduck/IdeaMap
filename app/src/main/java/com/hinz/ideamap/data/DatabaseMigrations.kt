@@ -54,3 +54,9 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
         db.execSQL("CREATE TABLE IF NOT EXISTS redactions (sessionId TEXT NOT NULL, revision TEXT NOT NULL, source TEXT NOT NULL, preview TEXT NOT NULL, mappingJson TEXT NOT NULL, state TEXT NOT NULL, scanModel TEXT NOT NULL, model TEXT NOT NULL, attemptedAt INTEGER, resultJson TEXT, warnings TEXT, error TEXT, PRIMARY KEY(sessionId), FOREIGN KEY(sessionId) REFERENCES sessions(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
     }
 }
+
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sessions ADD COLUMN name TEXT")
+    }
+}

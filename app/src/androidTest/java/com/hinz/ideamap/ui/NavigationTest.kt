@@ -67,7 +67,7 @@ class NavigationTest {
         val context=instrumentation.targetContext
         val app=context.applicationContext as IdeaMapApp
         app.ready.await()
-        val db=Room.databaseBuilder(context,IdeaMapDatabase::class.java,"ideamap.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8).build()
+        val db=Room.databaseBuilder(context,IdeaMapDatabase::class.java,"ideamap.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8, MIGRATION_8_9).build()
         val id="ui-navigation-test-"+UUID.randomUUID()
         val created=System.currentTimeMillis()+60000
         val date=SimpleDateFormat("EEE d MMM, HH:mm",Locale.getDefault()).format(Date(created))
@@ -80,6 +80,14 @@ class NavigationTest {
                 click("← Back")
                 scrollTo(date);click(date)
                 waitFor("Transcript")
+                click("Rename");waitFor("Recording name")
+                val field = nodes().first { it.className?.toString() == "android.widget.EditText" }
+                assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, android.os.Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"Fictional garden note")
+                }))
+                click("Save name");waitFor("Fictional garden note")
+                scenario.recreate();waitFor("Fictional garden note")
+                assertEquals("Fictional garden note",app.repository.get(id)?.name)
                 assertNull(find("Optional model cleanup"))
                 assertNull(find("Copy debug report"))
                 screenshot("transcript")

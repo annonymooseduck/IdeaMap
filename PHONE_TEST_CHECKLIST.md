@@ -1,3 +1,16 @@
+## 0.9.1 — recording names and local scan recovery
+
+Phone checks pending: the phone was unplugged during implementation.
+
+1. Install over the existing app. Recordings, transcripts, maps and downloaded models
+   should remain. Tap **Rename** on the list or recording screen, enter a name and
+   **Save name**. Reopen the app; the name should remain. Clear it to restore the date.
+2. Open the 5:15 recording, select the intended saved transcript, and prepare the
+   private preview again. A malformed local-model reply now gets a local format retry
+   and, if needed, smaller overlapping sections. No Google request is made by this step.
+3. Review the preview normally. If it still fails, copy its error/debug report; the
+   message now identifies the failing section. Invalid results are never silently skipped.
+
 ## 0.9.0 — audio links, export and open questions
 
 Install over the existing app; downloaded models and saved recordings stay in place.

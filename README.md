@@ -2,7 +2,12 @@
 
 Speak a thought now; turn it into a structured map later.
 
-**0.9.0** adds local audio links, exports and open-question answers. In a saved map,
+**0.9.1** adds **Rename** on the recordings list and recording screen. Names stay
+local and can be cleared to restore the date label. Local name scans retry malformed
+output with a stricter JSON prompt, then smaller overlapping sections; unverifiable
+output still blocks the preview. These retries never contact Google.
+
+0.9.0 added local audio links, exports and open-question answers. In a saved map,
 tap a node then **Play source section** when a unique transcript match is available.
 Existing recordings can build timing from **Audio → Build audio links locally**;
 this does not replace saved transcripts or maps. Timing follows roughly 20–25-second

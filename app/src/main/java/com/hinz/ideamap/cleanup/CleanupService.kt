@@ -110,17 +110,15 @@ class CleanupService:Service() {
         check(!memory.lowMemory && memory.availMem>=model.minimumRam){"Not enough available RAM for the name scan. Choose a smaller local model."}
         val path=app.models.verify(model)
         val entities=mutableListOf<com.hinz.ideamap.redaction.EntityMention>()
-        val chunks=CleanupRules.chunks(draft.preview,500)
         check(!stopped)
         LocalCleanupEngine(File(path,"model.litertlm").absolutePath,cacheDir.absolutePath,if(model==ModelCatalog.large)2048 else 4096,preferGpu=getSharedPreferences("local-models",0).getBoolean("gpu",true)).use { engine ->
-            for((index,chunk) in chunks.withIndex()) {
-                check(!stopped)
-                val message="Scanning names locally ${index+1}/${chunks.size}"
+            entities += com.hinz.ideamap.redaction.LocalNameScan.run(draft.preview, cancelled={stopped}, progress={ message ->
                 CleanupBus.state.value=CleanupState(id,message)
                 if(!destroyed)getSystemService(NotificationManager::class.java).notify(5,notification(message))
-                val response=engine.generate(chunk,{stopped},systemPrompt=com.hinz.ideamap.redaction.RedactionRules.nerPrompt,userPrompt="Transcript data:\n"+chunk)
-                entities+=com.hinz.ideamap.redaction.RedactionRules.parseEntities(chunk,response)
                 lock.acquire(10*60_000L)
+            }) { chunk, repair ->
+                val prompt = (if(repair) com.hinz.ideamap.redaction.LocalNameScan.repairInstruction + "\n\n" else "") + "Transcript data:\n" + chunk
+                engine.generate(chunk,{stopped},systemPrompt=com.hinz.ideamap.redaction.RedactionRules.nerPrompt,userPrompt=prompt)
             }
         }
         check(!stopped)

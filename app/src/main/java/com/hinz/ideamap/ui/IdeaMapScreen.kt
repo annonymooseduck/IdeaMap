@@ -65,6 +65,11 @@ fun IdeaMapScreen(app: IdeaMapApp) {
     val scope = rememberCoroutineScope()
     var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
+    var renameId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renameText by rememberSaveable { mutableStateOf("") }
+    var renaming by remember { mutableStateOf(false) }
+    var renameError by remember { mutableStateOf<String?>(null) }
+    fun beginRename(session: Session) { renameText = session.name.orEmpty(); renameError = null; renameId = session.id }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     var initialized by remember { mutableStateOf(false) }
     var initializationError by remember { mutableStateOf<String?>(null) }
@@ -97,6 +102,25 @@ fun IdeaMapScreen(app: IdeaMapApp) {
         if (showModels) { LocalModelsScreen(app, onBack = { showModels = false }); return@MaterialTheme }
         if (showGemini) { GeminiTestScreen(app, onBack = { showGemini = false }); return@MaterialTheme }
         if (showSettings) { SettingsScreen(app, onBack = { showSettings = false }, onModels = { showModels = true }, onGoogle = { showGemini = true }, canConfigure = initialized && !busy && !deleting); return@MaterialTheme }
+        if (renameId != null) AlertDialog(
+            onDismissRequest = { if (!renaming) renameId = null },
+            title = { Text("Name recording") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = renameText, onValueChange = { if (it.length <= 120) renameText = it }, singleLine = true,
+                    enabled = !renaming, label = { Text("Recording name") }, supportingText = { Text("${renameText.length}/120 · Leave blank to use the date") })
+                renameError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            } },
+            confirmButton = { TextButton(enabled = !renaming, onClick = {
+                val id = renameId ?: return@TextButton
+                renaming = true
+                scope.launch {
+                    try { app.repository.rename(id, renameText); renameId = null }
+                    catch (e: Exception) { renameError = e.message ?: "Could not save the name." }
+                    finally { renaming = false }
+                }
+            }) { Text(if (renaming) "Saving…" else "Save name") } },
+            dismissButton = { TextButton(enabled = !renaming, onClick = { renameId = null }) { Text("Cancel") } },
+        )
         if (pendingDelete != null) AlertDialog(
             onDismissRequest = { pendingDeleteId = null },
             title = { Text("Delete recording?") },
@@ -165,7 +189,11 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                 }
                 if (selected != null) {
                     item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(date(selected.createdAt), style = MaterialTheme.typography.titleMedium)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(selected.name ?: date(selected.createdAt), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { beginRename(selected) }, enabled = !deleting && selected.status != RecordingStatus.RECORDING) { Text("Rename") }
+                        }
+                        if (selected.name != null) Text(date(selected.createdAt), style = MaterialTheme.typography.bodySmall)
                         Text("${duration(selected.durationMs)} · ${if(selected.status == RecordingStatus.RECORDING) "Recording" else "On this phone"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     } }
                     selected.errorMessage?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
@@ -230,13 +258,17 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(date(session.createdAt), style = MaterialTheme.typography.titleMedium)
+                                        Text(session.name ?: date(session.createdAt), style = MaterialTheme.typography.titleMedium)
+                                        if (session.name != null) Text(date(session.createdAt), style = MaterialTheme.typography.bodySmall)
                                         Text("${session.status.name.lowercase().replaceFirstChar { it.uppercase() }} · ${duration(if (session.status == RecordingStatus.RECORDING) capture.elapsedMs else session.durationMs)}")
                                     }
+                                    Column {
+                                    TextButton(onClick = { beginRename(session) }, enabled = initialized && !deleting && session.status != RecordingStatus.RECORDING) { Text("Rename") }
                                     TextButton(onClick = { pendingDeleteId = session.id },
                                         enabled = initialized && !busy && !deleting && session.status != RecordingStatus.RECORDING,
                                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                                         Text("Delete")
+                                    }
                                     }
                                 }
                                 if (session.transcriptionStatus != TranscriptionStatus.NOT_STARTED) Text(
