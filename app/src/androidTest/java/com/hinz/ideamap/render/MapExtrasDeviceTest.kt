@@ -112,6 +112,25 @@ class MapExtrasDeviceTest {
                     val until = System.currentTimeMillis() + 5000
                     while(file.exists() && System.currentTimeMillis() < until) Thread.sleep(100)
                     assertFalse("Cancelled staging file removed", file.exists())
+                    // Exercise the real DocumentsUI save result, then reopen bytes from Downloads.
+                    scenario.onActivity { it.extras.export(format) }
+                    Thread.sleep(1500)
+                    val staged = context.cacheDir.listFiles()!!.single { it.name.startsWith("map-export-") }
+                    val expected = staged.readBytes()
+                    val ext = listOf("json", "md", "mmd", "png")[format]
+                    val filename = "$id.$ext"
+                    val field = nodes().first { it.isVisibleToUser && it.className?.toString() == "android.widget.EditText" }
+                    assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, filename) }))
+                    waitFor("Save").performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    val savedUntil = System.currentTimeMillis() + 10000
+                    while(staged.exists() && System.currentTimeMillis() < savedUntil) Thread.sleep(100)
+                    assertFalse("Completed export removes staging", staged.exists())
+                    fun shell(command: String): ByteArray = android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+                    try {
+                        val actual = shell("cat /sdcard/Download/$filename")
+                        assertArrayEquals("Saved $ext reopens with identical content", expected, actual)
+                    } finally { shell("rm -f /sdcard/Download/$filename") }
+
                 }
             }
         } finally { audio.delete(); db.syntheticTests().delete(id); app.clearMapViews(id,true); db.close() }

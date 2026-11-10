@@ -2,6 +2,11 @@
 
 Speak a thought now; turn it into a structured map later.
 
+**0.9.3** verifies saving all four export formats through Android’s file picker and
+reopening their contents. Mermaid filenames now retain `.mmd` without an added
+`.txt`. Local question answers and resolved status passed the phone persistence
+and Markdown-export checks. See [verification](docs/V0.9.3_VERIFICATION.md).
+
 **0.9.1** adds **Rename** on the recordings list and recording screen. Names stay
 local and can be cleared to restore the date label. Local name scans retry malformed
 output with a stricter JSON prompt, then smaller overlapping sections; unverifiable

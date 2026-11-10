@@ -86,7 +86,7 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
             when (which) {
                 0 -> { file.writeText(source); ext = "json"; mime = "application/json" }
                 1 -> { file.writeText(MapExports.markdown(source, answers())); ext = "md"; mime = "text/markdown" }
-                2 -> { file.writeText(MapExports.mermaid(source)); ext = "mmd"; mime = "text/plain" }
+                2 -> { file.writeText(MapExports.mermaid(source)); ext = "mmd"; mime = "application/octet-stream" }
                 3 -> {
                     val view = checkNotNull(web()) { "Reload the map before exporting an image." }
                     check(view.width > 0 && view.height > 0)

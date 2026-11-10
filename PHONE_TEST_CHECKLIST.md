@@ -1,3 +1,13 @@
+## 0.9.3 — exports and open questions
+
+Automated Samsung checks passed: answer/resolved persistence across screen recreation,
+actual save/reopen of JSON, Markdown, Mermaid and PNG in Downloads, and cancelled-export cleanup.
+Mermaid now keeps the .mmd extension. No personal note was sent to Google.
+
+To use: saved map → More → Open questions (answers save automatically), or
+More → Export map → Choose format. Markdown includes your answers; PNG captures
+only the visible view. Other document providers have not been checked.
+
 ## 0.9.2 — cleanup markers and comparison
 
 - Transcript defaults to reviewed repetition suggestions; optional Qwen cleanup remains under Advanced tools.
