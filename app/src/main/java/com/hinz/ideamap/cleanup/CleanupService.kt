@@ -68,7 +68,10 @@ class CleanupService:Service() {
             check(!memory.lowMemory && memory.availMem>=model.minimumRam){"Not enough available RAM for this cleanup model. Choose the smaller model or use raw transcript."}
             val path=app.models.verify(model)
             check(!stopped){"Cleanup stopped. Raw transcript is kept."}
-            LocalCleanupEngine(File(path,"model.litertlm").absolutePath,cacheDir.absolutePath,if(model==ModelCatalog.large)2048 else 4096,preferGpu=getSharedPreferences("local-models",0).getBoolean("gpu",true)).use{engine ->
+            LocalCleanupEngine(File(path,"model.litertlm").absolutePath, cacheDir.absolutePath,
+                if (model == ModelCatalog.large) 2048 else 4096,
+                preferGpu = model != ModelCatalog.medium && getSharedPreferences("local-models",0).getBoolean("gpu",true),
+                freshEnginePerPrompt = model == ModelCatalog.medium).use{engine ->
                 result=checkNotNull(result).copy(backend=engine.backend,backendNote=engine.backendNote)
                 app.cleanup.save(checkNotNull(result))
                 val text=mutableListOf<String>(); val warnings=mutableListOf<String>(); var edited=false
@@ -111,7 +114,10 @@ class CleanupService:Service() {
         val path=app.models.verify(model)
         val entities=mutableListOf<com.hinz.ideamap.redaction.EntityMention>()
         check(!stopped)
-        LocalCleanupEngine(File(path,"model.litertlm").absolutePath,cacheDir.absolutePath,if(model==ModelCatalog.large)2048 else 4096,preferGpu=getSharedPreferences("local-models",0).getBoolean("gpu",true)).use { engine ->
+        LocalCleanupEngine(File(path,"model.litertlm").absolutePath, cacheDir.absolutePath,
+                if (model == ModelCatalog.large) 2048 else 4096,
+                preferGpu = model != ModelCatalog.medium && getSharedPreferences("local-models",0).getBoolean("gpu",true),
+                freshEnginePerPrompt = model == ModelCatalog.medium).use { engine ->
             entities += com.hinz.ideamap.redaction.LocalNameScan.run(draft.preview, cancelled={stopped}, progress={ message ->
                 CleanupBus.state.value=CleanupState(id,message)
                 if(!destroyed)getSystemService(NotificationManager::class.java).notify(5,notification(message))
@@ -139,7 +145,10 @@ class CleanupService:Service() {
         check(!memory.lowMemory && memory.availMem>=model.minimumRam){"Not enough available RAM for synthetic cleanup test."}
         val path=app.models.verify(model)
         check(!stopped){"Synthetic test stopped."}
-        LocalCleanupEngine(File(path,"model.litertlm").absolutePath,cacheDir.absolutePath,if(model==ModelCatalog.large)2048 else 4096,preferGpu=getSharedPreferences("local-models",0).getBoolean("gpu",true)).use{engine ->
+        LocalCleanupEngine(File(path,"model.litertlm").absolutePath, cacheDir.absolutePath,
+                if (model == ModelCatalog.large) 2048 else 4096,
+                preferGpu = model != ModelCatalog.medium && getSharedPreferences("local-models",0).getBoolean("gpu",true),
+                freshEnginePerPrompt = model == ModelCatalog.medium).use{engine ->
             saveDiagnostic(diagnosticText+"Actual backend: ${engine.backend}\nBackend note: ${engine.backendNote ?: "none"}\n")
             for((index,probe) in PromptDeliveryDiagnostic.probes.withIndex()){
                 check(!stopped){"Synthetic test stopped."}

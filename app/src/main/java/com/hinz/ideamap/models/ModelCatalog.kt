@@ -16,7 +16,10 @@ object ModelCatalog {
     val large = LocalModel("qwen3-4b-int4-fb1bd43", "Qwen3 4B · mixed 4-bit cleanup", listOf(ModelFile("model.litertlm",
         "https://huggingface.co/litert-community/Qwen3-4B/resolve/fb1bd43234c708e63025405eaca3997a7e4cad28/qwen3_4b_mixed_int4.litertlm",
         2659053760, "569fe029f51e55b6377f98ebd7f6d26431bc73e1d632034f5389f2fd720da701")), 5500L*1024*1024)
-    val cleanup = listOf(small, large)
+    val medium = LocalModel("qwen3.5-2b-int8-f24013b", "Qwen3.5 2B · 8-bit · CPU trial", listOf(ModelFile("model.litertlm",
+        "https://huggingface.co/litert-community/Qwen3.5-2B/resolve/f24013ba6844bd39be2d1f68e8d2421a77eed1f2/Qwen3.5-2B_int8.litertlm",
+        2119843840, "c2438cb9c050220e667366b4beeca4daac56e693b226420674f53fc40f007c49")), 3800L * 1024 * 1024)
+    val cleanup = listOf(small, medium, large)
     val all = listOf(speech) + cleanup
     fun get(id: String) = all.single { it.id == id }
 }
