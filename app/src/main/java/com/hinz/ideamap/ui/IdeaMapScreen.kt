@@ -218,7 +218,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                                                     rows.firstOrNull()?.start == 0L && rows.lastOrNull()?.end == (audio.length() - 44) / 2 && rows.zipWithNext().all { (a,b) -> a.end == b.start }
                                                 }
                                             }
-                                            Text(if (linked) "Audio links ready. Open a map node to replay its source section." else "Older recordings need a local audio scan to link map quotes to approximately 20–25-second sections. Saved text and maps stay unchanged.")
+                                            Text(if (linked) "Audio links ready. Nodes with a unique quote match can replay their source section." else "Older recordings need a local audio scan to link map quotes to approximately 20–25-second sections. Saved text and maps stay unchanged.")
                                             if (!linked) OutlinedButton(onClick = { transcriber.start(selected.id, linksOnly = true) }, enabled = initialized && !busy && !deleting) { Text("Build audio links locally") }
                                         }
                                         Button(onClick = { detailTab = 1 }) { Text(if (selected.transcriptionStatus == TranscriptionStatus.DONE) "Review transcript" else "Continue to transcript") }

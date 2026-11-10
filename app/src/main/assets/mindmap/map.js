@@ -43,7 +43,7 @@
     const canPlay = (model.audioNodes || []).includes(node.id) && window.IdeaMapAudio;
     el('play-source').hidden = !canPlay;
     el('play-source').onclick = () => { if (canPlay) window.IdeaMapAudio.play(node.id); };
-    el('audio-note').textContent = canPlay ? 'Replays the matching audio section; timing is approximate.' : model.hasRecording ? 'No unique audio match. Build audio links from the Audio tab if needed.' : '';
+    el('audio-note').textContent = canPlay ? 'Replays the matching audio section; timing is approximate.' : model.hasRecording ? 'No unique audio match for this quote. The full recording is available in the Audio tab.' : '';
     el('quote').textContent = node.source_quote;
     el('warning').textContent = model.source.includes(node.source_quote) ? '' : 'This quote was not found in the original input. Review this node.';
     const item = treeNode(token); el('toggle').hidden = !(item && item.children && item.children.length);
