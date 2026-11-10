@@ -29,7 +29,7 @@ import com.hinz.ideamap.render.MindMapActivity
     val row=rows.firstOrNull{it.sessionId==session.id}
     val selected=runCatching{SelectedTranscript.text(session.rawTranscript,cleanup)}.getOrNull()
     val stale=row!=null && selected!=row.source
-    val model=ModelCatalog.cleanup.find{it.id==app.getSharedPreferences("local-models",0).getString("cleanup",ModelCatalog.small.id)}?:ModelCatalog.small
+    val model=ModelCatalog.privacyModel(app.getSharedPreferences("local-models", 0).getString(ModelCatalog.privacyPreference, null))
     var phrase by rememberSaveable(session.id,row?.revision){mutableStateOf("")}
     var approved by remember(session.id,row?.revision,selected,row?.state){mutableStateOf(false)}
     var confirmation by remember(session.id,row?.revision){mutableStateOf<PreviewApproval?>(null)}
@@ -52,7 +52,7 @@ import com.hinz.ideamap.render.MindMapActivity
         Button(enabled=enabled && !action.busy && selected!=null && app.models.ready(model),onClick={
             CleanupController(app).start(session.id,model.id,redaction=true)
         }){Text(if(row==null)"Prepare private preview" else "Rebuild preview from selected transcript")}
-        Text("Name checks run on this phone. Nothing is sent until you approve the preview.",style=MaterialTheme.typography.bodySmall)
+        Text("Privacy scan: ${model.label.substringBefore(" · ")}. Review before sending.",style=MaterialTheme.typography.bodySmall)
     }
     if(!app.models.ready(model) && row?.state!="SUCCEEDED") OutlinedButton(onClick=onModels){Text("Set up local model")}
     if(action.id==session.id)action.message?.let{Text(it,color=MaterialTheme.colorScheme.error)}

@@ -27,34 +27,47 @@ import kotlinx.coroutines.*
     val prefs=remember{app.getSharedPreferences("local-models",0)}
     var sentenceTrial by remember{mutableStateOf(prefs.getBoolean("sentence-trial",false))}
     var gpu by remember{mutableStateOf(prefs.getBoolean("gpu",true))}
-    var selected by remember{mutableStateOf(prefs.getString("cleanup",ModelCatalog.small.id))}
+    var selected by remember{mutableStateOf(ModelCatalog.cleanup.find { it.id == prefs.getString("cleanup", null) }?.id ?: ModelCatalog.small.id)}
+    var privacy by remember { mutableStateOf(ModelCatalog.privacyModel(prefs.getString(ModelCatalog.privacyPreference, null)).id) }
     var revision by remember{mutableIntStateOf(0)}
     var deleting by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope()
+    val retired = ModelCatalog.retiredTrial
+    val visibleModels = remember(revision) {
+        if (app.models.directory(retired).exists()) ModelCatalog.all + retired else ModelCatalog.all
+    }
     Scaffold{padding->LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{TextButton(onClick=onBack){Text("← Back")};Text("Local models",style=MaterialTheme.typography.headlineMedium)}
         item{Text("Download once, use offline. Models stay on this phone across app updates. Downloads use internet (Wi-Fi recommended); audio and transcripts are never uploaded. Clearing app data or uninstalling removes models too.")}
-        item{Text("Whisper is unchanged. Cleanup models are trial candidates: start with 1.7B and compare its output with the raw transcript. 4B needs more free RAM and storage.")}
-        item{Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Switch(checked=gpu,enabled=!busy,onCheckedChange={gpu=it;prefs.edit().putBoolean("gpu",it).apply()});Text("Use GPU for cleanup")};Text("GPU is enabled by default. CPU is used if GPU initialization fails. Disable to compare speed or if GPU processing fails. Speech transcription stays on CPU.")}
+        item{Text("Choose a model for optional cleanup and a separate model for privacy scans. Qwen3 4B is the default for privacy scans and needs more available RAM.")}
+        item{Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Switch(checked=gpu,enabled=!busy,onCheckedChange={gpu=it;prefs.edit().putBoolean("gpu",it).apply()});Text("Use GPU for cleanup and privacy scans")};Text("GPU is enabled by default. CPU is used if GPU initialization fails. Disable to compare speed or if GPU processing fails. Speech transcription stays on CPU.")}
         item{Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Switch(checked=sentenceTrial,enabled=!busy,onCheckedChange={sentenceTrial=it;prefs.edit().putBoolean("sentence-trial",it).apply()});Text("Sentence-by-sentence cleanup trial")};Text("Off keeps standard cleanup. On sends each punctuation-delimited sentence separately, with a 200-character cap for long sentences. May take longer. Synthetic tests are unchanged.")}
         item{(error?:download.message)?.let{Text(it)}}
-        for(model in ModelCatalog.all)item(key=model.id){
+        for(model in visibleModels)item(key=model.id){
             val installed=remember(model.id,download,revision){app.models.ready(model)}
             Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(model.label,style=MaterialTheme.typography.titleMedium)
-                Text("${model.bytes/1_000_000} MB · ${if(installed) "Installed — available offline" else "Not installed (or download incomplete)"}")
-                if(download.id==model.id){
-                    LinearProgressIndicator(progress={download.bytes.toFloat()/model.bytes},modifier=Modifier.fillMaxWidth())
-                    Text("${download.bytes/1_000_000} / ${model.bytes/1_000_000} MB · checking integrity before use")
-                    TextButton(onClick={app.startService(Intent(app,ModelDownloadService::class.java).setAction("STOP"))}){Text("Cancel download")}
-                }else if(!installed)Button(enabled=!busy && !deleting,onClick={
-                    if(DownloadBus.state.value.busy || CleanupBus.state.value.busy || TranscriptionBus.state.value.busy)return@Button
-                    error=null;DownloadBus.state.value=DownloadState(model.id)
-                    try{ContextCompat.startForegroundService(app,Intent(app,ModelDownloadService::class.java).putExtra("model",model.id))}
-                    catch(_:Exception){DownloadBus.state.value=DownloadState(message="Could not start download. Reopen IdeaMap and retry.")}
-                }){Text("Download · ${model.bytes/1_000_000} MB")}
-                if(model in ModelCatalog.cleanup)TextButton(enabled=!busy && !deleting,onClick={selected=model.id;prefs.edit().putString("cleanup",model.id).apply()}){Text(if(selected==model.id)"Selected for cleanup" else "Select for cleanup")}
+                if (model == retired) {
+                    Text("Remove the retired trial to reclaim storage.")
+                } else {
+                    Text("${model.bytes/1_000_000} MB · ${if(installed) "Installed — available offline" else "Not installed (or download incomplete)"}")
+                    if(download.id==model.id){
+                        LinearProgressIndicator(progress={download.bytes.toFloat()/model.bytes},modifier=Modifier.fillMaxWidth())
+                        Text("${download.bytes/1_000_000} / ${model.bytes/1_000_000} MB · checking integrity before use")
+                        TextButton(onClick={app.startService(Intent(app,ModelDownloadService::class.java).setAction("STOP"))}){Text("Cancel download")}
+                    }else if(!installed)Button(enabled=!busy && !deleting,onClick={
+                        if(DownloadBus.state.value.busy || CleanupBus.state.value.busy || TranscriptionBus.state.value.busy)return@Button
+                        error=null;DownloadBus.state.value=DownloadState(model.id)
+                        try{ContextCompat.startForegroundService(app,Intent(app,ModelDownloadService::class.java).putExtra("model",model.id))}
+                        catch(_:Exception){DownloadBus.state.value=DownloadState(message="Could not start download. Reopen IdeaMap and retry.")}
+                    }){Text("Download · ${model.bytes/1_000_000} MB")}
+                    if(model in ModelCatalog.cleanup)TextButton(enabled=!busy && !deleting,onClick={selected=model.id;prefs.edit().putString("cleanup",model.id).apply()}){Text(if(selected==model.id)"Selected for cleanup" else "Select for cleanup")}
+                    if (model in ModelCatalog.privacy) TextButton(enabled = !busy && !deleting, onClick = {
+                        privacy = model.id
+                        prefs.edit().putString(ModelCatalog.privacyPreference, model.id).apply()
+                    }) { Text(if (privacy == model.id) "Selected for privacy scan" else "Select for privacy scan") }
+                }
                 TextButton(enabled=!busy && !deleting,onClick={if(!DownloadBus.state.value.busy && !CleanupBus.state.value.busy && !TranscriptionBus.state.value.busy){deleting=true;DownloadBus.state.value=DownloadState(model.id,message="Removing model…");scope.launch{
                     try{withContext(NonCancellable+Dispatchers.IO){app.models.remove(model)};revision++}
                     catch(_:Exception){error="Could not remove model. Try again."}finally{deleting=false;DownloadBus.state.value=DownloadState()}

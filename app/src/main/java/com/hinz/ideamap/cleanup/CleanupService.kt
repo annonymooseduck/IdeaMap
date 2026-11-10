@@ -70,8 +70,7 @@ class CleanupService:Service() {
             check(!stopped){"Cleanup stopped. Raw transcript is kept."}
             LocalCleanupEngine(File(path,"model.litertlm").absolutePath, cacheDir.absolutePath,
                 if (model == ModelCatalog.large) 2048 else 4096,
-                preferGpu = model != ModelCatalog.medium && getSharedPreferences("local-models",0).getBoolean("gpu",true),
-                freshEnginePerPrompt = model == ModelCatalog.medium).use{engine ->
+                preferGpu = getSharedPreferences("local-models",0).getBoolean("gpu",true)).use{engine ->
                 result=checkNotNull(result).copy(backend=engine.backend,backendNote=engine.backendNote)
                 app.cleanup.save(checkNotNull(result))
                 val text=mutableListOf<String>(); val warnings=mutableListOf<String>(); var edited=false
@@ -116,8 +115,7 @@ class CleanupService:Service() {
         check(!stopped)
         LocalCleanupEngine(File(path,"model.litertlm").absolutePath, cacheDir.absolutePath,
                 if (model == ModelCatalog.large) 2048 else 4096,
-                preferGpu = model != ModelCatalog.medium && getSharedPreferences("local-models",0).getBoolean("gpu",true),
-                freshEnginePerPrompt = model == ModelCatalog.medium).use { engine ->
+                preferGpu = getSharedPreferences("local-models",0).getBoolean("gpu",true)).use { engine ->
             entities += com.hinz.ideamap.redaction.LocalNameScan.run(draft.preview, cancelled={stopped}, progress={ message ->
                 CleanupBus.state.value=CleanupState(id,message)
                 if(!destroyed)getSystemService(NotificationManager::class.java).notify(5,notification(message))
@@ -147,8 +145,7 @@ class CleanupService:Service() {
         check(!stopped){"Synthetic test stopped."}
         LocalCleanupEngine(File(path,"model.litertlm").absolutePath, cacheDir.absolutePath,
                 if (model == ModelCatalog.large) 2048 else 4096,
-                preferGpu = model != ModelCatalog.medium && getSharedPreferences("local-models",0).getBoolean("gpu",true),
-                freshEnginePerPrompt = model == ModelCatalog.medium).use{engine ->
+                preferGpu = getSharedPreferences("local-models",0).getBoolean("gpu",true)).use{engine ->
             saveDiagnostic(diagnosticText+"Actual backend: ${engine.backend}\nBackend note: ${engine.backendNote ?: "none"}\n")
             for((index,probe) in PromptDeliveryDiagnostic.probes.withIndex()){
                 check(!stopped){"Synthetic test stopped."}
