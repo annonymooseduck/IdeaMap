@@ -2,6 +2,10 @@
 
 Speak a thought now; turn it into a structured map later.
 
+**0.9.4** asks Gemini to choose meaningful branch depth, grouping related ideas
+and using sub-branches for details, tasks or decisions without inventing categories.
+This applies to newly generated maps; saved maps stay unchanged.
+
 **0.9.3** verifies saving all four export formats through Android’s file picker and
 reopening their contents. Mermaid filenames now retain `.mmd` without an added
 `.txt`. Local question answers and resolved status passed the phone persistence

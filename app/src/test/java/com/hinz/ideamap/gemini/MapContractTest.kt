@@ -9,6 +9,15 @@ class MapContractTest {
  private fun changed(change: (JSONObject)->Unit): String = JSONObject(validMap()).also(change).toString()
  private fun invalid(text: String) { assertThrows(InvalidMap::class.java) { MapContract.validate(text, source) } }
  @Test fun validMapAndExactQuotesPass() { assertTrue(MapContract.validate(validMap(),source).warnings.isEmpty()) }
+ @Test fun fourLevelHierarchyIsAccepted() {
+   val tree = changed {
+     val nodes = it.getJSONArray("nodes")
+     val child = nodes.getJSONObject(1)
+     nodes.put(JSONObject(child.toString()).put("id", "n3").put("parent_id", child.getString("id")).put("tier", 2))
+     nodes.put(JSONObject(child.toString()).put("id", "n4").put("parent_id", "n3").put("tier", 3))
+   }
+   assertTrue(MapContract.validate(tree, source).warnings.isEmpty())
+ }
  @Test fun duplicateIdsRejected() { invalid(changed { it.getJSONArray("nodes").getJSONObject(1).put("id","n1") }) }
  @Test fun missingParentRejected() { invalid(changed { it.getJSONArray("nodes").getJSONObject(1).put("parent_id","missing") }) }
  @Test fun twoRootsRejected() { invalid(changed { it.getJSONArray("nodes").getJSONObject(1).put("parent_id",JSONObject.NULL).put("tier",0) }) }

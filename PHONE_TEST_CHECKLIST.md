@@ -1,3 +1,13 @@
+## 0.9.4 — meaningful map branches
+
+Newly generated maps now ask Gemini to choose a useful depth, group related ideas,
+and use sub-branches for details/tasks/decisions without inventing categories.
+The 30-node limit remains. Existing saved maps do not change.
+
+Optional quality check: approve a new fictional note containing a project, two
+work areas and specific tasks under each. Check that sub-branches reflect the note;
+a simple note should still remain simple. No automatic send is performed by the update.
+
 ## 0.9.3 — exports and open questions
 
 Automated Samsung checks passed: answer/resolved persistence across screen recreation,
