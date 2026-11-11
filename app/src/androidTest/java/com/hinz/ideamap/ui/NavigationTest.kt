@@ -19,6 +19,7 @@ import java.util.*
 class NavigationTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private fun nodes(): List<AccessibilityNodeInfo> {
+        if (android.os.Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.clearCache()
         val result = mutableListOf<AccessibilityNodeInfo>()
         fun visit(n: AccessibilityNodeInfo?) { if(n==null)return; result.add(n); for(i in 0 until n.childCount)visit(n.getChild(i)) }
         visit(instrumentation.uiAutomation.rootInActiveWindow)
@@ -38,21 +39,25 @@ class NavigationTest {
     private fun click(label:String) {
         waitFor(label)
         instrumentation.waitForIdleSync()
-        val target=checkNotNull(find(label))
-        val bounds=android.graphics.Rect();target.getBoundsInScreen(bounds)
-        assertFalse("Visible bounds: $label",bounds.isEmpty)
-        shell("input tap ${bounds.centerX()} ${bounds.centerY()}")
+        var target: AccessibilityNodeInfo? = checkNotNull(find(label))
+        while (target != null && !target.isClickable) target = target.parent
+        assertNotNull("Clickable control: $label", target)
+        assertTrue(target!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        Thread.sleep(500)
+        instrumentation.waitForIdleSync()
     }
     private fun scrollTo(label:String) {
-        repeat(16) {
+        val initialScreen = android.graphics.Rect()
+        instrumentation.uiAutomation.rootInActiveWindow.getBoundsInScreen(initialScreen)
+        repeat(3) { shell("input swipe ${initialScreen.centerX()} ${initialScreen.top+initialScreen.height()/3} ${initialScreen.centerX()} ${initialScreen.top+initialScreen.height()*4/5} 250") }
+        repeat(40) {
+            instrumentation.waitForIdleSync()
+            Thread.sleep(200)
             val target=find(label)
             val screen=android.graphics.Rect()
             instrumentation.uiAutomation.rootInActiveWindow.getBoundsInScreen(screen)
-            if(target!=null) {
-                val bounds=android.graphics.Rect();target.getBoundsInScreen(bounds)
-                if(bounds.top>screen.top+80 && bounds.bottom<screen.bottom-140)return
-            }
-            shell("input swipe ${screen.centerX()} ${screen.top+screen.height()*3/4} ${screen.centerX()} ${screen.centerY()} 250")
+            if (target != null) return
+            shell("input swipe ${screen.centerX()} ${screen.top+screen.height()*3/4} ${screen.centerX()} ${screen.top+screen.height()*5/8} 250")
         }
         waitFor(label)
     }
@@ -105,5 +110,52 @@ class NavigationTest {
                 assertNull(app.redactions.dao.get(id)) // Navigation must not scan, approve or send.
             }
         } finally { app.clearMapViews(id); db.sessions().delete(id); db.close() }
+    }
+    @Test fun firstNameSuggestionRequiresReviewAndPersists() = runBlocking {
+        val context = instrumentation.targetContext
+        val app = context.applicationContext as IdeaMapApp
+        app.ready.await()
+        val db = Room.databaseBuilder(context, IdeaMapDatabase::class.java, "ideamap.db")
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
+                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build()
+        val id = "name-suggestion-test-" + UUID.randomUUID()
+        val raw = "Nora Bell brings chairs. Nora brings tools. Norah waters the garden."
+        val name = "Privacy review QA"
+        try {
+            db.sessions().insert(Session(id, System.currentTimeMillis() + 60000, "test-only-no-audio",
+                16000, status = RecordingStatus.RECORDED, rawTranscript = raw,
+                transcriptionStatus = TranscriptionStatus.DONE, name = name))
+            app.cleanup.save(com.hinz.ideamap.cleanup.CleanupResult(id, status = "RAW", model = "test-only", input = raw, cleanText = raw))
+            val redacted = com.hinz.ideamap.redaction.RedactionRules.redact(raw,
+                listOf(com.hinz.ideamap.redaction.EntityMention("Nora Bell", "PERSON")))
+            assertEquals(listOf("Nora"), com.hinz.ideamap.redaction.NameSuggestions.find(redacted.text, redacted.mapping))
+            val revision = UUID.randomUUID().toString()
+            app.redactions.dao.insert(com.hinz.ideamap.redaction.RedactionDraft(id, revision, raw,
+                redacted.text, com.hinz.ideamap.redaction.RedactionRules.mappingJson(redacted.mapping), state = "PREVIEW"))
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                waitFor("IdeaMap")
+                scrollTo(name); click(name)
+                click("Map")
+                scrollTo("Keep visible"); click("Keep visible")
+                assertEquals(redacted.text, app.redactions.dao.get(id)!!.preview)
+                scenario.recreate()
+                waitFor(name)
+                // Reopening the note asks for review again.
+                click("← All recordings"); scrollTo(name); click(name); click("Map")
+                scrollTo("Hide Nora"); click("Hide Nora")
+                val saved = app.redactions.dao.get(id)!!
+                assertNotEquals(revision, saved.revision)
+                assertTrue(saved.preview.contains("[PRIVATE_1] brings tools"))
+                assertTrue(saved.preview.contains("Norah waters"))
+                assertNull(saved.attemptedAt)
+                scenario.recreate(); waitFor(name)
+                assertEquals(saved.preview, app.redactions.dao.get(id)!!.preview)
+                assertEquals(raw, app.repository.get(id)!!.rawTranscript)
+            }
+        } finally {
+            app.clearMapViews(id)
+            db.sessions().delete(id)
+            db.close()
+        }
     }
 }

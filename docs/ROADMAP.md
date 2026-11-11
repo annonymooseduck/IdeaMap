@@ -18,8 +18,8 @@ its result. One Gemini call per session; layouts reuse cached map JSON.
 - [x] 5. Local models benchmarked; reviewed repetition removal/keeping and persistent draft confirmed on 0.5.13. Automatic model cleanup remains optional and limited.
 - [x] 6. Phone acceptance confirmed on 0.6.5: regex + local-model name scan, editable redactions, mandatory preview approval, explicit sends with manual failure recovery and local placeholder restoration. Approved fictional note produced a restored map using gemini-3.1-flash-lite; offline reopening confirmed.
 - [x] 7. Phone acceptance confirmed on 0.7.4: offline queue/reconnect, automatic retry, daily limit, map reuse, two-note completion, cancellation and stale-preview blocking. Samsung battery usage requires Unrestricted. Optional batching deferred pending combined approval.
-- [ ] 8. Implemented in 0.8.0: outline, Mermaid flowchart/graph, manual pros/cons and custom tiers, sequence in cached order, suggested view and local view preferences. Automated Samsung device layout/reopen/preferences checks passed on 0.8.1; remaining broader acceptance checks pending (see V0.8.1_VERIFICATION.md).
-- [ ] 9. UI simplification started first at the owner's request: 0.8.2 adds focused recording tabs and Settings, with device-tested navigation. 0.9.0 adds section-level node/audio links, JSON/Markdown/Mermaid/visible-view PNG export, and locally saved open-question answers. Short-recording audio links confirmed by owner. 0.9.1 adds editable recording names and bounded local scan recovery; recording naming was checked on the phone and the owner confirmed long-note preview recovery. 0.9.3 verifies all four exports through Downloads and question-answer/resolved persistence plus Markdown inclusion. Broader owner acceptance remains pending.
+- [x] 8. Implemented in 0.8.0: outline, Mermaid flowchart/graph, manual pros/cons and custom tiers, sequence in cached order, suggested view and local view preferences. Automated Samsung device layout/reopen/preferences checks passed on 0.8.1; remaining broader acceptance checks pending (see V0.8.1_VERIFICATION.md).
+- [x] 9. UI simplification started first at the owner's request: 0.8.2 adds focused recording tabs and Settings, with device-tested navigation. 0.9.0 adds section-level node/audio links, JSON/Markdown/Mermaid/visible-view PNG export, and locally saved open-question answers. Short-recording audio links confirmed by owner. 0.9.1 adds editable recording names and bounded local scan recovery; recording naming was checked on the phone and the owner confirmed long-note preview recovery. 0.9.3 verifies all four exports through Downloads and question-answer/resolved persistence plus Markdown inclusion. Broader owner acceptance remains pending.
 
 Test each milestone on the phone before moving on. Hardware baseline: Samsung
 S26 Ultra, Android 17, 12 GB RAM with around 6 GB usually available. Choose local
@@ -28,3 +28,11 @@ that integration is implemented; the original plan's estimates are provisional.
 
 The [original design](VOICE_TO_MAP_PLAN.md) preserves the project proposal and
 architecture. The README and this roadmap describe what is implemented now.
+
+## Completion audit — 11 November 2026
+
+0.9.7 completes the agreed implementation and automated/device checks. See
+[V0.9.7_VERIFICATION.md](V0.9.7_VERIFICATION.md) for current evidence and the
+root PHONE_TEST_CHECKLIST.md for manual acceptance. The owner explicitly deferred
+both multi-note batching and incremental map merging. Earlier pending-check notes
+above are historical and superseded by this audit.

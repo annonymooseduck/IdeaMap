@@ -2,6 +2,15 @@
 
 Speak a thought now; turn it into a structured map later.
 
+**0.9.7** adds reviewable first-name suggestions from full person names already
+detected by the privacy scan. Choose Hide or Keep visible. Privacy scans default
+to Qwen3 4B independently of optional cleanup. Qwen3.5 2B is retired.
+
+The completion audit passed 198 unit tests, both offline browser suites and nine
+executed phone checks (one opt-in diagnostic skipped). See
+[verification](docs/V0.9.7_VERIFICATION.md) and [manual acceptance](PHONE_TEST_CHECKLIST.md).
+Multi-note batching and incremental map merging are deferred by agreement.
+
 **0.9.4** asks Gemini to choose meaningful branch depth, grouping related ideas
 and using sub-branches for details, tasks or decisions without inventing categories.
 This applies to newly generated maps; saved maps stay unchanged.

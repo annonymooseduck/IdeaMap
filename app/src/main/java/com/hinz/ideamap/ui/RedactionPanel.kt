@@ -32,6 +32,7 @@ import com.hinz.ideamap.render.MindMapActivity
     val model=ModelCatalog.privacyModel(app.getSharedPreferences("local-models", 0).getString(ModelCatalog.privacyPreference, null))
     var phrase by rememberSaveable(session.id,row?.revision){mutableStateOf("")}
     var approved by remember(session.id,row?.revision,selected,row?.state){mutableStateOf(false)}
+    var keptNames by remember(session.id, row?.revision) { mutableStateOf(emptyList<String>()) }
     var confirmation by remember(session.id,row?.revision){mutableStateOf<PreviewApproval?>(null)}
     var deleteMapDialog by remember(session.id){mutableStateOf(false)}
     var retryDialog by remember(session.id){mutableStateOf(false)}
@@ -80,6 +81,19 @@ import com.hinz.ideamap.render.MindMapActivity
             TextButton(onClick={showKey=!showKey}){Text(if(showKey)"Hide local replacement key" else "Inspect replacement key · stays on phone")}
             if(showKey)SelectionContainer{Text(RedactionRules.mapping(row.mappingJson).entries.joinToString("\n"){"${it.key} = ${it.value}"}.ifEmpty{"No identifiers detected. Review carefully."})}
             if(row.state=="PREVIEW" && row.attemptedAt==null) {
+                val nameSuggestions = NameSuggestions.find(row.preview, RedactionRules.mapping(row.mappingJson))
+                    .filterNot { it in keptNames }
+                for (name in nameSuggestions) {
+                    Text("Also review $name elsewhere in the preview.")
+                    Row {
+                        TextButton(enabled = enabled && !stale && !action.busy, onClick = {
+                            approved = false
+                            app.redactionActions.run(session.id) { app.redactions.hide(session.id, row.revision, name) }
+                        }) { Text("Hide $name") }
+                        TextButton(onClick = { keptNames = keptNames + name }) { Text("Keep visible") }
+                    }
+                }
+
                 for((key,value) in RedactionRules.mapping(row.mappingJson).filterKeys{it.startsWith("[PRIVATE_")}) {
                     Text("$key = $value")
                     TextButton(enabled=enabled && !stale,onClick={
