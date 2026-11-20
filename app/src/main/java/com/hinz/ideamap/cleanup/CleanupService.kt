@@ -33,17 +33,19 @@ class CleanupService:Service() {
     private var job:Job?=null
     @Volatile private var stopped=false
     private var destroyed=false
+    private var finalized=false
+    private var finalMessage:String?=null
     override fun onBind(intent:Intent?)=null
     override fun onCreate(){super.onCreate();getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("cleanup","Local cleanup",NotificationManager.IMPORTANCE_LOW))}
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
         if(intent?.action=="STOP"){stopped=true;if(job==null)stopSelf();else CleanupBus.state.value=CleanupBus.state.value.copy(message="Stopping cleanup… Raw transcript is kept.");return START_NOT_STICKY}
         if(job!=null)return START_NOT_STICKY
         val id=intent?.getStringExtra("session");val model=ModelCatalog.cleanup.find{it.id==intent?.getStringExtra("model")}
-        if(id==null || model==null || CaptureBus.state.value.phase!=CapturePhase.IDLE || TranscriptionBus.state.value.busy){CleanupBus.state.value=CleanupState();stopSelf();return START_NOT_STICKY}
+        if(id==null || model==null || CaptureBus.state.value.phase!=CapturePhase.IDLE || TranscriptionBus.state.value.busy){finalMessage="Cannot start local cleanup. Try this recording again.";stopSelf();return START_NOT_STICKY}
         try {
             startForeground(5,notification("Loading cleanup model…"),if(Build.VERSION.SDK_INT>=35)ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             job=scope.launch{process(id,model,intent.getBooleanExtra("synthetic",false),intent.getBooleanExtra("redaction",false))}
-        }catch(_:Exception){CleanupBus.state.value=CleanupState(message="Cannot start cleanup service. Raw transcript is kept.");stopSelf()}
+        }catch(_:Exception){finalMessage="Cannot start cleanup service. Raw transcript is kept.";stopSelf()}
         return START_NOT_STICKY
     }
     private fun battery()=getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf{it in 0..100}
@@ -101,7 +103,15 @@ class CleanupService:Service() {
             try{result?.let{app.cleanup.save(it.copy(status=if(error!=null)if(stopped)"CANCELLED" else "FAILED" else it.status,error=error,elapsedMs=SystemClock.elapsedRealtime()-started,memoryKb=peak,batteryEnd=battery()))}}
             catch(_:Exception){error="Could not save cleanup status. Reopen the app; raw transcript is kept."}
             if(lock.isHeld)lock.release()
-            withContext(Dispatchers.Main){CleanupBus.state.value=CleanupState(message=error);if(!destroyed){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}}
+            withContext(Dispatchers.Main) {
+                finalized = true
+                finalMessage = error
+                if (destroyed) CleanupBus.state.value = CleanupState(message = finalMessage)
+                else {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+            }
             dispatcher.close()
         }
     }
@@ -170,5 +180,12 @@ class CleanupService:Service() {
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).addAction(0,"Stop",stop).build()
     }
     override fun onTimeout(startId:Int,fgsType:Int){stopped=true;stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}
-    override fun onDestroy(){destroyed=true;stopped=true;if(job==null)dispatcher.close();super.onDestroy()}
+    override fun onDestroy() {
+        destroyed = true
+        stopped = true
+        // Only release the next local job after this service has stopped.
+        if (finalized || job == null) CleanupBus.state.value = CleanupState(message = finalMessage)
+        if (job == null) dispatcher.close()
+        super.onDestroy()
+    }
 }

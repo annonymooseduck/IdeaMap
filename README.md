@@ -34,7 +34,9 @@ executed phone checks (one opt-in diagnostic skipped). See
 Open a saved map and use **More → Add recording** to merge one reviewed transcript.
 Review both outgoing sections before sending, then select which proposed changes to apply.
 The map keeps source audio links and supports **Undo latest merge** in the same menu.
-Multi-recording batching is a later step.
+**Batch maps** on the recordings screen prepares multiple recordings locally, one at a time,
+and shows each recording’s progress. Review each privacy preview before queuing its own map.
+Adding multiple recordings to the same map remains a later step.
 
 **0.9.4** asks Gemini to choose meaningful branch depth, grouping related ideas
 and using sub-branches for details, tasks or decisions without inventing categories.

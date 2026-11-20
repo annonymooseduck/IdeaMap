@@ -33,6 +33,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hinz.ideamap.IdeaMapApp
 import com.hinz.ideamap.audio.*
+import com.hinz.ideamap.batch.BatchStage
+import com.hinz.ideamap.render.MindMapActivity
 import com.hinz.ideamap.data.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,6 +64,16 @@ fun IdeaMapScreen(app: IdeaMapApp) {
     val sessions by app.repository.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
     var showGemini by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showBatch by rememberSaveable { mutableStateOf(false) }
+    var batchDetailTab by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    fun closeRecording() {
+        selectedId = null
+        if (batchDetailTab != null) {
+            batchDetailTab = null
+            showBatch = true
+        }
+    }
     val scope = rememberCoroutineScope()
     var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
@@ -93,15 +105,29 @@ fun IdeaMapScreen(app: IdeaMapApp) {
         }
     }
     val selected = sessions.firstOrNull { it.id == selectedId }
-    var detailTab by rememberSaveable(selectedId) { mutableIntStateOf(if (selected?.transcriptionStatus == TranscriptionStatus.DONE) 1 else 0) }
+    var detailTab by rememberSaveable(selectedId) { mutableIntStateOf(batchDetailTab ?: if (selected?.transcriptionStatus == TranscriptionStatus.DONE) 1 else 0) }
     val listState = rememberLazyListState()
     LaunchedEffect(selectedId, detailTab) { listState.scrollToItem(0) }
     val pendingDelete = sessions.firstOrNull { it.id == pendingDeleteId }
-    BackHandler(selectedId != null && !deleting) { selectedId = null }
+    BackHandler(selectedId != null && !deleting) { closeRecording() }
     MaterialTheme(colorScheme = colors) {
         if (showModels) { LocalModelsScreen(app, onBack = { showModels = false }); return@MaterialTheme }
         if (showGemini) { GeminiTestScreen(app, onBack = { showGemini = false }); return@MaterialTheme }
         if (showSettings) { SettingsScreen(app, onBack = { showSettings = false }, onModels = { showModels = true }, onGoogle = { showGemini = true }, canConfigure = initialized && !busy && !deleting); return@MaterialTheme }
+        if (showBatch) {
+            tabStates.SaveableStateProvider("batch-maps") {
+                BatchMapsScreen(app, onBack = { showBatch = false }, onOpen = { session, stage ->
+                    if (stage == BatchStage.MAP_READY) {
+                        context.startActivity(Intent(context, MindMapActivity::class.java).putExtra(MindMapActivity.SESSION_ID, session.id))
+                    } else {
+                        batchDetailTab = if (stage.openMapTab) 2 else 1
+                        selectedId = session.id
+                        showBatch = false
+                    }
+                }, onModels = { showModels = true })
+            }
+            return@MaterialTheme
+        }
         if (renameId != null) AlertDialog(
             onDismissRequest = { if (!renaming) renameId = null },
             title = { Text("Name recording") },
@@ -133,7 +159,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                         try {
                             app.repository.delete(pendingDelete.id)
                             app.clearMapViews(pendingDelete.id)
-                            if (selectedId == pendingDelete.id) selectedId = null
+                            if (selectedId == pendingDelete.id) closeRecording()
                             message = null
                         } catch (e: CancellationException) { throw e }
                         catch (e: Exception) { message = e.message ?: "Could not delete this recording. Try again." }
@@ -149,10 +175,14 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (selected == null) Text("IdeaMap", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-                        else TextButton(onClick = { selectedId = null }, enabled = !deleting, modifier = Modifier.weight(1f)) { Text("← All recordings") }
+                        else TextButton(onClick = { closeRecording() }, enabled = !deleting, modifier = Modifier.weight(1f)) {
+                            Text(if (batchDetailTab != null) "← Batch maps" else "← All recordings")
+                        }
+                        if (selected == null && sessions.any { it.durationMs > 0 && it.status != RecordingStatus.RECORDING }) {
+                            TextButton(enabled = initialized && !deleting, onClick = { showBatch = true }) { Text("Batch maps") }
+                        }
                         TextButton(enabled = initialized && !deleting, onClick = { showSettings = true }) { Text("Settings") }
                     }
-                    if (selected == null) Text("A little space for your thoughts", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary)
                 }
                 val error = initializationError ?: message ?: cleanup.message?.takeIf { !cleanup.busy } ?: transcription.error ?: capture.error
                 if (error != null) item {

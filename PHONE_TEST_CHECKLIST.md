@@ -66,7 +66,7 @@ actual source-audio replay and an end-to-end restored map.
 
 ## Deferred by agreement
 
-Multi-note batching and merging new recordings into existing maps remain deferred.
+See the separate merge and batching checks below.
 
 ## Known behavior
 
@@ -94,3 +94,14 @@ Save the transcript. From the first map, open **More → Add recording** and cho
 - Close and reopen the map. Check that the changes are still there. Use **More → Undo latest merge** and confirm the original map and question return. Check that the second recording still opens by itself.
 
 You can use an existing fictional map for the first recording. Sending for a proposal uses one Gemini request. You can leave the review or proposal screen without applying changes.
+
+
+## Batch separate maps
+
+1. Open **Batch maps** from the recording list. Select two fictional recordings without maps.
+2. Tap **Prepare selected**. Untranscribed recordings process one at a time. Open **Review transcript** and save the text for each new transcript.
+3. Return to **Batch maps** and tap **Prepare selected** to run the privacy scans. Review each finished preview and use the regular **Approve and queue** action for each recording you want to send.
+4. Confirm each successful recording opens its own map. If a recording fails, use its retry or review action. Check that the other recording keeps its progress.
+5. Leave and reopen the batch screen. Confirm it remembers the selected recordings and shows their current states.
+
+**Pause batch** lets the current local step finish and stops the rest from starting. Approved requests already in the send queue follow the normal queue rules.
