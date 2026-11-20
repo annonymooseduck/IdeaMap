@@ -2,6 +2,11 @@
 
 Speak a thought now; turn it into a structured map later.
 
+**0.9.10** keeps open questions grounded in the speaker's wording. New requests ask for
+explicitly unresolved passages, and local validation omits questions whose wording is
+absent from the transcript. Existing questions and answers remain intact; unsupported
+older questions show a review label. See [verification](docs/V0.9.10_VERIFICATION.md).
+
 **0.9.9** derives hierarchy levels locally from validated parent links. Incorrect numeric
 tiers no longer discard an otherwise valid map. Failed requests with a retained response
 offer **Recover saved result locally** on the Map tab. It revalidates and saves the

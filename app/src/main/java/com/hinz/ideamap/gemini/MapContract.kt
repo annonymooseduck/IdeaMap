@@ -35,7 +35,8 @@ object MapContract {
         if (value.length() > max) fail("Too many $key.")
         return value
     }
-    fun validate(text: String, source: String): MapValidation {
+    // Ground only fresh responses: cached maps retain gap order so saved answers stay attached.
+    fun validate(text: String, source: String, groundQuestions: Boolean = false): MapValidation {
         val root = parseObject(text)
         root.text("title", 200); root.text("summary", 2000)
         if (root.text("suggested_layout", 30) !in layouts) fail("Unknown suggested layout.")
@@ -80,10 +81,16 @@ object MapContract {
             if (link.text("confidence", 10) !in setOf("high", "medium", "low")) fail("Invalid cross-link confidence.")
         }
         val gaps = root.array("gaps", 100)
+        val grounded = JSONArray()
         for (i in 0 until gaps.length()) {
             val gap = gaps.opt(i) as? JSONObject ?: fail("Invalid gap.")
             if (gap.text("about_node", 80) !in parents) fail("Gap refers to a missing node.")
-            gap.text("question", 2000)
+            val question = gap.text("question", 2000)
+            if (!groundQuestions || SourceQuote.matches(source, question)) grounded.put(gap)
+        }
+        if (groundQuestions && grounded.length() != gaps.length()) {
+            root.put("gaps", grounded)
+            warnings += "Omitted ${gaps.length() - grounded.length()} open question(s): wording was not found in the selected transcript."
         }
         // Parent relationships are authoritative. Never repair missing parents or cycles.
         if (tiers.any { (id, tier) -> tier != depths.getValue(id) }) {

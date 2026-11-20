@@ -82,6 +82,7 @@ class MapExtrasDeviceTest {
                 }
                 ready()
                 scenario.onActivity { it.extras.questions() }
+                waitFor("AI suggestion · needs review against your note.")
                 val answer = waitFor("Your answer")
                 assertTrue(answer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"Maya volunteers on Saturday") }))
                 waitFor("Resolved").performAction(AccessibilityNodeInfo.ACTION_CLICK)

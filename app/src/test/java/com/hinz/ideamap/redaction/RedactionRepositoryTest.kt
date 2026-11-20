@@ -118,6 +118,19 @@ class RedactionRepositoryTest {
         assertTrue(f.dao.row!!.error!!.contains("map validation: Missing or invalid title."))
         assertEquals(1,f.gateway.calls)
     }
+    @Test fun freshSendGroundsQuestionsButLegacyRecoveryKeepsExistingQuestionIndices()=runBlocking {
+        val f=Fixture();f.source="Maya has a garden. We need to decide who waters it.";val a=f.prepare()
+        val raw=org.json.JSONObject(validMap()).put("gaps",org.json.JSONArray()
+            .put(org.json.JSONObject().put("about_node","n1").put("question","Which tools should we buy?"))
+            .put(org.json.JSONObject().put("about_node","n1").put("question","We need to decide who waters it."))).toString()
+        f.gateway.result=raw;f.repo.send(a)
+        assertEquals("SUCCEEDED",f.dao.row!!.state);assertEquals(1,f.gateway.calls)
+        assertEquals(1,org.json.JSONObject(f.dao.row!!.resultJson!!).getJSONArray("gaps").length())
+        f.dao.row=f.dao.row!!.copy(state="FAILED",resultJson=raw)
+        f.repo.recoverSavedResult("s",f.dao.row!!.revision)
+        assertEquals(2,org.json.JSONObject(f.dao.row!!.resultJson!!).getJSONArray("gaps").length())
+        assertEquals(1,f.gateway.calls)
+    }
     @Test fun freshSendCorrectsTiersWithoutAnotherApiRequest()=runBlocking {
         val f=Fixture();val approval=f.prepare()
         val raw=org.json.JSONObject(validMap())

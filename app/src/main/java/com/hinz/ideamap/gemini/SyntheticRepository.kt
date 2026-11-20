@@ -31,7 +31,7 @@ class SyntheticRepository(private val dao: SyntheticTestDao, private val setting
             var raw: String? = null
             try {
                 raw = gateway.generate(fixture.id, test.model, key)
-                val result = MapContract.validate(raw, fixture.text)
+                val result = MapContract.validate(raw, fixture.text, groundQuestions = true)
                 check(dao.finish(id, "SUCCEEDED", result.formattedJson, result.warnings.joinToString("\n").ifEmpty { null }, null) == 1)
             } catch (e: CancellationException) {
                 withContext(NonCancellable) { dao.finish(id, "INTERRUPTED", raw, null, "Send interrupted; delivery to Google is uncertain. No automatic retry.") }

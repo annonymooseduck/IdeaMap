@@ -93,7 +93,7 @@
       el('title').textContent = data.map.title;
       el('summary').textContent = data.map.summary;
       el('gaps').replaceChildren();
-      (data.map.gaps || []).forEach(gap => { const li = document.createElement('li'); li.textContent = gap.question; el('gaps').appendChild(li); });
+      (data.map.gaps || []).forEach(gap => { const li = document.createElement('li'); li.textContent = quoteMatches(data.source, gap.question) ? gap.question : 'AI suggestion · needs review: ' + gap.question; el('gaps').appendChild(li); });
       const warnings = data.map.nodes.filter(n => !quoteMatches(data.source, n.source_quote)).length;
       el('status').textContent = `Offline · ${data.map.nodes.length} nodes · Pinch to zoom, drag to pan${warnings ? ' · Quote warnings' : ''}`;
       el('status').classList.remove('error');

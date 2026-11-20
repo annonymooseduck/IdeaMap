@@ -29,6 +29,7 @@ import java.util.UUID
 /** Local UI actions; neither the bridge nor exports can send notes to a server. */
 class MapExtras(private val host: MindMapActivity, private val web: () -> WebView?) {
     var json: String? = null
+    var transcript: String? = null
     var key = ""
     var audioPath: String? = null
     var ranges: Map<String, AudioRange> = emptyMap()
@@ -85,7 +86,7 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
             val ext: String; val mime: String
             when (which) {
                 0 -> { file.writeText(source); ext = "json"; mime = "application/json" }
-                1 -> { file.writeText(MapExports.markdown(source, answers())); ext = "md"; mime = "text/markdown" }
+                1 -> { file.writeText(MapExports.markdown(source, answers(), transcript)); ext = "md"; mime = "text/markdown" }
                 2 -> { file.writeText(MapExports.mermaid(source)); ext = "mmd"; mime = "application/octet-stream" }
                 3 -> {
                     val view = checkNotNull(web()) { "Reload the map before exporting an image." }
@@ -112,6 +113,8 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
         for (i in 0 until gaps.length()) {
             val gap = gaps.getJSONObject(i)
             column.addView(TextView(host).apply { text = "\n${labels[gap.optString("about_node")].orEmpty()}\n${gap.getString("question")}"; textSize = 18f })
+            if (!com.hinz.ideamap.gemini.SourceQuote.matches(transcript.orEmpty(), gap.getString("question")))
+                column.addView(TextView(host).apply { text = "AI suggestion · needs review against your note." })
             column.addView(EditText(host).apply {
                 hint = "Your answer"; minLines = 2; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 filters = arrayOf(android.text.InputFilter.LengthFilter(8000))

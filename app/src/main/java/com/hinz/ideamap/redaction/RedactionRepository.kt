@@ -48,8 +48,8 @@ class RedactionRepository(val dao:RedactionDao,private val source:suspend(String
     suspend fun retry(id:String,revision:String) {
         check(dao.retry(id,revision,UUID.randomUUID().toString())==1) { "Request state changed. Reopen this recording." }
     }
-    private fun validateResult(raw:String,draft:RedactionDraft):MapValidation {
-        val valid=MapContract.validate(raw,draft.preview)
+    private fun validateResult(raw:String,draft:RedactionDraft,groundQuestions:Boolean=false):MapValidation {
+        val valid=MapContract.validate(raw,draft.preview,groundQuestions)
         val known=RedactionRules.token.findAll(draft.preview).map{it.value}.toSet()
         check(RedactionRules.token.findAll(valid.formattedJson).all{it.value in known}){"Google changed a placeholder."}
         return valid
@@ -78,7 +78,7 @@ class RedactionRepository(val dao:RedactionDao,private val source:suspend(String
             val raw=gateway.generateNote(ApprovedNote(draft.preview),approval.model,key)
             received=raw
             stage="map validation"
-            val valid=validateResult(raw,draft)
+            val valid=validateResult(raw,draft,groundQuestions=true)
             stage="saving map"
             check(dao.finish(draft.sessionId,"SUCCEEDED",valid.formattedJson,valid.warnings.joinToString("\n").ifEmpty{null},null)==1)
         } catch(e:CancellationException) {

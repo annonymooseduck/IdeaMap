@@ -111,7 +111,7 @@ class MindMapActivity : ComponentActivity() {
                 resultFingerprint=java.security.MessageDigest.getInstance("SHA-256").digest(json.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
                 val nodes=JSONObject(json).getJSONArray("nodes")
                 nodeIds=(0 until nodes.length()).map{nodes.getJSONObject(it).getString("id")}.toSet()
-                extras.json = json; extras.key = preferenceKey
+                extras.json = json; extras.transcript = source; extras.key = preferenceKey
                 withContext(Dispatchers.IO) {
                     intent.getStringExtra(SESSION_ID)?.let { id -> app.repository.get(id)?.let { session ->
                         extras.audioPath = session.audioPath

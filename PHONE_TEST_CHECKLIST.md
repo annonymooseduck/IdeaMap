@@ -1,9 +1,19 @@
-# IdeaMap — manual acceptance after 0.9.9
+# IdeaMap — manual acceptance after 0.9.10
 
-0.9.9 is installed on the Samsung phone. Automated recording recovery, migration,
+0.9.10 is installed on the Samsung phone. Automated recording recovery, migration,
 key storage, navigation, first-name review, all seven layouts, answers, audio indexing,
 playback and Downloads exports passed their checks. The owner previously confirmed
 actual source-audio replay and an end-to-end restored map.
+
+## 0.9.10 open questions
+
+- [x] Unsupported older questions show a review label. Their saved answer and resolved
+  state survived reopening and export in the phone fixture. Existing answer indices stay intact.
+- [ ] Generate a new map through the normal approved-preview flow. Describe features
+  without asking about their implementation, then state one explicit unresolved choice.
+  Expect only that passage, in your own wording, under open questions. An empty list is valid.
+- [ ] Check that no already-answered or unrelated passage was classified as unresolved.
+  Verbatim wording alone does not prove that a decision is still open.
 
 ## 0.9.9 local result recovery
 

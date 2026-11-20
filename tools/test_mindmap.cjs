@@ -63,8 +63,10 @@ const server=http.createServer((req,res)=>{
  const panel=await page.locator('#detail').boundingBox();assert.ok(panel.y+panel.height<=331);
  assert.ok(panel.height<=149);
  await page.locator('#hide-details').click();
- const quoteFixture={source:"We’ll use CPU, not GPU.",audioNodes:['quote'],hasRecording:true,map:{title:'Quotes',summary:'Quote check',nodes:[{id:'quote',label:'CPU choice',detail:'',tags:[],parent_id:null,tier:0,source_quote:"we'll use cpu not gpu"}],cross_links:[],gaps:[],suggested_layout:'outline'}};
+ const quoteFixture={source:"We’ll use CPU, not GPU.",audioNodes:['quote'],hasRecording:true,map:{title:'Quotes',summary:'Quote check',nodes:[{id:'quote',label:'CPU choice',detail:'',tags:[],parent_id:null,tier:0,source_quote:"we'll use cpu not gpu"}],cross_links:[],gaps:[{about_node:'quote',question:"we'll use cpu not gpu"},{about_node:'quote',question:'Which model should we buy?'}],suggested_layout:'outline'}};
  await page.evaluate(encoded=>window.ideaMap.loadBase64(encoded),Buffer.from(JSON.stringify(quoteFixture)).toString('base64'));
+ assert.equal(await page.locator('#gaps li').nth(0).innerText(),"we'll use cpu not gpu");
+ assert.match(await page.locator('#gaps li').nth(1).innerText(),/AI suggestion · needs review:/);
  await page.locator('svg a').click();assert.match(await page.locator('#warning').textContent(),/formatting differs/);
  assert.equal(await page.locator('#play-source').isVisible(),true);
  assert.match(await page.locator('#suggested').textContent(),/outline/);
