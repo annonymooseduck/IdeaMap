@@ -50,12 +50,12 @@ import com.hinz.ideamap.render.MindMapActivity
     }
     if(selected==null) { Text("Review and save your transcript first."); OutlinedButton(onClick=onReview){Text("Go to transcript")} }
     if(row?.attemptedAt==null && row?.state!="QUEUED") {
-        Button(enabled=enabled && !action.busy && selected!=null && app.models.ready(model),onClick={
-            CleanupController(app).start(session.id,model.id,redaction=true)
-        }){Text(if(row==null)"Prepare private preview" else "Rebuild preview from selected transcript")}
+        PreviewScanControl(model.label.substringBefore(" · "),app.models.ready(model),row!=null,
+            enabled && !action.busy && selected!=null,
+            onScan={CleanupController(app).start(session.id,model.id,redaction=true)},onModels=onModels)
         Text("Privacy scan: ${model.label.substringBefore(" · ")}. Review before sending.",style=MaterialTheme.typography.bodySmall)
     }
-    if(!app.models.ready(model) && row?.state!="SUCCEEDED") OutlinedButton(onClick=onModels){Text("Set up local model")}
+    if(!app.models.ready(model) && row?.attemptedAt!=null && row.state!="SUCCEEDED") OutlinedButton(onClick=onModels){Text("Set up local model")}
     if(action.id==session.id)action.message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
     row?.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
     if(row!=null) {
@@ -150,5 +150,17 @@ import com.hinz.ideamap.render.MindMapActivity
                 confirmation=null;approved=false
                 app.redactionActions.run(session.id){queue.approve(snapshot)}
             }){Text("Queue approved note")}},dismissButton={TextButton(onClick={confirmation=null}){Text("Cancel")}})
+    }
+}
+
+/** A missing model offers an actionable download instead of a faint, disabled scan button. */
+@Composable internal fun PreviewScanControl(modelLabel:String,modelReady:Boolean,rebuild:Boolean,enabled:Boolean,onScan:()->Unit,onModels:()->Unit) {
+    Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        if(modelReady) {
+            Button(enabled=enabled,onClick=onScan){Text(if(rebuild)"Rebuild preview from selected transcript" else "Prepare private preview")}
+        } else {
+            Text("$modelLabel is not installed, or its download is incomplete. Download it before scanning this note.")
+            Button(enabled=enabled,onClick=onModels){Text("Download selected privacy model")}
+        }
     }
 }

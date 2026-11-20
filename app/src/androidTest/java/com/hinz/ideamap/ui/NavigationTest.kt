@@ -1,6 +1,8 @@
 package com.hinz.ideamap.ui
 
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.compose.setContent
+import androidx.compose.material3.MaterialTheme
 import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -112,6 +114,22 @@ class NavigationTest {
             }
         } finally { app.clearMapViews(id); db.sessions().delete(id); db.close() }
     }
+    @Test fun unavailablePrivacyModelOffersDownloadInsteadOfDisabledRetry() {
+        var downloads=0;var scans=0
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent { MaterialTheme {
+                PreviewScanControl("Qwen3 1.7B",false,true,true,{scans++},{downloads++})
+            } } }
+            waitFor("Qwen3 1.7B is not installed, or its download is incomplete. Download it before scanning this note.")
+            click("Download selected privacy model")
+            assertEquals(1,downloads);assertEquals(0,scans)
+            scenario.onActivity { activity -> activity.setContent { MaterialTheme {
+                PreviewScanControl("Qwen3 1.7B",true,true,true,{scans++},{downloads++})
+            } } }
+            click("Rebuild preview from selected transcript")
+            assertEquals(1,scans);assertEquals(1,downloads)
+        }
+    }
     @Test fun lowMemoryPrivacyFailureKeepsRetryAfterChangingModel() = runBlocking {
         val context=instrumentation.targetContext;val app=context.applicationContext as IdeaMapApp;app.ready.await()
         val db=Room.databaseBuilder(context,IdeaMapDatabase::class.java,"ideamap.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9).build()
@@ -133,19 +151,20 @@ class NavigationTest {
             val before=checkNotNull(app.redactions.dao.get(id))
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 waitFor("IdeaMap");scrollTo(name);click(name);click("Map")
-                scrollTo("Rebuild preview from selected transcript")
-                waitFor("Rebuild preview from selected transcript")
+                val initialLabel=if(app.models.ready(com.hinz.ideamap.models.ModelCatalog.large))"Rebuild preview from selected transcript" else "Download selected privacy model"
+                scrollTo(initialLabel);waitFor(initialLabel)
                 scrollTo("Preview status: scan_failed")
                 scrollTo("Settings");click("Settings");click("Manage local models")
                 scrollTo("Select for privacy scan");click("Select for privacy scan")
                 assertEquals(com.hinz.ideamap.models.ModelCatalog.small.id,prefs.getString(com.hinz.ideamap.models.ModelCatalog.privacyPreference,null))
                 scrollTo("← Back");click("← Back");click("← Back")
                 waitFor(name)
-                waitFor("Rebuild preview from selected transcript")
+                val retryLabel=if(app.models.ready(com.hinz.ideamap.models.ModelCatalog.small))"Rebuild preview from selected transcript" else "Download selected privacy model"
+                waitFor(retryLabel)
                 waitFor("Privacy scan: Qwen3 1.7B. Review before sending.")
                 assertEquals(before,app.redactions.dao.get(id));assertNull(app.redactions.dao.get(id)!!.attemptedAt)
                 scenario.recreate();waitFor(name)
-                scrollTo("Rebuild preview from selected transcript");waitFor("Rebuild preview from selected transcript")
+                scrollTo(retryLabel);waitFor(retryLabel)
                 val retry=app.redactions.begin(id,com.hinz.ideamap.models.ModelCatalog.small.id)
                 assertEquals(com.hinz.ideamap.models.ModelCatalog.small.id,retry.scanModel)
                 app.redactions.complete(retry,emptyList())

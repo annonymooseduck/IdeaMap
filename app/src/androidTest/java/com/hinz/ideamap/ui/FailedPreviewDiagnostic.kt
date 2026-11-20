@@ -15,6 +15,31 @@ import org.junit.Test
 
 /** Opt-in local diagnostic for the owner's reported failure; never approves or sends. */
 class FailedPreviewDiagnostic {
+    @Test fun scanLatestUnsentPreviewWithDownloadedSmallModel() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("scanLatestSmallPreview")=="true")
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val app=context.applicationContext as IdeaMapApp;app.ready.await()
+        check(app.models.ready(ModelCatalog.small)){"Download 1.7B first"}
+        val session=app.repository.sessions.first().first()
+        val before=checkNotNull(app.redactions.dao.get(session.id))
+        check(before.attemptedAt==null && before.state in listOf("PREVIEW","SCAN_FAILED")){"Latest note is not an unsent preview; no scan started"}
+        val cleanup=app.cleanup.get(session.id)
+        val started=android.os.SystemClock.elapsedRealtime()
+        var peak=android.os.Debug.getPss()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { CleanupController(it).start(session.id,ModelCatalog.small.id,redaction=true) }
+            val deadline=System.currentTimeMillis()+180000
+            while(CleanupBus.state.value.busy && System.currentTimeMillis()<deadline){
+                peak=maxOf(peak,android.os.Debug.getPss());delay(250)
+            }
+            if(CleanupBus.state.value.busy){scenario.onActivity{CleanupController(it).stop()};error("Local scan timed out; stop requested; nothing sent")}
+        }
+        val after=checkNotNull(app.redactions.dao.get(session.id))
+        println("SMALL_PRIVACY_SCAN state=${after.state}; model=${after.scanModel}; attempted=${after.attemptedAt!=null}; elapsedMs=${android.os.SystemClock.elapsedRealtime()-started}; sampledPssMB=${peak/1024}")
+        assertEquals("PREVIEW",after.state);assertEquals(ModelCatalog.small.id,after.scanModel)
+        assertNotEquals(before.revision,after.revision);assertNull(after.attemptedAt)
+        assertEquals(session,app.repository.get(session.id));assertEquals(cleanup,app.cleanup.get(session.id))
+    }
     @Test fun retryFailedFiveMinutePreviewLocally() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("retryFailedPreview") == "true")
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as IdeaMapApp

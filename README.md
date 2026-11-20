@@ -2,6 +2,10 @@
 
 Speak a thought now; turn it into a structured map later.
 
+**0.9.11** replaces a faint disabled preview button with a clear missing-model
+explanation and **Download selected privacy model** action. Installed models show
+Prepare/Rebuild normally. See [verification](docs/V0.9.11_VERIFICATION.md).
+
 **0.9.10** keeps open questions grounded in the speaker's wording. New requests ask for
 explicitly unresolved passages, and local validation omits questions whose wording is
 absent from the transcript. Existing questions and answers remain intact; unsupported

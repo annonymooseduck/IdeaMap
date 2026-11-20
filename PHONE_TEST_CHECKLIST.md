@@ -1,9 +1,20 @@
-# IdeaMap — manual acceptance after 0.9.10
+# IdeaMap — manual acceptance after 0.9.11
 
-0.9.10 is installed on the Samsung phone. Automated recording recovery, migration,
+0.9.11 is installed on the Samsung phone. Automated recording recovery, migration,
 key storage, navigation, first-name review, all seven layouts, answers, audio indexing,
 playback and Downloads exports passed their checks. The owner previously confirmed
 actual source-audio replay and an end-to-end restored map.
+
+## 0.9.11 missing privacy-model state
+
+- [x] Missing/incomplete selected models show an explicit download action. Installed
+  models show Prepare/Rebuild. Switching models after a simulated RAM failure and
+  reopening retained the correct action in the phone test.
+- [x] 1.7B downloaded and verified on the phone with the owner's approval.
+- [ ] Real 1.7B scan acceptance: FAILED on this note due to an invalid name entry after
+  local retries (about 11.8 seconds; 4,104 MB highest sampled PSS under instrumentation).
+  The preview remains scan_failed and unsent. Review model output rather than bypassing
+  validation. Try 4B when RAM permits if the smaller scan continues to fail.
 
 ## 0.9.10 open questions
 
