@@ -20,6 +20,7 @@ import com.hinz.ideamap.IdeaMapApp
 import com.hinz.ideamap.R
 import com.hinz.ideamap.gemini.MapContract
 import kotlinx.coroutines.*
+import com.hinz.ideamap.merge.objects
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
@@ -94,43 +95,29 @@ class MindMapActivity : ComponentActivity() {
             try {
                 val app = application as IdeaMapApp
                 app.ready.await()
-                val (json,source)=withContext(Dispatchers.IO) {
-                    val id=intent.getStringExtra(SESSION_ID)
-                    if(id!=null) {
-                        val draft=checkNotNull(app.redactions.dao.get(id));check(draft.state=="SUCCEEDED")
-                        val valid=MapContract.validate(checkNotNull(draft.resultJson),draft.preview)
-                        val key=com.hinz.ideamap.redaction.RedactionRules.mapping(draft.mappingJson)
-                        com.hinz.ideamap.redaction.RedactionRules.restoreMap(valid.formattedJson,key) to com.hinz.ideamap.redaction.RedactionRules.restore(draft.preview,key)
-                    } else {
-                        val test=checkNotNull(app.syntheticRepository.get(checkNotNull(intent.getStringExtra(TEST_ID))))
-                        check(test.status=="SUCCEEDED")
-                        MapContract.validate(checkNotNull(test.resultJson),test.inputText).formattedJson to test.inputText
-                    }
+                val id = intent.getStringExtra(SESSION_ID)
+                val mergeTarget = id?.let { app.merges.target(it) }
+                val (json, source) = if (mergeTarget != null) {
+                    mergeTarget.map.json to mergeTarget.baseTranscript
+                } else {
+                    val test = checkNotNull(app.syntheticRepository.get(checkNotNull(intent.getStringExtra(TEST_ID))))
+                    check(test.status == "SUCCEEDED")
+                    MapContract.validate(checkNotNull(test.resultJson), test.inputText).formattedJson to test.inputText
                 }
-                savedJson=json;jsonButton.isEnabled=true
-                resultFingerprint=java.security.MessageDigest.getInstance("SHA-256").digest(json.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
-                val nodes=JSONObject(json).getJSONArray("nodes")
-                nodeIds=(0 until nodes.length()).map{nodes.getJSONObject(it).getString("id")}.toSet()
+                savedJson = json; jsonButton.isEnabled = true
+                resultFingerprint = mapFingerprint(mergeTarget?.baseJson ?: json)
+                val nodes = JSONObject(json).getJSONArray("nodes").objects()
+                nodeIds = nodes.map { it.getString("id") }.toSet()
                 extras.json = json; extras.transcript = source; extras.key = preferenceKey
-                withContext(Dispatchers.IO) {
-                    intent.getStringExtra(SESSION_ID)?.let { id -> app.repository.get(id)?.let { session ->
-                        extras.audioPath = session.audioPath
-                        val sections = com.hinz.ideamap.stt.AudioLinks.read(java.io.File(session.audioPath), session.sampleRate)
-                        val fine = com.hinz.ideamap.stt.AudioLinks.read(java.io.File(session.audioPath), session.sampleRate, fine = true)
-                        val hasFine = com.hinz.ideamap.stt.AudioLinks.complete(java.io.File(session.audioPath), fine)
-                        extras.ranges = (0 until nodes.length()).mapNotNull { i ->
-                            val node = nodes.getJSONObject(i)
-                            val quote = node.getString("source_quote")
-                            if (!com.hinz.ideamap.gemini.SourceQuote.matches(source, quote)) return@mapNotNull null
-                            val range = if (hasFine) com.hinz.ideamap.stt.AudioLinks.excerpt(quote, sections, fine, session.sampleRate)
-                                else com.hinz.ideamap.stt.AudioLinks.match(quote, sections, session.sampleRate)
-                            range?.let { node.getString("id") to it }
-                        }.toMap()
-                    } }
-                }
+                if (mergeTarget != null) withContext(Dispatchers.IO) { extras.loadSources(app, mergeTarget, nodes) }
                 payload=withContext(Dispatchers.Default) {
                     val preferences=runCatching{ViewerSettings.clean(getSharedPreferences("map-views",0).getString(preferenceKey,"{}")?:"{}",nodeIds)}.getOrDefault("{}")
-                    val data=JSONObject().put("map",JSONObject(json)).put("source",source).put("view",JSONObject(preferences)).put("audioNodes",org.json.JSONArray(extras.ranges.keys.toList())).put("hasRecording",intent.hasExtra(SESSION_ID)).toString()
+                    val data = JSONObject().put("map", JSONObject(json)).put("source", source).put("view", JSONObject(preferences))
+                        .put("audioNodes", org.json.JSONArray(extras.playableNodes.toList()))
+                        .put("mergedQuoteNodes", org.json.JSONArray(extras.mergedQuoteNodes.toList()))
+                        .put("groundedMergeQuestions", org.json.JSONArray(extras.groundedMergeQuestions.toList()))
+                        .put("resolvedMergeQuestions", org.json.JSONArray(extras.resolvedMergeQuestions.toList()))
+                        .put("hasRecording", intent.hasExtra(SESSION_ID)).toString()
                     Base64.encodeToString(data.toByteArray(Charsets.UTF_8),Base64.NO_WRAP)
                 }
                 reload.isEnabled = true

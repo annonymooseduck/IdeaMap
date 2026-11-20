@@ -9,7 +9,7 @@ object MapExports {
     private fun mermaidLabel(s: String) = buildString {
         s.forEach { c -> if (c.isLetterOrDigit() || c == ' ') append(c) else append("#${c.code};") }
     }
-    fun markdown(json: String, answers: Map<Int, Pair<String, Boolean>> = emptyMap(), transcript: String? = null): String {
+    fun markdown(json: String, answers: Map<Int, Pair<String, Boolean>> = emptyMap(), transcript: String? = null, groundedMergeQuestions: Set<Int> = emptySet()): String {
         val map = JSONObject(json); val nodes = map.getJSONArray("nodes"); val gaps = map.getJSONArray("gaps")
         return buildString {
             append("# ${md(map.getString("title"))}\n\n${md(map.getString("summary"))}\n\n")
@@ -37,7 +37,7 @@ object MapExports {
             for (i in 0 until gaps.length()) {
                 val answer = answers[i]
                 append("- [${if (answer?.second == true) "x" else " "}] ${md(gaps.getJSONObject(i).getString("question"))}\n")
-                if (!com.hinz.ideamap.gemini.SourceQuote.matches(transcript.orEmpty(), gaps.getJSONObject(i).getString("question")))
+                if (i !in groundedMergeQuestions && !com.hinz.ideamap.gemini.SourceQuote.matches(transcript.orEmpty(), gaps.getJSONObject(i).getString("question")))
                     append("  AI suggestion: review against your original note.\n")
                 if (!answer?.first.isNullOrBlank()) append("  Local answer: ${md(answer!!.first)}\n")
             }

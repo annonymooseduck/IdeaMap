@@ -17,6 +17,7 @@ class IdeaMapApp : Application() {
     lateinit var cleanup: com.hinz.ideamap.cleanup.CleanupDao; private set
     lateinit var models: com.hinz.ideamap.models.ModelStore; private set
     lateinit var redactions: com.hinz.ideamap.redaction.RedactionRepository; private set
+    internal lateinit var merges: com.hinz.ideamap.merge.MapMergeRepository; private set
     val redactionActions by lazy { com.hinz.ideamap.redaction.RedactionActions(scope) }
     val reviewedDrafts by lazy {
         com.hinz.ideamap.cleanup.ReviewedDraftSaver(scope,
@@ -37,7 +38,7 @@ class IdeaMapApp : Application() {
     override fun onCreate() {
         super.onCreate()
         models = com.hinz.ideamap.models.ModelStore(File(noBackupFilesDir,"models"))
-        val database = Room.databaseBuilder(this, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build()
+        val database = Room.databaseBuilder(this, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
         cleanup = database.cleanup()
         repository = SessionRepository(database.sessions(), File(filesDir, "recordings"))
         geminiSettings = GeminiSettings(this)
@@ -45,6 +46,7 @@ class IdeaMapApp : Application() {
         redactions = com.hinz.ideamap.redaction.RedactionRepository(database.redactions(),
             source = { id -> com.hinz.ideamap.redaction.SelectedTranscript.text(repository.get(id)?.rawTranscript, cleanup.get(id)) },
             settings = geminiSettings, gateway = GeminiClient())
+        merges = com.hinz.ideamap.merge.MapMergeRepository(this, database)
         ready = scope.async { repository.recoverInterrupted(); syntheticRepository.recover(); cleanup.recover(); database.redactions().recoverSends(); database.redactions().recoverScans(); com.hinz.ideamap.queue.MapQueue(this@IdeaMapApp).recover(); Unit }
         geminiController = GeminiController(syntheticRepository, scope, ready)
     }

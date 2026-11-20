@@ -36,3 +36,10 @@ architecture. The README and this roadmap describe what is implemented now.
 root PHONE_TEST_CHECKLIST.md for manual acceptance. The owner explicitly deferred
 both multi-note batching and incremental map merging. Earlier pending-check notes
 above are historical and superseded by this audit.
+
+## Incremental maps
+
+0.10.0 adds one-recording merges, with separate approval for the redacted map context
+and follow-up note. Changes can add branches, source excerpts, or explicit questions
+and resolutions. The map keeps earlier revisions for undo. Batching follows the
+live fictional merge check in PHONE_TEST_CHECKLIST.md.

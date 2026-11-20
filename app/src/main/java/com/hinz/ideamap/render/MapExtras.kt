@@ -16,6 +16,14 @@ import android.webkit.WebView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.hinz.ideamap.IdeaMapApp
+import com.hinz.ideamap.gemini.SourceQuote
+import com.hinz.ideamap.merge.MergeEvidence
+import com.hinz.ideamap.merge.MergeMapActivity
+import com.hinz.ideamap.merge.MergeTarget
+import com.hinz.ideamap.merge.displayName
+import com.hinz.ideamap.merge.objects
+import com.hinz.ideamap.stt.AudioLinks
+import com.hinz.ideamap.stt.TimedSection
 import com.hinz.ideamap.audio.CaptureBus
 import com.hinz.ideamap.audio.CapturePhase
 import com.hinz.ideamap.cleanup.CleanupBus
@@ -27,18 +35,32 @@ import java.io.File
 import java.util.UUID
 
 /** Local UI actions; neither the bridge nor exports can send notes to a server. */
+private data class SourcePlayback(val name: String, val path: String?, val range: AudioRange?, val quote: String)
+
 class MapExtras(private val host: MindMapActivity, private val web: () -> WebView?) {
     var json: String? = null
     var transcript: String? = null
     var key = ""
     var audioPath: String? = null
     var ranges: Map<String, AudioRange> = emptyMap()
+    private var mergeTarget: MergeTarget? = null
+    private var sources: Map<String, List<SourcePlayback>> = emptyMap()
+    private var resolutionSources: Map<Int, SourcePlayback> = emptyMap()
+    internal var mergedQuoteNodes: Set<String> = emptySet()
+        private set
+    internal var groundedMergeQuestions: Set<Int> = emptySet()
+        private set
+    internal val resolvedMergeQuestions get() = mergeTarget?.map?.resolutions?.keys.orEmpty()
+    internal val playableNodes get() = sources.filterValues { clips -> clips.any { it.range != null } }.keys + ranges.keys
     private val prefs get() = host.getSharedPreferences("map-views", 0)
     private var pending: String? = null
     private var player: MediaPlayer? = null
     private var playbackDialog: AlertDialog? = null
     private val timer = Handler(Looper.getMainLooper())
     private fun message(s: String) = Toast.makeText(host, s, Toast.LENGTH_LONG).show()
+    private val merge = host.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) host.recreate()
+    }
     private val destination = host.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val name = pending; pending = null
         val file = name?.let { safeFile(it) }
@@ -61,15 +83,83 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
         host.cacheDir.listFiles()?.filter { it.name.startsWith("map-export-") && it.name != pending && it.lastModified() < System.currentTimeMillis() - 86_400_000 }?.forEach { it.delete() }
     }
     fun save(state: Bundle) { state.putString("mapExport", pending) }
+    internal suspend fun loadSources(app: IdeaMapApp, target: MergeTarget, nodes: List<JSONObject>) {
+        data class AudioIndex(val session: com.hinz.ideamap.data.Session, val sections: List<TimedSection>, val fine: List<TimedSection>, val refined: Boolean)
+        val indices = (listOf(target.id) + target.sourceIds).distinct().associateWith { id ->
+            app.repository.get(id)?.let { session ->
+                val file = File(session.audioPath)
+                val fine = AudioLinks.read(file, session.sampleRate, fine = true)
+                AudioIndex(session, AudioLinks.read(file, session.sampleRate), fine, AudioLinks.complete(file, fine))
+            }
+        }
+        fun clip(evidence: MergeEvidence): SourcePlayback {
+            val index = indices[evidence.recordingId]
+            val range = index?.let {
+                if (it.refined) AudioLinks.excerpt(evidence.quote, it.sections, it.fine, it.session.sampleRate)
+                else AudioLinks.match(evidence.quote, it.sections, it.session.sampleRate)
+            }
+            return SourcePlayback(index?.session?.displayName() ?: "Deleted recording", index?.session?.audioPath, range, evidence.quote)
+        }
+        val base = JSONObject(target.baseJson)
+        val baseNodes = base.getJSONArray("nodes").objects().map { it.getString("id") }.toSet()
+        val baseCount = base.getJSONArray("gaps").length()
+        mergedQuoteNodes = nodes.map { it.getString("id") }.filterNot { it in baseNodes }.toSet()
+        groundedMergeQuestions = (baseCount until JSONObject(target.map.json).getJSONArray("gaps").length()).toSet()
+        sources = nodes.associate { node ->
+            val id = node.getString("id")
+            val quote = node.getString("source_quote")
+            val original = if (id in baseNodes && SourceQuote.matches(target.baseTranscript, quote)) listOf(MergeEvidence(target.id, quote)) else emptyList()
+            id to (original + target.map.evidence[id].orEmpty()).distinct().map { clip(it) }
+        }
+        resolutionSources = target.map.resolutions.mapValues { (_, evidence) -> clip(evidence) }
+        mergeTarget = target
+    }
+
     fun menu() {
         if (json == null) return
-        AlertDialog.Builder(host).setTitle("Map tools").setItems(arrayOf("Export map", "Open questions")) { _, which ->
-            if (which == 0) exportMenu() else questions()
+        val target = mergeTarget
+        val actions = buildList<Pair<String, () -> Unit>> {
+            add("Export map" to { exportMenu() })
+            add("Open questions" to { questions() })
+            if (target != null) {
+                add("Add recording" to {
+                    merge.launch(Intent(host, MergeMapActivity::class.java).putExtra(MergeMapActivity.TARGET, target.id))
+                })
+                if (target.latest != null) add("Undo latest merge" to { confirmUndo(target) })
+            }
+        }
+        AlertDialog.Builder(host).setTitle("Map tools").setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+            actions[which].second()
         }.setNegativeButton("Close", null).show()
     }
+
+    private fun confirmUndo(target: MergeTarget) {
+        AlertDialog.Builder(host).setTitle("Undo latest merge?")
+            .setMessage("Restore the previous map, including its sources and open questions. Your recordings will be kept.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Undo merge") { _, _ ->
+                host.lifecycleScope.launch {
+                    try {
+                        (host.application as IdeaMapApp).merges.undo(target)
+                        host.recreate()
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { message("Could not undo this merge. Reopen the map and try again.") }
+                }
+            }.show()
+    }
+
+    private fun answerId(index: Int, gap: JSONObject): String =
+        mapQuestionId(index, gap, isMerged = index in groundedMergeQuestions)
+
     private fun answers(): Map<Int, Pair<String, Boolean>> {
-        val count = JSONObject(checkNotNull(json)).getJSONArray("gaps").length()
-        return (0 until count).associateWith { prefs.getString("$key:answer:$it", "").orEmpty() to prefs.getBoolean("$key:resolved:$it", false) }
+        val gaps = JSONObject(checkNotNull(json)).getJSONArray("gaps").objects()
+        val resolutions = mergeTarget?.map?.resolutions.orEmpty()
+        return gaps.mapIndexed { index, gap ->
+            val id = answerId(index, gap)
+            val saved = prefs.getString("$key:answer:$id", "").orEmpty()
+            val resolution = resolutions[index]
+            index to (saved.ifBlank { resolution?.quote.orEmpty() } to (index in resolutions || prefs.getBoolean("$key:resolved:$id", false)))
+        }.toMap()
     }
     private fun exportMenu() {
         AlertDialog.Builder(host).setTitle("Export map").setMessage("Exports include restored names. Audio and the private replacement key are excluded. Markdown includes your local question answers. PNG captures only the visible map view; use Fit first if needed.")
@@ -86,7 +176,7 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
             val ext: String; val mime: String
             when (which) {
                 0 -> { file.writeText(source); ext = "json"; mime = "application/json" }
-                1 -> { file.writeText(MapExports.markdown(source, answers(), transcript)); ext = "md"; mime = "text/markdown" }
+                1 -> { file.writeText(MapExports.markdown(source, answers(), transcript, groundedMergeQuestions)); ext = "md"; mime = "text/markdown" }
                 2 -> { file.writeText(MapExports.mermaid(source)); ext = "mmd"; mime = "application/octet-stream" }
                 3 -> {
                     val view = checkNotNull(web()) { "Reload the map before exporting an image." }
@@ -112,20 +202,28 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
         column.addView(TextView(host).apply { text = if (gaps.length() == 0) "This map has no open questions." else "Answers save automatically on this phone. They do not change the map or send anything. Export Markdown to include them." })
         for (i in 0 until gaps.length()) {
             val gap = gaps.getJSONObject(i)
+            val answerId = answerId(i, gap)
             column.addView(TextView(host).apply { text = "\n${labels[gap.optString("about_node")].orEmpty()}\n${gap.getString("question")}"; textSize = 18f })
-            if (!com.hinz.ideamap.gemini.SourceQuote.matches(transcript.orEmpty(), gap.getString("question")))
+            if (i !in groundedMergeQuestions && !SourceQuote.matches(transcript.orEmpty(), gap.getString("question")))
                 column.addView(TextView(host).apply { text = "AI suggestion · needs review against your note." })
+            resolutionSources[i]?.let { evidence ->
+                column.addView(TextView(host).apply { text = "Resolved from a recording · " + evidence.quote })
+                if (evidence.range != null) column.addView(Button(host).apply {
+                    text = "Play answer source"
+                    setOnClickListener { playClip(evidence) }
+                })
+            }
             column.addView(EditText(host).apply {
                 hint = "Your answer"; minLines = 2; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 filters = arrayOf(android.text.InputFilter.LengthFilter(8000))
-                setText(prefs.getString("$key:answer:$i", ""))
+                setText(prefs.getString("$key:answer:$answerId", ""))
                 addTextChangedListener(object : TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { prefs.edit().putString("$key:answer:$i", s.toString()).apply() }
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { prefs.edit().putString("$key:answer:$answerId", s.toString()).apply() }
                     override fun afterTextChanged(s: Editable?) {}
                 })
             })
-            column.addView(CheckBox(host).apply { text = "Resolved"; isChecked = prefs.getBoolean("$key:resolved:$i", false); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("$key:resolved:$i", checked).apply() } })
+            column.addView(CheckBox(host).apply { text = "Resolved"; isChecked = i in resolvedMergeQuestions || prefs.getBoolean("$key:resolved:$answerId", false); isEnabled = i !in resolvedMergeQuestions; setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("$key:resolved:$answerId", checked).apply() } })
         }
         AlertDialog.Builder(host).setTitle("Open questions").setView(ScrollView(host).apply { addView(column) }).setPositiveButton("Done", null).show()
     }
@@ -135,8 +233,21 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
     fun stopPlayback() { timer.removeCallbacksAndMessages(null); player?.release(); player = null; playbackDialog?.dismiss(); playbackDialog = null }
     private fun playSource(id: String) {
         if (!host.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
-        val range = ranges[id] ?: return
-        val path = audioPath ?: return
+        val matched = sources[id].orEmpty().filter { it.range != null }
+        if (matched.size > 1) {
+            val options = matched.map { clip -> clip.name + "\n" + clip.quote }.toTypedArray()
+            AlertDialog.Builder(host).setTitle("Choose source audio").setItems(options) { _, which ->
+                playClip(matched[which])
+            }.setNegativeButton("Close", null).show()
+            return
+        }
+        val fallback = ranges[id]?.let { SourcePlayback("", audioPath, it, "") }
+        (matched.firstOrNull() ?: fallback)?.let { playClip(it) }
+    }
+
+    private fun playClip(clip: SourcePlayback) {
+        val range = clip.range ?: return
+        val path = clip.path ?: return
         if (CaptureBus.state.value.phase != CapturePhase.IDLE || TranscriptionBus.state.value.busy || CleanupBus.state.value.busy) { message("Stop recording or local processing before playback."); return }
         stopPlayback()
         try {

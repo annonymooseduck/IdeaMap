@@ -21,6 +21,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".render.MindMapActivity" android:exported="false" />
+        <activity android:name=".merge.MergeMapActivity" android:exported="false" />
         <service android:name=".cleanup.CleanupService" android:exported="false" android:foregroundServiceType="mediaProcessing|dataSync" />
         <service android:name=".models.ModelDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".audio.RecordingService" android:exported="false"

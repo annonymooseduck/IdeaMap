@@ -136,7 +136,7 @@ import com.hinz.ideamap.render.MindMapActivity
             TextButton(enabled=enabled,onClick={deleteMapDialog=true}){Text("Delete saved map")}
             if(deleteMapDialog)AlertDialog(onDismissRequest={deleteMapDialog=false},title={Text("Delete this saved map?")},
                 text={Text("Your recording, transcript and replacement key stay on this phone. The preview will reopen for review. Mapping again requires new approval and uses API quota.")},
-                confirmButton={TextButton(onClick={deleteMapDialog=false;approved=false;app.redactionActions.run(session.id){app.redactions.deleteMap(session.id,row.revision);app.clearMapViews(session.id)}}){Text("Delete map")}},
+                confirmButton={TextButton(onClick={deleteMapDialog=false;approved=false;app.redactionActions.run(session.id){app.merges.deleteBase(session.id,row.revision);app.clearMapViews(session.id)}}){Text("Delete map")}},
                 dismissButton={TextButton(onClick={deleteMapDialog=false}){Text("Cancel")}})
 
             row.warnings?.let{Text(it)}

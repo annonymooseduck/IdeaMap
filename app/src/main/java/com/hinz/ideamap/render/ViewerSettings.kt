@@ -24,3 +24,12 @@ object ViewerSettings {
             .put("assignments",choices("assignments"){it is Int && it in tiers.indices}).toString()
     }
 }
+
+internal fun mapFingerprint(json: String): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest(json.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+
+internal fun mapQuestionId(index: Int, gap: org.json.JSONObject, isMerged: Boolean): String =
+    if (!isMerged) index.toString() else "merged-" + java.util.UUID.nameUUIDFromBytes(
+        (gap.getString("about_node") + "\n" + gap.getString("question")).toByteArray(Charsets.UTF_8)
+    )

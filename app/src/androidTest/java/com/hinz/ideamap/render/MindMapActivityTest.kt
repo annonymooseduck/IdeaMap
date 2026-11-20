@@ -40,7 +40,7 @@ class MindMapActivityTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val app = context.applicationContext as IdeaMapApp
         app.ready.await()
-        val db = Room.databaseBuilder(context, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build()
+        val db = Room.databaseBuilder(context, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
         val id = "map-host-test-" + UUID.randomUUID()
         val json = """{"title":"Garden","summary":"A fictional garden.","nodes":[{"id":"n1","label":"Garden","detail":"Fictional example","tier":0,"parent_id":null,"tags":[],"source_quote":"garden"},{"id":"n2","label":"Chairs","detail":"Bring chairs","tier":1,"parent_id":"n1","tags":[],"source_quote":"garden"},{"id":"n3","label":"Watering","detail":"Assign a volunteer","tier":1,"parent_id":"n1","tags":[],"source_quote":"garden"}],"cross_links":[{"from":"n2","to":"n3","relation":"coordinate","confidence":"low"}],"gaps":[],"suggested_layout":"mind_map"}"""
         try {

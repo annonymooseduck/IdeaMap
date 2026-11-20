@@ -75,7 +75,7 @@ class NavigationTest {
         val context=instrumentation.targetContext
         val app=context.applicationContext as IdeaMapApp
         app.ready.await()
-        val db=Room.databaseBuilder(context,IdeaMapDatabase::class.java,"ideamap.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8, MIGRATION_8_9).build()
+        val db=Room.databaseBuilder(context,IdeaMapDatabase::class.java,"ideamap.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
         val id="ui-navigation-test-"+UUID.randomUUID()
         val created=System.currentTimeMillis()+60000
         val date=SimpleDateFormat("EEE d MMM, HH:mm",Locale.getDefault()).format(Date(created))
@@ -132,7 +132,7 @@ class NavigationTest {
     }
     @Test fun lowMemoryPrivacyFailureKeepsRetryAfterChangingModel() = runBlocking {
         val context=instrumentation.targetContext;val app=context.applicationContext as IdeaMapApp;app.ready.await()
-        val db=Room.databaseBuilder(context,IdeaMapDatabase::class.java,"ideamap.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9).build()
+        val db=Room.databaseBuilder(context,IdeaMapDatabase::class.java,"ideamap.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9, MIGRATION_9_10).build()
         val prefs=app.getSharedPreferences("local-models",0)
         val old=prefs.getString(com.hinz.ideamap.models.ModelCatalog.privacyPreference,null)
         if(InstrumentationRegistry.getArguments().getString("inspectLatestPreview")=="true") {
@@ -184,7 +184,7 @@ class NavigationTest {
         app.ready.await()
         val db = Room.databaseBuilder(context, IdeaMapDatabase::class.java, "ideamap.db")
             .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build()
+                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
         val id = "name-suggestion-test-" + UUID.randomUUID()
         val raw = "Nora Bell brings chairs. Nora brings tools. Norah waters the garden."
         val name = "Privacy review QA"

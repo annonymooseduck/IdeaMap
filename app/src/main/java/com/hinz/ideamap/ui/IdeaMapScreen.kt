@@ -41,7 +41,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 
-private val colors = lightColorScheme(primary = Color(0xFF286752), secondary = Color(0xFF52665C), background = Color(0xFFF6F8F4), surface = Color(0xFFF6F8F4), surfaceVariant = Color(0xFFE8EEE8), surfaceContainerHighest = Color(0xFFE8EEE8))
+internal val colors = lightColorScheme(primary = Color(0xFF286752), secondary = Color(0xFF52665C), background = Color(0xFFF6F8F4), surface = Color(0xFFF6F8F4), surfaceVariant = Color(0xFFE8EEE8), surfaceContainerHighest = Color(0xFFE8EEE8))
 fun duration(value: Long): String { val seconds = value / 1000; return "%02d:%02d".format(seconds / 60, seconds % 60) }
 private fun date(value: Long) = SimpleDateFormat("EEE d MMM, HH:mm", Locale.getDefault()).format(Date(value))
 

@@ -31,7 +31,10 @@ to Qwen3 4B independently of optional cleanup. Qwen3.5 2B is retired.
 The completion audit passed 198 unit tests, both offline browser suites and nine
 executed phone checks (one opt-in diagnostic skipped). See
 [verification](docs/V0.9.7_VERIFICATION.md) and [manual acceptance](PHONE_TEST_CHECKLIST.md).
-Multi-note batching and incremental map merging are deferred by agreement.
+Open a saved map and use **More → Add recording** to merge one reviewed transcript.
+Review both outgoing sections before sending, then select which proposed changes to apply.
+The map keeps source audio links and supports **Undo latest merge** in the same menu.
+Multi-recording batching is a later step.
 
 **0.9.4** asks Gemini to choose meaningful branch depth, grouping related ideas
 and using sub-branches for details, tasks or decisions without inventing categories.

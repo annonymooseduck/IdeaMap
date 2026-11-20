@@ -73,3 +73,24 @@ Multi-note batching and merging new recordings into existing maps remain deferre
 Qwen3 4B is the default privacy model and still needs careful preview review. Qwen3 1.7B
 is an optional cleanup trial. Qwen3.5 2B is retired. PNG exports the visible map area with
 controls. Original recordings/transcripts remain local; approved redacted previews go to Gemini.
+
+## Merge two fictional recordings
+
+### Recording 1
+
+“The Lantern Workshop will be in the community room. We need six folding chairs for the workshop. We still need to decide who will unlock the room.”
+
+Save the transcript and create its map. Before continuing, check that the map includes the chairs and the open question about unlocking the room.
+
+### Recording 2
+
+“We still need six folding chairs for the Lantern Workshop. Jules will unlock the community room. Put a tool rack by the side door so people can return their tools.”
+
+Save the transcript. From the first map, open **More → Add recording** and choose the second recording.
+
+- Prepare or reuse the second recording’s privacy scan. Review the existing map context and new recording together. Hide any private detail that is still visible.
+- Send for a proposal. Check that the chairs get another source, the tool rack appears as a new branch, and the unlocking question is offered as a resolution supported by the second recording.
+- Select the changes you want and apply them. Open the chairs branch and play each matching source. Open **More → Open questions** to check the resolution and its evidence.
+- Close and reopen the map. Check that the changes are still there. Use **More → Undo latest merge** and confirm the original map and question return. Check that the second recording still opens by itself.
+
+You can use an existing fictional map for the first recording. Sending for a proposal uses one Gemini request. You can leave the review or proposal screen without applying changes.

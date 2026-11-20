@@ -60,3 +60,17 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
         db.execSQL("ALTER TABLE sessions ADD COLUMN name TEXT")
     }
 }
+
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS map_merges (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, sessionId TEXT NOT NULL,
+                baseRevision TEXT NOT NULL, sourceId TEXT NOT NULL, mapJson TEXT NOT NULL,
+                evidenceJson TEXT NOT NULL, resolutionsJson TEXT NOT NULL, privatePhrasesJson TEXT NOT NULL,
+                FOREIGN KEY(sessionId) REFERENCES redactions(sessionId) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """.trimIndent())
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_map_merges_sessionId_baseRevision_sourceId ON map_merges (sessionId, baseRevision, sourceId)")
+    }
+}
