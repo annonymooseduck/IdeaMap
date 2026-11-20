@@ -9,6 +9,7 @@ import com.hinz.ideamap.IdeaMapApp
 import com.hinz.ideamap.MainActivity
 import com.hinz.ideamap.data.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -110,6 +111,53 @@ class NavigationTest {
                 assertNull(app.redactions.dao.get(id)) // Navigation must not scan, approve or send.
             }
         } finally { app.clearMapViews(id); db.sessions().delete(id); db.close() }
+    }
+    @Test fun lowMemoryPrivacyFailureKeepsRetryAfterChangingModel() = runBlocking {
+        val context=instrumentation.targetContext;val app=context.applicationContext as IdeaMapApp;app.ready.await()
+        val db=Room.databaseBuilder(context,IdeaMapDatabase::class.java,"ideamap.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9).build()
+        val prefs=app.getSharedPreferences("local-models",0)
+        val old=prefs.getString(com.hinz.ideamap.models.ModelCatalog.privacyPreference,null)
+        if(InstrumentationRegistry.getArguments().getString("inspectLatestPreview")=="true") {
+            val latest=app.repository.sessions.first().firstOrNull()
+            val latestDraft=latest?.let{app.redactions.dao.get(it.id)}
+            println("LATEST_PRIVACY_STATE state=${latestDraft?.state}; attempted=${latestDraft?.attemptedAt!=null}; scanModel=${latestDraft?.scanModel}; ramError=${latestDraft?.error?.contains("RAM")==true}")
+        }
+        val id="privacy-retry-test-"+UUID.randomUUID();val name="Privacy retry fixture"
+        val raw="A fictional garden needs chairs."
+        try {
+            prefs.edit().putString(com.hinz.ideamap.models.ModelCatalog.privacyPreference,com.hinz.ideamap.models.ModelCatalog.large.id).commit()
+            db.sessions().insert(Session(id,System.currentTimeMillis()+60000,"test-only-no-audio",16000,status=RecordingStatus.RECORDED,rawTranscript=raw,transcriptionStatus=TranscriptionStatus.DONE,name=name))
+            app.cleanup.save(com.hinz.ideamap.cleanup.CleanupResult(id,status="RAW",input=raw))
+            app.redactions.begin(id,com.hinz.ideamap.models.ModelCatalog.large.id)
+            app.redactions.dao.scanFailed(id,"Local name scan failed: Not enough available RAM for the name scan. Choose a smaller local model. Prepare the preview again. Nothing was sent.")
+            val before=checkNotNull(app.redactions.dao.get(id))
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                waitFor("IdeaMap");scrollTo(name);click(name);click("Map")
+                scrollTo("Rebuild preview from selected transcript")
+                waitFor("Rebuild preview from selected transcript")
+                scrollTo("Preview status: scan_failed")
+                scrollTo("Settings");click("Settings");click("Manage local models")
+                scrollTo("Select for privacy scan");click("Select for privacy scan")
+                assertEquals(com.hinz.ideamap.models.ModelCatalog.small.id,prefs.getString(com.hinz.ideamap.models.ModelCatalog.privacyPreference,null))
+                scrollTo("← Back");click("← Back");click("← Back")
+                waitFor(name)
+                waitFor("Rebuild preview from selected transcript")
+                waitFor("Privacy scan: Qwen3 1.7B. Review before sending.")
+                assertEquals(before,app.redactions.dao.get(id));assertNull(app.redactions.dao.get(id)!!.attemptedAt)
+                scenario.recreate();waitFor(name)
+                scrollTo("Rebuild preview from selected transcript");waitFor("Rebuild preview from selected transcript")
+                val retry=app.redactions.begin(id,com.hinz.ideamap.models.ModelCatalog.small.id)
+                assertEquals(com.hinz.ideamap.models.ModelCatalog.small.id,retry.scanModel)
+                app.redactions.complete(retry,emptyList())
+                assertEquals("PREVIEW",app.redactions.dao.get(id)!!.state)
+                assertEquals(raw,app.repository.get(id)!!.rawTranscript)
+                assertNull(app.redactions.dao.get(id)!!.attemptedAt)
+            }
+        } finally {
+            if(old==null)prefs.edit().remove(com.hinz.ideamap.models.ModelCatalog.privacyPreference).commit()
+            else prefs.edit().putString(com.hinz.ideamap.models.ModelCatalog.privacyPreference,old).commit()
+            db.sessions().delete(id);db.close()
+        }
     }
     @Test fun firstNameSuggestionRequiresReviewAndPersists() = runBlocking {
         val context = instrumentation.targetContext
