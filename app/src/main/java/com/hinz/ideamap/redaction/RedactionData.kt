@@ -23,6 +23,8 @@ data class RedactionDraft(@PrimaryKey val sessionId:String,val revision:String,v
     suspend fun claim(id:String,revision:String,time:Long,model:String):Int
     @Query("UPDATE redactions SET state=:state,resultJson=:json,warnings=:warnings,error=:error WHERE sessionId=:id AND state='SENDING'")
     suspend fun finish(id:String,state:String,json:String?,warnings:String?,error:String?):Int
+    @Query("UPDATE redactions SET state='SUCCEEDED',revision=:next,resultJson=:json,warnings=:warnings,error=NULL WHERE sessionId=:id AND revision=:revision AND state='FAILED' AND attemptedAt IS NOT NULL AND resultJson=:original")
+    suspend fun recoverResult(id:String,revision:String,original:String,next:String,json:String,warnings:String?):Int
     @Query("UPDATE redactions SET state='PREVIEW', revision=:next, attemptedAt=NULL, error=NULL WHERE sessionId=:id AND revision=:revision AND state IN ('FAILED','INTERRUPTED')")
     suspend fun retry(id:String,revision:String,next:String):Int
     @Query("UPDATE redactions SET state='SCAN_FAILED', attemptedAt=NULL, error='Transcript saved. Rebuild the preview before sending.' WHERE sessionId=:id AND ((attemptedAt IS NULL AND state='PREVIEW') OR state='QUEUED')")

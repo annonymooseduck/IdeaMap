@@ -12,8 +12,8 @@ android {
         minSdk = 29
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 36
-        versionCode = 47
-        versionName = "0.9.8"
+        versionCode = 48
+        versionName = "0.9.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         javaCompileOptions { annotationProcessorOptions { arguments["room.schemaLocation"] = "$projectDir/schemas" } }
     }

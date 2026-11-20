@@ -117,6 +117,13 @@ import com.hinz.ideamap.render.MindMapActivity
                 if(phrase.isNotBlank())Text("Hide the entered phrase or clear the field before approving.")
             }
         }
+        if(row.state=="FAILED" && row.attemptedAt!=null && !row.resultJson.isNullOrBlank()) {
+            Button(enabled=enabled && !action.busy && !stale,onClick={
+                app.redactionActions.run(session.id){app.redactions.recoverSavedResult(session.id,row.revision)}
+            }){Text("Recover saved result locally")}
+            Text("Uses the response already saved on this phone. Nothing is sent to Google and no API quota is used.",style=MaterialTheme.typography.bodySmall)
+            if(stale)Text("Selected transcript changed. The saved result belongs to the earlier transcript.",color=MaterialTheme.colorScheme.error)
+        }
         if(row.state in listOf("FAILED","INTERRUPTED")) {
             Button(enabled=enabled,onClick={retryDialog=true}){Text("Review for another attempt")}
             if(retryDialog)AlertDialog(onDismissRequest={retryDialog=false},title={Text("Prepare another attempt?")},

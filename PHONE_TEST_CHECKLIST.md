@@ -1,9 +1,17 @@
-# IdeaMap — manual acceptance after 0.9.8
+# IdeaMap — manual acceptance after 0.9.9
 
-0.9.8 is installed on the Samsung phone. Automated recording recovery, migration,
+0.9.9 is installed on the Samsung phone. Automated recording recovery, migration,
 key storage, navigation, first-name review, all seven layouts, answers, audio indexing,
 playback and Downloads exports passed their checks. The owner previously confirmed
 actual source-audio replay and an end-to-end restored map.
+
+## 0.9.9 local result recovery
+
+- [x] The existing six-node failed response was recovered locally and reopened. Only tier
+  values changed; original request metadata, transcript and replacement key were preserved.
+  No new Google request was made. Other retained failures offer Map → Recover saved result locally.
+- [ ] Confirm the recovered structure and source wording are what you expect. A corrected
+  numeric tier does not fix invented map content or open questions.
 
 ## 0.9.8 source and recommendation checks
 

@@ -48,6 +48,23 @@ class RedactionRepository(val dao:RedactionDao,private val source:suspend(String
     suspend fun retry(id:String,revision:String) {
         check(dao.retry(id,revision,UUID.randomUUID().toString())==1) { "Request state changed. Reopen this recording." }
     }
+    private fun validateResult(raw:String,draft:RedactionDraft):MapValidation {
+        val valid=MapContract.validate(raw,draft.preview)
+        val known=RedactionRules.token.findAll(draft.preview).map{it.value}.toSet()
+        check(RedactionRules.token.findAll(valid.formattedJson).all{it.value in known}){"Google changed a placeholder."}
+        return valid
+    }
+    /** Revalidate the retained response locally; no API key, transport or queue is used. */
+    suspend fun recoverSavedResult(id:String,revision:String) {
+        val draft=checkNotNull(dao.get(id)){"Saved result not found."}
+        check(draft.revision==revision && draft.state=="FAILED" && draft.attemptedAt!=null){"Result state changed. Reopen this recording."}
+        val raw=checkNotNull(draft.resultJson?.takeIf{it.isNotBlank()}){"No Google result was retained. Nothing to recover locally."}
+        check(source(id)==draft.source){"Selected transcript changed. The saved result belongs to the earlier transcript."}
+        val valid=try { validateResult(raw,draft) }
+            catch(e:InvalidMap){throw IllegalStateException("Saved result could not be recovered: ${e.message} Your saved response is kept.")}
+        check(dao.recoverResult(id,revision,raw,UUID.randomUUID().toString(),valid.formattedJson,
+            valid.warnings.joinToString("\n").ifEmpty{null})==1){"Result state changed. Reopen this recording."}
+    }
     suspend fun send(approval:PreviewApproval,queued:Boolean=false) {
         val draft=checkNotNull(dao.get(approval.sessionId))
         check((if(queued) draft.state=="QUEUED" else draft.state=="PREVIEW" && draft.attemptedAt==null) && draft.revision==approval.revision && draft.preview==approval.text){"Preview changed or already sent. Review again."}
@@ -61,9 +78,7 @@ class RedactionRepository(val dao:RedactionDao,private val source:suspend(String
             val raw=gateway.generateNote(ApprovedNote(draft.preview),approval.model,key)
             received=raw
             stage="map validation"
-            val valid=MapContract.validate(raw,draft.preview)
-            val known=RedactionRules.token.findAll(draft.preview).map{it.value}.toSet()
-            check(RedactionRules.token.findAll(valid.formattedJson).all{it.value in known}){"Google changed a placeholder."}
+            val valid=validateResult(raw,draft)
             stage="saving map"
             check(dao.finish(draft.sessionId,"SUCCEEDED",valid.formattedJson,valid.warnings.joinToString("\n").ifEmpty{null},null)==1)
         } catch(e:CancellationException) {

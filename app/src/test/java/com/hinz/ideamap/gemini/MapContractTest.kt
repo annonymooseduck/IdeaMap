@@ -25,7 +25,31 @@ class MapContractTest {
    val nodes=it.getJSONArray("nodes"); nodes.getJSONObject(1).put("parent_id","n3")
    nodes.put(JSONObject(nodes.getJSONObject(1).toString()).put("id","n3").put("parent_id","n2").put("tier",2))
  }) }
- @Test fun inconsistentTierRejected() { invalid(changed { it.getJSONArray("nodes").getJSONObject(1).put("tier",3) }) }
+ @Test fun inconsistentTiersAreDerivedWithoutChangingOtherMapData() {
+   val original=JSONObject(changed { it.getJSONArray("nodes").getJSONObject(0).put("tier",7); it.getJSONArray("nodes").getJSONObject(1).put("tier",3) })
+   val fixed=MapContract.validate(original.toString(),source)
+   val expected=JSONObject(original.toString())
+   expected.getJSONArray("nodes").getJSONObject(0).put("tier",0)
+   expected.getJSONArray("nodes").getJSONObject(1).put("tier",1)
+   assertEquals(expected.toString(),JSONObject(fixed.formattedJson).toString())
+   assertTrue(fixed.warnings.any{it.contains("recalculated")})
+   assertTrue(MapContract.validate(fixed.formattedJson,source).warnings.isEmpty())
+ }
+ @Test fun reportedGoalTierIsRecoveredEvenWhenChildrenComeBeforeParents() {
+   val map=JSONObject(validMap()); val template=map.getJSONArray("nodes").getJSONObject(1)
+   val root=JSONObject(map.getJSONArray("nodes").getJSONObject(0).toString())
+   fun child(id:String,parent:String,tier:Int)=JSONObject(template.toString()).put("id",id).put("parent_id",parent).put("tier",tier)
+   map.put("nodes",JSONArray().put(child("goal","output",2)).put(child("output","api",2)).put(child("api",root.getString("id"),1)).put(root))
+   map.put("cross_links",JSONArray()).put("gaps",JSONArray())
+   val result=JSONObject(MapContract.validate(map.toString(),source).formattedJson).getJSONArray("nodes")
+   assertEquals(3,result.getJSONObject(0).getInt("tier"))
+   assertEquals(2,result.getJSONObject(1).getInt("tier"))
+ }
+ @Test fun parentlessAndSelfParentTreesRemainRejected() {
+   invalid(changed { it.getJSONArray("nodes").getJSONObject(0).put("parent_id","n2") })
+   invalid(changed { it.getJSONArray("nodes").getJSONObject(1).put("parent_id","n2") })
+ }
+
  @Test fun brokenCrossLinkRejected() { invalid(changed { it.put("cross_links",JSONArray("""[{"from":"n1","to":"missing","relation":"supports","confidence":"high"}]""")) }) }
  @Test fun brokenGapRejected() { invalid(changed { it.put("gaps",JSONArray("""[{"about_node":"missing","question":"Who?"}]""")) }) }
  @Test fun unmatchedQuoteFlaggedWithoutLosingResult() {

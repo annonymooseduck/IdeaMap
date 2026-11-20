@@ -2,6 +2,12 @@
 
 Speak a thought now; turn it into a structured map later.
 
+**0.9.9** derives hierarchy levels locally from validated parent links. Incorrect numeric
+tiers no longer discard an otherwise valid map. Failed requests with a retained response
+offer **Recover saved result locally** on the Map tab. It revalidates and saves the
+existing response without a Google request or API key; unsafe trees and changed
+placeholders still fail. See [verification](docs/V0.9.9_VERIFICATION.md).
+
 **0.9.8** removes the fixed mind-map bias from Gemini recommendations and asks for
 short verbatim quotes. Quote checks tolerate formatting differences while flagging
 changed wording. Audio links use a second local Whisper pass for short supporting

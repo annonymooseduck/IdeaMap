@@ -32,6 +32,10 @@ private class DraftDao:RedactionDao {
         val r=row?:return 0;if(r.state!="SENDING")return 0
         row=r.copy(state=state,resultJson=json,warnings=warnings,error=error);return 1
     }
+    override suspend fun recoverResult(id:String,revision:String,original:String,next:String,json:String,warnings:String?):Int {
+        val r=row?:return 0;if(r.sessionId!=id || r.revision!=revision || r.state!="FAILED" || r.attemptedAt==null || r.resultJson!=original)return 0
+        row=r.copy(state="SUCCEEDED",revision=next,resultJson=json,warnings=warnings,error=null);return 1
+    }
     override suspend fun retry(id:String,revision:String,next:String):Int {
         val r=row?:return 0;if(r.revision!=revision || r.state !in listOf("FAILED","INTERRUPTED"))return 0
         row=r.copy(revision=next,state="PREVIEW",attemptedAt=null,error=null);return 1
@@ -113,6 +117,57 @@ class RedactionRepositoryTest {
         assertEquals("{}",f.dao.row!!.resultJson)
         assertTrue(f.dao.row!!.error!!.contains("map validation: Missing or invalid title."))
         assertEquals(1,f.gateway.calls)
+    }
+    @Test fun freshSendCorrectsTiersWithoutAnotherApiRequest()=runBlocking {
+        val f=Fixture();val approval=f.prepare()
+        val raw=org.json.JSONObject(validMap())
+        raw.getJSONArray("nodes").getJSONObject(1).put("tier",3)
+        f.gateway.result=raw.toString();f.repo.send(approval)
+        assertEquals("SUCCEEDED",f.dao.row!!.state);assertEquals(1,f.gateway.calls)
+        assertEquals(1,org.json.JSONObject(f.dao.row!!.resultJson!!).getJSONArray("nodes").getJSONObject(1).getInt("tier"))
+    }
+    private suspend fun failedTierFixture():Fixture {
+        val f=Fixture();f.prepare()
+        val result=org.json.JSONObject(validMap())
+        result.getJSONArray("nodes").getJSONObject(1).put("tier",3)
+        f.dao.row=f.dao.row!!.copy(state="FAILED",attemptedAt=123L,model="gemini-test",resultJson=result.toString(),error="old tier error")
+        f.prefs.saved=null // Local recovery must work without an API key.
+        return f
+    }
+    @Test fun savedTierFailureRecoversWithoutTransportOrChangingApprovedNote()=runBlocking {
+        val f=failedTierFixture();val before=f.dao.row!!
+        f.repo.recoverSavedResult("s",before.revision)
+        val after=f.dao.row!!
+        assertEquals("SUCCEEDED",after.state);assertNull(after.error)
+        assertEquals(1,org.json.JSONObject(after.resultJson!!).getJSONArray("nodes").getJSONObject(1).getInt("tier"))
+        assertEquals(before.source,after.source);assertEquals(before.preview,after.preview);assertEquals(before.mappingJson,after.mappingJson)
+        assertEquals(before.attemptedAt,after.attemptedAt);assertEquals(before.model,after.model)
+        assertTrue(after.warnings!!.contains("recalculated"));assertNotEquals(before.revision,after.revision)
+        assertEquals(0,f.gateway.calls)
+        try{f.repo.recoverSavedResult("s",before.revision);fail()}catch(_:IllegalStateException){}
+        assertEquals(after,f.dao.row)
+    }
+    @Test fun invalidSavedResponseIsKeptAndChangedTranscriptCannotRecover()=runBlocking {
+        val f=failedTierFixture()
+        f.dao.row=f.dao.row!!.copy(resultJson="{}")
+        val invalid=f.dao.row!!
+        try{f.repo.recoverSavedResult("s",invalid.revision);fail()}catch(e:IllegalStateException){assertTrue(e.message!!.contains("could not be recovered"))}
+        assertEquals(invalid,f.dao.row)
+        val g=failedTierFixture();val before=g.dao.row!!;g.source="Changed transcript"
+        try{g.repo.recoverSavedResult("s",before.revision);fail()}catch(_:IllegalStateException){}
+        assertEquals(before,g.dao.row);assertEquals(0,g.gateway.calls)
+    }
+    @Test fun changedPlaceholderAndStaleRevisionCannotBeRecovered()=runBlocking {
+        val f=failedTierFixture();val before=f.dao.row!!
+        try{f.repo.recoverSavedResult("s","stale revision");fail()}catch(_:IllegalStateException){}
+        assertEquals(before,f.dao.row)
+        val result=org.json.JSONObject(before.resultJson!!).put("summary","Unapproved [PERSON_99]").toString()
+        f.dao.row=before.copy(resultJson=result);val invalid=f.dao.row
+        try{f.repo.recoverSavedResult("s",before.revision);fail()}catch(_:IllegalStateException){}
+        assertEquals(invalid,f.dao.row);assertEquals(0,f.gateway.calls)
+        f.dao.row=before.copy(state="SENDING")
+        try{f.repo.recoverSavedResult("s",before.revision);fail()}catch(_:IllegalStateException){}
+        assertEquals("SENDING",f.dao.row!!.state)
     }
     @Test fun apiFailurePreservesActionableReason()=runBlocking {
         val f=Fixture();val repo=RedactionRepository(f.dao,{f.source},f.prefs,object:NoteGateway {

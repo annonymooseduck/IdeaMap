@@ -60,7 +60,8 @@ object MapContract {
             for (j in 0 until tags.length()) if (tags.opt(j) !is String || tags.getString(j).length > 80) fail("Invalid tag.")
         }
         val roots = parents.filterValues { it == null }.keys
-        if (roots.size != 1 || tiers[roots.single()] != 0 || tiers.count { it.value == 0 } != 1) fail("Expected exactly one tier-0 root.")
+        if (roots.size != 1) fail("Expected exactly one root.")
+        val depths = mutableMapOf<String, Int>()
         for ((id, parent) in parents) {
             if (parent != null && parent !in parents) fail("Missing parent for $id.")
             val seen = mutableSetOf<String>(); var cursor: String? = id
@@ -68,7 +69,7 @@ object MapContract {
                 if (!seen.add(cursor)) fail("Cycle in parent tree.")
                 cursor = parents[cursor]
             }
-            if (parent != null && tiers[id] != tiers[parent]!! + 1) fail("Tier does not match parent for $id.")
+            depths[id] = seen.size - 1
         }
         val links = root.array("cross_links", 200)
         for (i in 0 until links.length()) {
@@ -83,6 +84,14 @@ object MapContract {
             val gap = gaps.opt(i) as? JSONObject ?: fail("Invalid gap.")
             if (gap.text("about_node", 80) !in parents) fail("Gap refers to a missing node.")
             gap.text("question", 2000)
+        }
+        // Parent relationships are authoritative. Never repair missing parents or cycles.
+        if (tiers.any { (id, tier) -> tier != depths.getValue(id) }) {
+            for (i in 0 until nodes.length()) {
+                val node = nodes.getJSONObject(i)
+                node.put("tier", depths.getValue(node.getString("id")))
+            }
+            warnings += "Hierarchy levels recalculated from parent relationships."
         }
         return MapValidation(root.toString(2), warnings)
     }
