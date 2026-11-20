@@ -3,6 +3,14 @@
   'use strict';
   let mm, model, selected, lookup = new Map(), controlsBusy = false;
   const el = id => document.getElementById(id);
+  const words = text => (String(text).match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) || [])
+    .map(word => word.toLowerCase().replaceAll('’', "'"));
+  function quoteMatches(source, quote) {
+    if (!String(quote).trim()) return false;
+    if (source.includes(quote)) return true;
+    const input = words(source), query = words(quote);
+    return query.length > 0 && input.some((_, start) => start + query.length <= input.length && query.every((word, j) => word === input[start + j]));
+  }
   function error() { el('status').textContent = 'Unable to render this saved map. Go back to view its JSON.'; el('status').classList.add('error'); }
   function walk(node, fn, depth = 0) { fn(node, depth); (node.children || []).forEach(c => walk(c, fn, depth + 1)); }
   // Numeric entities prevent labels becoming Markdown syntax, HTML, images or links.
@@ -40,12 +48,13 @@
     if (open) showDetails(true);
     el('node-label').textContent = node.label;
     el('node-detail').textContent = node.detail || '';
-    const canPlay = (model.audioNodes || []).includes(node.id) && window.IdeaMapAudio;
+    const canPlay = quoteMatches(model.source, node.source_quote) && (model.audioNodes || []).includes(node.id) && window.IdeaMapAudio;
     el('play-source').hidden = !canPlay;
     el('play-source').onclick = () => { if (canPlay) window.IdeaMapAudio.play(node.id); };
-    el('audio-note').textContent = canPlay ? 'Replays the matching audio section; timing is approximate.' : model.hasRecording ? 'No unique audio match for this quote. The full recording is available in the Audio tab.' : '';
+    el('audio-note').textContent = canPlay ? 'Replays a matched supporting excerpt; timing is approximate.' : model.hasRecording ? 'No unique audio match for this quote. The full recording is available in the Audio tab.' : '';
     el('quote').textContent = node.source_quote;
-    el('warning').textContent = model.source.includes(node.source_quote) ? '' : 'This quote was not found in the original input. Review this node.';
+    el('warning').classList.toggle('formatting', quoteMatches(model.source, node.source_quote));
+    el('warning').textContent = !quoteMatches(model.source, node.source_quote) ? 'This quote changes words or could not be found in the selected transcript. Review this node.' : model.source.includes(node.source_quote) ? '' : 'Matches the transcript wording; formatting differs.';
     const item = treeNode(token); el('toggle').hidden = !(item && item.children && item.children.length);
     el('toggle').textContent = item && item.payload && item.payload.fold ? 'Expand branch' : 'Collapse branch';
     el('related').replaceChildren();
@@ -85,7 +94,7 @@
       el('summary').textContent = data.map.summary;
       el('gaps').replaceChildren();
       (data.map.gaps || []).forEach(gap => { const li = document.createElement('li'); li.textContent = gap.question; el('gaps').appendChild(li); });
-      const warnings = data.map.nodes.filter(n => !data.source.includes(n.source_quote)).length;
+      const warnings = data.map.nodes.filter(n => !quoteMatches(data.source, n.source_quote)).length;
       el('status').textContent = `Offline · ${data.map.nodes.length} nodes · Pinch to zoom, drag to pan${warnings ? ' · Quote warnings' : ''}`;
       el('status').classList.remove('error');
       select(lookup.keys().next().value);

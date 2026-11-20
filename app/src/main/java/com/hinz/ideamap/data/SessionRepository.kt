@@ -63,6 +63,9 @@ class SessionRepository(private val dao: SessionDao, private val audioDirectory:
         val index = com.hinz.ideamap.stt.AudioLinks.file(file)
         check(!index.exists() || index.delete()) { "Could not delete audio links. Try again." }
         File(index.path + ".tmp").delete()
+        val fineIndex = com.hinz.ideamap.stt.AudioLinks.file(file, fine = true)
+        check(!fineIndex.exists() || fineIndex.delete()) { "Could not delete short audio links. Try again." }
+        File(fineIndex.path + ".tmp").delete()
         dao.delete(id)
         Unit
     }

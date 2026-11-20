@@ -140,7 +140,7 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
             val p = MediaPlayer(); player = p
             p.setDataSource(path)
             val controls = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 16, 24, 16) }
-            controls.addView(TextView(host).apply { text = "Source section ${range.startMs / 1000}s–${range.endMs / 1000}s. Timing is approximate, not word-by-word." })
+            controls.addView(TextView(host).apply { text = "Matched excerpt ${range.startMs / 1000}s–${range.endMs / 1000}s. Timing is approximate." })
             val pause = Button(host).apply { text = "Loading…"; isEnabled = false }; controls.addView(pause)
             val replay = Button(host).apply { text = "Replay section"; isEnabled = false }; controls.addView(replay)
             fun seekAndPlay() { p.setOnSeekCompleteListener { it.start(); pause.text = "Pause" }; p.seekTo(range.startMs, MediaPlayer.SEEK_CLOSEST) }

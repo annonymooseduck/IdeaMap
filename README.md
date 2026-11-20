@@ -2,6 +2,13 @@
 
 Speak a thought now; turn it into a structured map later.
 
+**0.9.8** removes the fixed mind-map bias from Gemini recommendations and asks for
+short verbatim quotes. Quote checks tolerate formatting differences while flagging
+changed wording. Audio links use a second local Whisper pass for short supporting
+excerpts, normally 8–16 seconds. Older notes offer **Audio → Improve audio links locally**.
+Saved transcripts and maps stay intact; recommendations change on new map requests.
+See [verification](docs/V0.9.8_VERIFICATION.md).
+
 **0.9.7** adds reviewable first-name suggestions from full person names already
 detected by the privacy scan. Choose Hide or Keep visible. Privacy scans default
 to Qwen3 4B independently of optional cleanup. Qwen3.5 2B is retired.
@@ -28,8 +35,9 @@ output still blocks the preview. These retries never contact Google.
 0.9.0 added local audio links, exports and open-question answers. In a saved map,
 tap a node then **Play source section** when a unique transcript match is available.
 Existing recordings can build timing from **Audio → Build audio links locally**;
-this does not replace saved transcripts or maps. Timing follows roughly 20–25-second
-speech sections, not individual words. New transcriptions save timing automatically.
+this does not replace saved transcripts or maps. Since 0.9.8, timing can use short local windows rather than the original 20–25-second
+speech sections. It remains approximate, not word-level timing. New transcriptions
+build this finer index automatically after saving the original transcript.
 
 **More → Export map** offers restored JSON, Markdown (including local answers),
 Mermaid and a PNG of the visible map view. Choose the destination with Android's
@@ -130,7 +138,7 @@ sequential. Reported processing time, sampled PSS and battery percentages are ap
 
 ## Build and install
 
-JDK 21, Python 3.11+, Android SDK Platform 36, Build Tools 35.0.0 and Platform Tools.
+A security-patched JDK 21 (Temurin 21.0.13.1+2 or a later vendor-confirmed fixed build), Python 3.11+, Android SDK Platform 36, Build Tools 35.0.0 and Platform Tools.
 Set your SDK in untracked local.properties, or open the project in Android Studio.
 
 ```powershell

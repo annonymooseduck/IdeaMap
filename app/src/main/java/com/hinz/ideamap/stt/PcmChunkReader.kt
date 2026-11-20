@@ -9,12 +9,13 @@ import java.nio.ByteOrder
 data class AudioChunk(val samples: FloatArray, val startFrame: Long, val endFrame: Long)
 
 /** Reads only IdeaMap's canonical PCM16 mono WAVs; memory is bounded per section. */
-class PcmChunkReader(file: File, expectedSampleRate: Int) : Closeable {
+class PcmChunkReader(file: File, expectedSampleRate: Int, private val sectionSeconds: Int = 25) : Closeable {
     private val input = RandomAccessFile(file, "r")
     val sampleRate: Int
     val totalFrames: Long
     init {
         try {
+            require(sectionSeconds in 4..25)
             require(input.length() >= 44) { "The audio file is incomplete." }
             val h = ByteArray(44).also { input.readFully(it) }
             val b = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN)
@@ -32,7 +33,7 @@ class PcmChunkReader(file: File, expectedSampleRate: Int) : Closeable {
     fun next(startFrame: Long): AudioChunk? {
         require(startFrame in 0..totalFrames) { "Saved transcription progress is outside the audio file." }
         if (startFrame == totalFrames) return null
-        val count = minOf(sampleRate * 25L, totalFrames - startFrame).toInt()
+        val count = minOf(sampleRate * sectionSeconds.toLong(), totalFrames - startFrame).toInt()
         input.seek(44 + startFrame * 2)
         val bytes = ByteArray(count * 2).also { input.readFully(it) }
         val values = FloatArray(count) { i ->
@@ -41,12 +42,12 @@ class PcmChunkReader(file: File, expectedSampleRate: Int) : Closeable {
             ((high shl 8) or low) / 32768f
         }
         var boundary = count
-        if (count == sampleRate * 25 && startFrame + count < totalFrames) {
+        if (count == sampleRate * sectionSeconds && startFrame + count < totalFrames) {
             // Prefer a quiet 200 ms boundary in the last five seconds, never dropping samples.
             val width = sampleRate / 5
             val step = sampleRate / 10
             var bestEnergy = 0.01 * 0.01
-            for (begin in sampleRate * 20..count - width step step) {
+            for (begin in sampleRate * (if (sectionSeconds == 25) 20 else sectionSeconds - 2)..count - width step step) {
                 var energy = 0.0
                 for (i in begin until begin + width) energy += values[i] * values[i]
                 energy /= width

@@ -45,7 +45,7 @@ const server=http.createServer((req,res)=>{
  await page.locator('#expand').click();await page.waitForTimeout(150);assert.equal(await page.locator('svg a').count(),6);
  await page.locator('#collapse').click();await page.waitForTimeout(150);assert.equal(await page.locator('svg a').count(),3);
  await page.locator('#expand').click();await page.waitForTimeout(150);
- await page.locator('svg a[href="#n-5"]').click();assert.equal(await page.locator('#play-source').isVisible(),false);assert.match(await page.locator('#warning').textContent(),/not found/);
+ await page.locator('svg a[href="#n-5"]').click();assert.equal(await page.locator('#play-source').isVisible(),false);assert.match(await page.locator('#warning').textContent(),/changes words|could not be found/);
  await page.locator('#fit').click();await page.waitForTimeout(150);
  if(process.env.IDEAMAP_SCREENSHOTS_DIR) await page.screenshot({path:path.join(process.env.IDEAMAP_SCREENSHOTS_DIR,'map-portrait.png')});
  await page.setViewportSize({width:740,height:390});await page.waitForTimeout(250);
@@ -63,6 +63,15 @@ const server=http.createServer((req,res)=>{
  const panel=await page.locator('#detail').boundingBox();assert.ok(panel.y+panel.height<=331);
  assert.ok(panel.height<=149);
  await page.locator('#hide-details').click();
+ const quoteFixture={source:"We’ll use CPU, not GPU.",audioNodes:['quote'],hasRecording:true,map:{title:'Quotes',summary:'Quote check',nodes:[{id:'quote',label:'CPU choice',detail:'',tags:[],parent_id:null,tier:0,source_quote:"we'll use cpu not gpu"}],cross_links:[],gaps:[],suggested_layout:'outline'}};
+ await page.evaluate(encoded=>window.ideaMap.loadBase64(encoded),Buffer.from(JSON.stringify(quoteFixture)).toString('base64'));
+ await page.locator('svg a').click();assert.match(await page.locator('#warning').textContent(),/formatting differs/);
+ assert.equal(await page.locator('#play-source').isVisible(),true);
+ assert.match(await page.locator('#suggested').textContent(),/outline/);
+ quoteFixture.map.nodes[0].source_quote='we will use GPU';
+ await page.evaluate(encoded=>window.ideaMap.loadBase64(encoded),Buffer.from(JSON.stringify(quoteFixture)).toString('base64'));
+ await page.locator('svg a').click();assert.match(await page.locator('#warning').textContent(),/changes words/);
+ assert.equal(await page.locator('#play-source').isVisible(),false);
  const deepNodes=Array.from({length:30},(_,i)=>({id:'d'+i,label:'Level '+i,detail:'',tags:[],parent_id:i?'d'+(i-1):null,tier:i,source_quote:'source'}));
  await page.evaluate(encoded=>window.ideaMap.loadBase64(encoded),Buffer.from(JSON.stringify({source:'source',map:{title:'Deep tree',summary:'Depth test',nodes:deepNodes,cross_links:[],gaps:[],suggested_layout:'mind_map'}})).toString('base64'));
  assert.equal(await page.locator('svg a').count(),30);

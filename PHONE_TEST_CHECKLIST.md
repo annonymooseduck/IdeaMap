@@ -1,9 +1,20 @@
-# IdeaMap — manual acceptance after 0.9.7
+# IdeaMap — manual acceptance after 0.9.8
 
-0.9.7 is installed on the Samsung phone. Automated recording recovery, migration,
+0.9.8 is installed on the Samsung phone. Automated recording recovery, migration,
 key storage, navigation, first-name review, all seven layouts, answers, audio indexing,
 playback and Downloads exports passed their checks. The owner previously confirmed
 actual source-audio replay and an end-to-end restored map.
+
+## 0.9.8 source and recommendation checks
+
+- [x] Refine the existing 66-second note locally: all six nodes linked; maximum replay
+  reduced from 45.2 seconds to 15.1 seconds. Transcript and map records were unchanged.
+- [x] Check formatting-only quotes separately from changed wording; browser and native
+  checks passed. Native playback, map recreation and exports passed on the phone.
+- [ ] Listen to a refined link on your real map and judge the supporting excerpt.
+  Reopen the map to load its improved index. Other older notes offer Audio → Improve audio links locally.
+- [ ] Generate a new map through the reviewed-preview flow and judge its Suggested layout.
+  Existing saved recommendations remain unchanged. A mind map may still be appropriate.
 
 ## Remaining manual checks
 

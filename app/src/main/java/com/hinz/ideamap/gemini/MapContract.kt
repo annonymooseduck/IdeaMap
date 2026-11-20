@@ -55,7 +55,7 @@ object MapContract {
             val parent = if (node.isNull("parent_id")) null else node.text("parent_id", 80)
             parents[id] = parent; tiers[id] = tier
             val quote = node.text("source_quote", 4000)
-            if (!source.contains(quote)) warnings += "Unmatched source quote in $id. Review this node."
+            if (!SourceQuote.matches(source, quote)) warnings += "Unmatched source quote in $id. Review this node."
             val tags = node.array("tags", 20)
             for (j in 0 until tags.length()) if (tags.opt(j) !is String || tags.getString(j).length > 80) fail("Invalid tag.")
         }

@@ -69,6 +69,28 @@ class TranscriptionService : Service() {
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
             .setProgress(100, progress, preparing).addAction(0, "Stop", stop).build()
     }
+    private suspend fun refineLinks(engine: SpeechEngine, audio: File, rate: Int, id: String, lock: PowerManager.WakeLock) {
+        val rows = AudioLinks.read(audio, rate, fine = true).toMutableList()
+        if (AudioLinks.complete(audio, rows)) return
+        if (rows.firstOrNull()?.start != 0L) rows.clear()
+        var previousText = rows.map { it.text }.filter { it.isNotBlank() }.joinToString("\n\n")
+        var previousFrame = rows.lastOrNull()?.end ?: 0L
+        PcmChunkReader(audio, rate, sectionSeconds = 8).use { reader ->
+            TranscriptionRunner().run(reader, engine, previousText, previousFrame, { cancelled }) { text, frames ->
+                val sectionText = if (previousText.isBlank()) text else text.removePrefix(previousText).trim()
+                rows.add(TimedSection(sectionText, previousFrame, frames))
+                AudioLinks.save(audio, rate, rows, fine = true)
+                previousText = text
+                previousFrame = frames
+                val progress = (frames * 100 / reader.totalFrames).toInt()
+                TranscriptionBus.state.value = TranscriptionUiState(id,
+                    if (cancelled) TranscriptionPhase.STOPPING else TranscriptionPhase.RUNNING, progress)
+                if (!destroyed) getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(progress))
+                lock.acquire(10 * 60_000L)
+            }
+        }
+    }
+
     private suspend fun transcribe(id: String) {
         val app = application as IdeaMapApp
         val lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "IdeaMap:Transcription").apply { setReferenceCounted(false) }
@@ -115,6 +137,12 @@ class TranscriptionService : Service() {
                         })
                     terminal = if (result.cancelled) TranscriptionStatus.CANCELLED else TranscriptionStatus.DONE
                     if (result.cancelled) failure = "Stopped after the current section. Resume to continue from the saved point."
+                    if (!result.cancelled) {
+                        try { refineLinks(engine, audio, session.sampleRate, id, lock) }
+                        catch (e: Exception) {
+                            failure = "Transcript saved. Short audio indexing failed; use Improve audio links to retry."
+                        }
+                    }
                 }
             }
             if (interruption != null) { terminal = TranscriptionStatus.INTERRUPTED; failure = interruption }

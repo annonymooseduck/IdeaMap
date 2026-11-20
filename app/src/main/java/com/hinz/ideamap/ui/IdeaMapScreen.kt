@@ -212,14 +212,24 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                                         if (pendingDeleteId != selected.id && !deleting) AudioPlayback(selected, enabled = !busy)
                                         if (selected.transcriptionStatus == TranscriptionStatus.DONE) {
                                             var linked by remember(selected.id) { mutableStateOf(false) }
+                                            var fineLinked by remember(selected.id) { mutableStateOf(false) }
                                             LaunchedEffect(selected.id, transcription) {
-                                                linked = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                    val audio = File(selected.audioPath); val rows = AudioLinks.read(audio, selected.sampleRate)
-                                                    rows.firstOrNull()?.start == 0L && rows.lastOrNull()?.end == (audio.length() - 44) / 2 && rows.zipWithNext().all { (a,b) -> a.end == b.start }
+                                                val status = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                    val audio = File(selected.audioPath)
+                                                    AudioLinks.complete(audio, AudioLinks.read(audio, selected.sampleRate)) to
+                                                        AudioLinks.complete(audio, AudioLinks.read(audio, selected.sampleRate, fine = true))
                                                 }
+                                                linked = status.first
+                                                fineLinked = status.second
                                             }
-                                            Text(if (linked) "Audio links ready. Nodes with a unique quote match can replay their source section." else "Older recordings need a local audio scan to link map quotes to approximately 20–25-second sections. Saved text and maps stay unchanged.")
-                                            if (!linked) OutlinedButton(onClick = { transcriber.start(selected.id, linksOnly = true) }, enabled = initialized && !busy && !deleting) { Text("Build audio links locally") }
+                                            Text(when {
+                                                fineLinked -> "Short audio links ready. Matching nodes replay a supporting excerpt."
+                                                linked -> "Section links ready. Improve audio links for shorter matching excerpts."
+                                                else -> "Build local audio links to replay supporting excerpts from map nodes."
+                                            })
+                                            if (!fineLinked) OutlinedButton(onClick = { transcriber.start(selected.id, linksOnly = true) }, enabled = initialized && !busy && !deleting) {
+                                                Text(if (linked) "Improve audio links locally" else "Build audio links locally")
+                                            }
                                         }
                                         Button(onClick = { detailTab = 1 }) { Text(if (selected.transcriptionStatus == TranscriptionStatus.DONE) "Review transcript" else "Continue to transcript") }
                                         TextButton(onClick = { pendingDeleteId = selected.id }, enabled = initialized && !busy && !deleting && selected.status != RecordingStatus.RECORDING,

@@ -116,9 +116,15 @@ class MindMapActivity : ComponentActivity() {
                     intent.getStringExtra(SESSION_ID)?.let { id -> app.repository.get(id)?.let { session ->
                         extras.audioPath = session.audioPath
                         val sections = com.hinz.ideamap.stt.AudioLinks.read(java.io.File(session.audioPath), session.sampleRate)
+                        val fine = com.hinz.ideamap.stt.AudioLinks.read(java.io.File(session.audioPath), session.sampleRate, fine = true)
+                        val hasFine = com.hinz.ideamap.stt.AudioLinks.complete(java.io.File(session.audioPath), fine)
                         extras.ranges = (0 until nodes.length()).mapNotNull { i ->
                             val node = nodes.getJSONObject(i)
-                            com.hinz.ideamap.stt.AudioLinks.match(node.getString("source_quote"), sections, session.sampleRate)?.let { node.getString("id") to it }
+                            val quote = node.getString("source_quote")
+                            if (!com.hinz.ideamap.gemini.SourceQuote.matches(source, quote)) return@mapNotNull null
+                            val range = if (hasFine) com.hinz.ideamap.stt.AudioLinks.excerpt(quote, sections, fine, session.sampleRate)
+                                else com.hinz.ideamap.stt.AudioLinks.match(quote, sections, session.sampleRate)
+                            range?.let { node.getString("id") to it }
                         }.toMap()
                     } }
                 }

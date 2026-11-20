@@ -41,6 +41,23 @@ class TranscriptionRunnerTest {
             assertEquals(4800000L, offset); assertEquals(12, count)
         } } finally { file.delete() }
     }
+    @Test fun shortIndexWindowsCoverEveryFrameAndResumeAtTheirBoundary() {
+        val file = audio(16000, 19)
+        try { PcmChunkReader(file, 16000, sectionSeconds = 8).use { reader ->
+            val first = reader.next(0)!!
+            assertEquals(128000L, first.endFrame)
+            var frame = first.endFrame
+            while (frame < reader.totalFrames) {
+                val next = reader.next(frame)!!
+                assertEquals(frame, next.startFrame)
+                assertTrue(next.samples.size <= 128000)
+                assertEquals(next.samples.size.toLong(), next.endFrame - next.startFrame)
+                frame = next.endFrame
+            }
+            assertEquals(304000L, frame)
+            assertNull(reader.next(frame))
+        } } finally { file.delete() }
+    }
     @Test fun fallbackSampleRateIsPreservedForEngineResampling() {
         val file = audio(48000, 31)
         try { PcmChunkReader(file, 48000).use { reader ->
