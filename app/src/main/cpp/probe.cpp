@@ -150,8 +150,35 @@ llama_token sample_constrained(llama_sampler * grammar, llama_context * ctx, int
     return token;
 }
 
+// JNI calls are synchronous. Check on the owning thread between native operations.
+struct StopSignal {
+    JNIEnv * env;
+    jobject supplier;
+    jmethodID get;
+
+    StopSignal(JNIEnv * env, jobject supplier) : env(env), supplier(supplier), get(nullptr) {
+        if (!supplier) throw std::runtime_error("Missing GGUF cancellation callback.");
+        jclass type = env->GetObjectClass(supplier);
+        if (!type) throw std::runtime_error("Could not find the GGUF cancellation callback.");
+        get = env->GetMethodID(type, "getAsBoolean", "()Z");
+        env->DeleteLocalRef(type);
+        if (!get) throw std::runtime_error("Could not initialize the GGUF cancellation callback.");
+    }
+
+    bool requested() const {
+        if (env->ExceptionCheck()) return true;
+        const bool cancelled = env->CallBooleanMethod(supplier, get);
+        return cancelled || env->ExceptionCheck();
+    }
+};
+
+void check_stop(const StopSignal * stop) {
+    if (stop && stop->requested()) throw std::runtime_error("GGUF operation stopped or timed out.");
+}
+
 WorkloadResult run_workload(llama_model * model, const std::string & prompt, const std::string & grammar_text,
-        int max_tokens, int context_size) {
+        int max_tokens, int context_size, const StopSignal * stop = nullptr, bool offload_ops = true) {
+    check_stop(stop);
     const auto workload_start = Clock::now();
     const auto * vocab = llama_model_get_vocab(model);
     const int count = -llama_tokenize(vocab, prompt.data(), prompt.size(), nullptr, 0, false, true);
@@ -168,12 +195,14 @@ WorkloadResult run_workload(llama_model * model, const std::string & prompt, con
     result.input_tokens = count;
     llama_context_params params = llama_context_default_params();
     params.n_ctx = context_size;
+    params.op_offload = offload_ops;
     params.n_batch = context_size == 2048 ? 512 : context_size;
     params.n_ubatch = context_size == 2048 ? 64 : 128;
     params.n_threads = 4;
     params.n_threads_batch = 4;
     auto start = Clock::now();
     std::unique_ptr<llama_context, decltype(&llama_free)> ctx(llama_init_from_model(model, params), llama_free);
+    check_stop(stop);
     if (!ctx) throw std::runtime_error("Could not initialize the workload context.");
     const bool constrained = !grammar_text.empty();
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
@@ -187,6 +216,7 @@ WorkloadResult run_workload(llama_model * model, const std::string & prompt, con
     // Keep one sequence. llama_decode assigns positions from the existing KV state.
     const int batch_size = static_cast<int>(llama_n_batch(ctx.get()));
     for (int offset = 0; offset < count; offset += batch_size) {
+        check_stop(stop);
         const int size = std::min(count - offset, batch_size);
         if (llama_decode(ctx.get(), llama_batch_get_one(tokens.data() + offset, size)) != 0) {
             throw std::runtime_error("Workload prompt evaluation failed.");
@@ -200,6 +230,7 @@ WorkloadResult run_workload(llama_model * model, const std::string & prompt, con
     const int vocab_size = llama_vocab_n_tokens(vocab);
     start = Clock::now();
     while (result.output_tokens < max_tokens) {
+        check_stop(stop);
         auto token = constrained ? sample_constrained(sampler.get(), ctx.get(), vocab_size, candidates) :
             llama_sampler_sample(sampler.get(), ctx.get(), -1);
         if (llama_vocab_is_eog(vocab, token)) {
@@ -222,6 +253,7 @@ WorkloadResult run_workload(llama_model * model, const std::string & prompt, con
         }
     }
     llama_synchronize(ctx.get());
+    check_stop(stop);
     if (constrained && !result.ended) {
         throw std::runtime_error("GGUF reached the token limit before finishing the structured output.");
     }
@@ -311,54 +343,82 @@ jstring java_utf8(JNIEnv * env, const std::string & utf8) {
     return static_cast<jstring>(env->NewObject(string_cls, constructor, bytes, encoding));
 }
 
-std::string run_probe(int fd, bool gpu, const std::vector<Workload> * workloads = nullptr,
-        int max_tokens = 0, int context_tokens = 4096) {
-    std::lock_guard<std::mutex> lock(run_mutex);
+std::unique_lock<std::mutex> claim_runtime() {
+    std::unique_lock<std::mutex> lock(run_mutex, std::try_to_lock);
+    if (!lock.owns_lock()) throw std::runtime_error("Another GGUF operation is already running.");
+    return lock;
+}
+
+struct LoadedModel {
+    // Keep the lock and log handler alive until after the model and file are released.
+    std::unique_lock<std::mutex> lock = claim_runtime();
     LogScope log;
-    std::call_once(init_flag, [] { llama_backend_init(); });
     ggml_backend_dev_t devices[2] = {nullptr, nullptr};
     std::string device_name = "CPU";
-    if (gpu) {
-        for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
-            auto dev = ggml_backend_dev_get(i);
-            auto type = ggml_backend_dev_type(dev);
-            if (type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU) {
-                devices[0] = dev;
-                device_name = ggml_backend_dev_description(dev);
-                break;
+    const bool gpu;
+    std::unique_ptr<FILE, decltype(&fclose)> stream{nullptr, fclose};
+    std::unique_ptr<llama_model, decltype(&llama_model_free)> model{nullptr, llama_model_free};
+    long load_ms = 0;
+
+    LoadedModel(int fd, bool gpu, const StopSignal * stop = nullptr) : gpu(gpu) {
+        check_stop(stop);
+        std::call_once(init_flag, [] { llama_backend_init(); });
+        if (gpu) {
+            for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+                auto dev = ggml_backend_dev_get(i);
+                auto type = ggml_backend_dev_type(dev);
+                if (type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU) {
+                    devices[0] = dev;
+                    device_name = ggml_backend_dev_description(dev);
+                    break;
+                }
             }
+            if (!devices[0]) throw std::runtime_error("No GPU device is available to llama.cpp.");
         }
-        if (!devices[0]) return "ERROR: No GPU device is available to llama.cpp. Try the CPU benchmark.";
+        llama_model_params params = llama_model_default_params();
+        params.n_gpu_layers = gpu ? 99 : 0;
+        params.devices = devices;  // Empty device list explicitly selects the CPU.
+        if (stop) {
+            params.progress_callback = [](float, void * user_data) {
+                return !static_cast<const StopSignal *>(user_data)->requested();
+            };
+            params.progress_callback_user_data = const_cast<StopSignal *>(stop);
+        }
+        // Keep the provider's access grant. Reopening /proc/self/fd can require additional permissions.
+        const int copy = dup(fd);
+        if (copy < 0) throw std::runtime_error("Cannot duplicate the document handle.");
+        stream.reset(fdopen(copy, "rb"));
+        if (!stream) {
+            close(copy);
+            throw std::runtime_error("Cannot open the document stream.");
+        }
+        if (fseeko(stream.get(), 0, SEEK_SET) != 0)
+            throw std::runtime_error("Document cannot seek. Choose a local file in Downloads.");
+        char magic[4];
+        if (fread(magic, 1, sizeof(magic), stream.get()) != sizeof(magic))
+            throw std::runtime_error("Cannot read the GGUF header. Check the download.");
+        if (std::memcmp(magic, "GGUF", sizeof(magic)) != 0)
+            throw std::runtime_error("Missing GGUF signature. Choose a GGUF model.");
+        if (fseeko(stream.get(), 0, SEEK_SET) != 0)
+            throw std::runtime_error("Cannot rewind the GGUF document.");
+        const auto start = Clock::now();
+        model.reset(llama_model_load_from_file_ptr(stream.get(), params));
+        load_ms = elapsed_ms(start);
+        check_stop(stop);
+        if (!model) {
+            std::lock_guard<std::mutex> guard(log.stats.error_mutex);
+            throw std::runtime_error(std::string("GGUF loader: ") +
+                (log.stats.error[0] ? log.stats.error : "Model initialization failed."));
+        }
     }
-    llama_model_params mp = llama_model_default_params();
-    mp.n_gpu_layers = gpu ? 99 : 0;
-    mp.devices = gpu ? devices : nullptr;
-    // Keep the provider's access grant. Reopening /proc/self/fd can require additional permissions.
-    const int copy = dup(fd);
-    if (copy < 0) return "ERROR: Cannot duplicate the document handle.";
-    std::unique_ptr<FILE, decltype(&fclose)> stream(fdopen(copy, "rb"), fclose);
-    if (!stream) {
-        close(copy);
-        return "ERROR: Cannot open the document stream.";
-    }
-    if (fseeko(stream.get(), 0, SEEK_SET) != 0)
-        return "ERROR: Document cannot seek. Choose a local file in Downloads.";
-    char magic[4];
-    if (fread(magic, 1, sizeof(magic), stream.get()) != sizeof(magic))
-        return "ERROR: Cannot read the GGUF header. Check the download.";
-    if (std::memcmp(magic, "GGUF", sizeof(magic)) != 0)
-        return "ERROR: Missing GGUF signature. Choose a GGUF model.";
-    if (fseeko(stream.get(), 0, SEEK_SET) != 0)
-        return "ERROR: Cannot rewind the GGUF document.";
-    auto start = Clock::now();
-    std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
-        llama_model_load_from_file_ptr(stream.get(), mp), llama_model_free);
-    long load_ms = elapsed_ms(start);
-    if (!model) {
-        std::lock_guard<std::mutex> guard(log.stats.error_mutex);
-        return std::string("ERROR: GGUF loader: ") + (log.stats.error[0] ? log.stats.error : "Model initialization failed.");
-    }
-    if (workloads) return workload_results(model.get(), *workloads, max_tokens, context_tokens, device_name, log.stats, load_ms);
+};
+
+std::string run_probe(int fd, bool gpu, const std::vector<Workload> * workloads = nullptr,
+        int max_tokens = 0, int context_tokens = 4096) {
+    LoadedModel loaded(fd, gpu);
+    auto & model = loaded.model;
+    if (workloads) return workload_results(model.get(), *workloads, max_tokens, context_tokens,
+        loaded.device_name, loaded.log.stats, loaded.load_ms);
     const llama_vocab * vocab = llama_model_get_vocab(model.get());
     const std::string prompt = "Synthetic benchmark. The garden needs two chairs. Reply with OK.";
     int n = -llama_tokenize(vocab, prompt.c_str(), prompt.size(), nullptr, 0, true, true);
@@ -368,6 +428,7 @@ std::string run_probe(int fd, bool gpu, const std::vector<Workload> * workloads 
         return "ERROR: Could not tokenize the synthetic prompt.";
     llama_context_params cp = llama_context_default_params();
     cp.n_ctx = 512;
+    cp.op_offload = gpu;
     cp.n_batch = 128;
     cp.n_ubatch = 128;
     cp.n_threads = 4;
@@ -376,7 +437,7 @@ std::string run_probe(int fd, bool gpu, const std::vector<Workload> * workloads 
     if (!ctx) return "ERROR: Could not initialize the inference context.";
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(llama_sampler_init_greedy(), llama_sampler_free);
     if (!sampler) return "ERROR: Could not initialize the sampler.";
-    start = Clock::now();
+    auto start = Clock::now();
     if (llama_decode(ctx.get(), llama_batch_get_one(tokens.data(), n)) != 0)
         return "ERROR: Prompt evaluation failed.";
     long prompt_ms = elapsed_ms(start);
@@ -391,10 +452,10 @@ std::string run_probe(int fd, bool gpu, const std::vector<Workload> * workloads 
     long decode_ms = elapsed_ms(start);
     std::ostringstream out;
     out << "Requested backend: " << (gpu ? "GPU" : "CPU")
-        << "\nDevice: " << ascii(device_name)
-        << "\nGPU layers: " << log.stats.loaded.load() << "/" << log.stats.total.load()
+        << "\nDevice: " << ascii(loaded.device_name)
+        << "\nGPU layers: " << loaded.log.stats.loaded.load() << "/" << loaded.log.stats.total.load()
         << "\nContext: 512 tokens; threads: 4"
-        << "\nModel load: " << load_ms << " ms"
+        << "\nModel load: " << loaded.load_ms << " ms"
         << "\nPrompt: " << n << " tokens in " << prompt_ms << " ms"
         << "\nGenerated: " << generated << " tokens in " << decode_ms << " ms";
     return out.str();
@@ -405,6 +466,9 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_hinz_ideamap_probe_GgufProbeActivity_runProbe(JNIEnv * env, jobject, jint fd, jboolean gpu) {
     try {
         auto report = ascii(run_probe(fd, gpu));
+        return env->NewStringUTF(report.c_str());
+    } catch (const std::exception & error) {
+        const auto report = ascii(std::string("ERROR: ") + error.what());
         return env->NewStringUTF(report.c_str());
     } catch (...) {
         return env->NewStringUTF("ERROR: Native inference failed.");
@@ -442,4 +506,46 @@ Java_com_hinz_ideamap_probe_GgufRuntime_runWorkloads(JNIEnv * env, jobject, jint
     } catch (...) {
         return java_utf8(env, "{\"error\":\"Native inference failed.\"}");
     }
+}
+
+namespace {
+void throw_state(JNIEnv * env, const char * message) {
+    if (env->ExceptionCheck()) return;
+    if (jclass type = env->FindClass("java/lang/IllegalStateException")) env->ThrowNew(type, message);
+}
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_hinz_ideamap_probe_GgufRuntime_openSession(JNIEnv * env, jobject, jint fd, jboolean gpu, jobject cancelled) {
+    try {
+        StopSignal stop(env, cancelled);
+        return reinterpret_cast<jlong>(new LoadedModel(fd, gpu, &stop));
+    } catch (...) {
+        throw_state(env, "Could not load the GGUF model.");
+        return 0;
+    }
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_hinz_ideamap_probe_GgufRuntime_generateSection(JNIEnv * env, jobject, jlong handle,
+        jobjectArray prompt, jobjectArray grammar, jobject cancelled) {
+    try {
+        StopSignal stop(env, cancelled);
+        if (!handle) throw std::runtime_error("GGUF model is closed.");
+        auto inputs = read_strings(env, prompt, false);
+        auto constraints = read_strings(env, grammar, true);
+        auto * loaded = reinterpret_cast<LoadedModel *>(handle);
+        const auto result = run_workload(loaded->model.get(), inputs.front(), constraints.front(), 512, 2048, &stop, loaded->gpu);
+        if (!result.ended) throw std::runtime_error("The GGUF section did not finish.");
+        return java_utf8(env, result.output);
+    } catch (...) {
+        // Native errors may contain model output. Keep the app-facing message independent of the text.
+        throw_state(env, "Could not finish generating this GGUF section.");
+        return nullptr;
+    }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_hinz_ideamap_probe_GgufRuntime_closeSession(JNIEnv *, jobject, jlong handle) {
+    delete reinterpret_cast<LoadedModel *>(handle);
 }

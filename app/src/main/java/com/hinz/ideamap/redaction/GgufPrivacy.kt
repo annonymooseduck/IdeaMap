@@ -5,28 +5,66 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
-import com.hinz.ideamap.BuildConfig
+import com.hinz.ideamap.IdeaMapApp
+import com.hinz.ideamap.models.ModelCatalog
+import com.hinz.ideamap.probe.GGUF_PRIVACY_GRAMMAR
 import com.hinz.ideamap.probe.GgufRuntime
+import com.hinz.ideamap.probe.ggufPrivacyPrompt
+import com.hinz.ideamap.probe.normalizeGgufPrivacyOutput
+import java.io.File
 import java.security.MessageDigest
 
 internal object GgufPrivacy {
     const val URI_KEY = "privacy-gguf-uri"
-    private const val MODEL_BYTES = 2_497_280_256L
-    private const val MODEL_SHA256 = "10f436515fdf60a2bfcd7ca66fb0af367582017537311f90df6836c7c4851a0e"
-    private const val MAX_BATCH_SECTIONS = 6
-    private const val STOPPED = "Name scan stopped. Nothing was sent."
+    private const val STOPPED = "Local model verification or generation stopped."
 
-    private val expectedDigest = MODEL_SHA256.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    private val model get() = ModelCatalog.gguf
+    private val file get() = model.files.single()
 
-    fun hasAccess(context: Context): Boolean = selectedUri(context) != null
+    fun hasAccess(context: Context): Boolean {
+        val uri = selectedUri(context) ?: return false
+        return try {
+            open(context, uri).use {
+                it.statSize == file.bytes && Os.lseek(it.fileDescriptor, 0L, OsConstants.SEEK_SET) == 0L
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     fun verify(context: Context, uri: Uri) {
-        check(BuildConfig.DEBUG && BuildConfig.GGUF_PROBE) { "GGUF privacy is unavailable in this build." }
         try {
-            open(context, uri).use { verifyDescriptor(it) { false } }
+            open(context, uri).use { verifyDescriptor(it, imported = true) { false } }
         } catch (_: Exception) {
             error("Could not verify the supported Qwen3 4B GGUF file.")
         }
+    }
+
+    fun openVerified(context: Context, cancelled: () -> Boolean = { false }): ParcelFileDescriptor {
+        check(!cancelled()) { STOPPED }
+        val app = context.applicationContext as IdeaMapApp
+        fun verified(imported: Boolean, openDescriptor: () -> ParcelFileDescriptor): ParcelFileDescriptor? {
+            var descriptor: ParcelFileDescriptor? = null
+            return try {
+                val candidate = openDescriptor().also { descriptor = it }
+                verifyDescriptor(candidate, imported, cancelled)
+                candidate
+            } catch (_: Exception) {
+                runCatching { descriptor?.close() }
+                check(!cancelled()) { STOPPED }
+                null
+            }
+        }
+
+        if (app.models.managedReady(model)) {
+            verified(imported = false) {
+                ParcelFileDescriptor.open(File(app.models.directory(model), file.name), ParcelFileDescriptor.MODE_READ_ONLY)
+            }?.let { return it }
+        }
+        selectedUri(context)?.let { uri ->
+            verified(imported = true) { open(context, uri) }?.let { return it }
+        }
+        error("Could not open or verify Qwen3 4B GGUF. Download it again or select a verified file in Local models.")
     }
 
     fun scan(
@@ -35,56 +73,33 @@ internal object GgufPrivacy {
         cancelled: () -> Boolean,
         progress: (String) -> Unit,
     ): List<EntityMention> {
-        check(!cancelled()) { STOPPED }
-        val uri = checkNotNull(selectedUri(context)) { "Select the GGUF privacy model again in Local models." }
+        check(!cancelled()) { "Name scan stopped. Nothing was sent." }
         progress("Verifying the local GGUF model")
-        val descriptor = try {
-            open(context, uri)
-        } catch (_: Exception) {
-            error("Could not open the GGUF privacy model. Select it again in Local models.")
-        }
-        descriptor.use {
-            try {
-                verifyDescriptor(it, cancelled)
-            } catch (_: Exception) {
-                check(!cancelled()) { STOPPED }
-                error("Could not verify the GGUF privacy model. Select it again in Local models.")
-            }
-
-            val chunks = LocalNameScan.sections(text, 500)
-            val all = linkedSetOf<EntityMention>()
-            var scanned = 0
-            for (batch in chunks.chunked(MAX_BATCH_SECTIONS)) {
-                check(!cancelled()) { STOPPED }
-                val first = scanned + 1
-                val last = scanned + batch.size
-                progress("Scanning names locally with GGUF. Sections $first to $last of ${chunks.size}")
-                val outputs = try {
-                    GgufRuntime.privacyBatch(it.fd, batch)
-                } catch (_: Exception) {
-                    check(!cancelled()) { STOPPED }
-                    error("GGUF could not complete the local name scan.")
-                }
-                check(!cancelled()) { STOPPED }
-                check(outputs.size == batch.size) { "GGUF returned an incomplete local name scan." }
-                batch.forEachIndexed { index, section ->
+        val all = linkedSetOf<EntityMention>()
+        val chunks = LocalNameScan.sections(text, 500)
+        val preferGpu = context.getSharedPreferences("local-models", Context.MODE_PRIVATE).getBoolean("gpu", true)
+        openVerified(context, cancelled).use { descriptor ->
+            progress("Loading Qwen3 4B GGUF for the local name scan")
+            GgufRuntime.open(descriptor.fd, preferGpu, cancelled).use { session ->
+                for ((index, section) in chunks.withIndex()) {
+                    check(!cancelled()) { "Name scan stopped. Nothing was sent." }
+                    val sectionNumber = index + 1
+                    progress("Scanning names locally with GGUF. Section $sectionNumber of ${chunks.size}")
+                    val output = session.generate(ggufPrivacyPrompt(section), cancelled, GGUF_PRIVACY_GRAMMAR)
                     val entities = try {
-                        RedactionRules.parseEntities(section, outputs[index])
+                        RedactionRules.parseEntities(section, normalizeGgufPrivacyOutput(section, output))
                     } catch (_: Exception) {
-                        val sectionNumber = scanned + index + 1
                         error("GGUF returned an invalid name scan for section $sectionNumber.")
                     }
                     all += entities
                 }
-                scanned += batch.size
             }
-            check(!cancelled()) { STOPPED }
-            return all.toList()
         }
+        check(!cancelled()) { "Name scan stopped. Nothing was sent." }
+        return all.toList()
     }
 
     private fun selectedUri(context: Context): Uri? {
-        if (!BuildConfig.DEBUG || !BuildConfig.GGUF_PROBE) return null
         return try {
             val stored = context.getSharedPreferences("local-models", Context.MODE_PRIVATE).getString(URI_KEY, null)
                 ?: return null
@@ -103,8 +118,10 @@ internal object GgufPrivacy {
         return checkNotNull(context.contentResolver.openFileDescriptor(uri, "r"))
     }
 
-    private fun verifyDescriptor(descriptor: ParcelFileDescriptor, cancelled: () -> Boolean) {
-        require(descriptor.statSize == MODEL_BYTES)
+    private fun verifyDescriptor(descriptor: ParcelFileDescriptor, imported: Boolean, cancelled: () -> Boolean) {
+        val expectedBytes = file.bytes
+        val expectedHashes = if (imported) listOf(file.sha256, ModelCatalog.ggufImportedSha256) else listOf(file.sha256)
+        require(descriptor.statSize == expectedBytes)
         Os.lseek(descriptor.fileDescriptor, 0L, OsConstants.SEEK_SET)
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(256 * 1024)
@@ -117,11 +134,14 @@ internal object GgufPrivacy {
                 val read = input.read(buffer)
                 if (read == -1) break
                 bytes += read
-                require(bytes <= MODEL_BYTES)
+                require(bytes <= expectedBytes)
                 digest.update(buffer, 0, read)
             }
         }
-        require(bytes == MODEL_BYTES && MessageDigest.isEqual(expectedDigest, digest.digest()))
+        val actualHash = digest.digest()
+        require(bytes == expectedBytes && expectedHashes.any { hash ->
+            MessageDigest.isEqual(hash.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), actualHash)
+        })
         Os.lseek(descriptor.fileDescriptor, 0L, OsConstants.SEEK_SET)
     }
 }

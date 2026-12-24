@@ -30,6 +30,7 @@ import com.hinz.ideamap.render.MindMapActivity
     val selected=runCatching{SelectedTranscript.text(session.rawTranscript,cleanup)}.getOrNull()
     val stale=row!=null && selected!=row.source
     val model=ModelCatalog.privacyModel(app.getSharedPreferences("local-models", 0).getString(ModelCatalog.privacyPreference, null))
+    val scanLabel = if (model == ModelCatalog.gguf) model.label else model.label.substringBefore(" · ")
     var phrase by rememberSaveable(session.id,row?.revision){mutableStateOf("")}
     var approved by remember(session.id,row?.revision,selected,row?.state){mutableStateOf(false)}
     var keptNames by remember(session.id, row?.revision) { mutableStateOf(emptyList<String>()) }
@@ -50,10 +51,10 @@ import com.hinz.ideamap.render.MindMapActivity
     }
     if(selected==null) { Text("Review and save your transcript first."); OutlinedButton(onClick=onReview){Text("Go to transcript")} }
     if(row?.attemptedAt==null && row?.state!="QUEUED") {
-        PreviewScanControl(model.label.substringBefore(" · "),app.models.ready(model),row!=null,
+        PreviewScanControl(scanLabel,app.models.ready(model),row!=null,
             enabled && !action.busy && selected!=null,
             onScan={CleanupController(app).start(session.id,model.id,redaction=true)},onModels=onModels)
-        Text("Privacy scan: ${model.label.substringBefore(" · ")}. Review before sending.",style=MaterialTheme.typography.bodySmall)
+        Text("Privacy scan: $scanLabel. Review before sending.",style=MaterialTheme.typography.bodySmall)
     }
     if(!app.models.ready(model) && row?.attemptedAt!=null && row.state!="SUCCEEDED") OutlinedButton(onClick=onModels){Text("Set up local model")}
     if(action.id==session.id)action.message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
@@ -159,6 +160,11 @@ import com.hinz.ideamap.render.MindMapActivity
         if(modelReady) {
             Button(enabled=enabled,onClick=onScan){Text(if(rebuild)"Rebuild preview from selected transcript" else "Prepare private preview")}
         } else {
+            if (modelLabel == ModelCatalog.gguf.label) {
+                Text("Link your existing GGUF file or download Qwen3 4B in Local models before scanning.")
+                Button(enabled=enabled,onClick=onModels){Text("Set up GGUF")}
+                return@Column
+            }
             Text("$modelLabel is not installed, or its download is incomplete. Download it before scanning this note.")
             Button(enabled=enabled,onClick=onModels){Text("Download selected privacy model")}
         }

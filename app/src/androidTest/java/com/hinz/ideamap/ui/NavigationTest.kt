@@ -155,7 +155,10 @@ class NavigationTest {
                 scrollTo(initialLabel);waitFor(initialLabel)
                 scrollTo("Preview status: scan_failed")
                 scrollTo("Settings");click("Settings");click("Manage local models")
-                scrollTo("Select for privacy scan");click("Select for privacy scan")
+                val smallModel = com.hinz.ideamap.models.ModelCatalog.small
+                val selectSmall = "Select ${smallModel.label} for privacy scan"
+                scrollTo(selectSmall)
+                click(selectSmall)
                 assertEquals(com.hinz.ideamap.models.ModelCatalog.small.id,prefs.getString(com.hinz.ideamap.models.ModelCatalog.privacyPreference,null))
                 scrollTo("← Back");click("← Back");click("← Back")
                 waitFor(name)

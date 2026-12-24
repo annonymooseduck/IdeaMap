@@ -47,6 +47,27 @@ class ModelStoreTest {
         assertThrows(IllegalStateException::class.java){store.verify(model)}
         store.remove(model);assertFalse(store.ready(model))
     }
+    @Test fun linkedGgufIsReadyWithoutASecondCopy() {
+        var grant = true
+        val store = ModelStore(temp.root) { grant }
+        assertTrue(store.ready(ModelCatalog.gguf))
+        assertFalse(store.managedReady(ModelCatalog.gguf))
+        assertFalse(store.directory(ModelCatalog.gguf).exists())
+        assertFalse(store.ready(ModelCatalog.large))
+        grant = false
+        assertFalse(store.ready(ModelCatalog.gguf))
+    }
+
+    @Test fun ggufDefaultsPreserveExplicitLiteRtSelections() {
+        assertEquals(ModelCatalog.gguf, ModelCatalog.cleanupModel(null))
+        assertEquals(ModelCatalog.gguf, ModelCatalog.privacyModel(null))
+        assertEquals(ModelCatalog.gguf, ModelCatalog.get(ModelCatalog.gguf.id))
+        for (model in listOf(ModelCatalog.small, ModelCatalog.large)) {
+            assertEquals(model, ModelCatalog.cleanupModel(model.id))
+            assertEquals(model, ModelCatalog.privacyModel(model.id))
+        }
+    }
+
     @Test fun httpFailureCannotInstall(){
         val model=LocalModel("test","Test",listOf(entry()));val store=ModelStore(temp.root)
         server.enqueue(MockResponse().setResponseCode(503))

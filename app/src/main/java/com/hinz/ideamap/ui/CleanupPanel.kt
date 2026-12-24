@@ -26,7 +26,8 @@ import android.os.PersistableBundle
     var advanced by rememberSaveable(session.id) { mutableStateOf(false) }
     var savedExpanded by rememberSaveable(session.id) { mutableStateOf(false) }
     var compare by rememberSaveable(session.id) { mutableStateOf(false) }
-    val model=ModelCatalog.cleanup.find{it.id==app.getSharedPreferences("local-models",0).getString("cleanup",ModelCatalog.small.id)}?:ModelCatalog.small
+    val model = ModelCatalog.cleanupModel(app.getSharedPreferences("local-models", 0)
+        .getString(ModelCatalog.cleanupPreference, null))
     var showRejected by remember(session.id){mutableStateOf(false)}
     var reportParts by remember(session.id){mutableStateOf<List<String>>(emptyList())}
     var nextPart by remember(session.id){mutableIntStateOf(0)}

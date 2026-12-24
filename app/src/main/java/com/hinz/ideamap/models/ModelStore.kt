@@ -7,14 +7,22 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /** Only verified, atomically renamed files can become usable. No note data enters this API. */
-class ModelStore(private val root: File, private val externalPrivacyReady: () -> Boolean = { false }) {
+class ModelStore(private val root: File, private val externalGgufReady: () -> Boolean = { false }) {
     fun directory(model: LocalModel) = File(root, model.id)
-    fun ready(model: LocalModel): Boolean = if (model == ModelCatalog.ggufPrivacy) externalPrivacyReady() else File(directory(model), "verified").isFile && model.files.all {
-        File(directory(model), it.name).length() == it.bytes
-    }
+
+    fun managedReady(model: LocalModel): Boolean =
+        model.files.isNotEmpty() && File(directory(model), "verified").isFile && model.files.all {
+            val file = File(directory(model), it.name)
+            file.isFile && file.length() == it.bytes
+        }
+
+    fun linkedGgufReady(): Boolean = externalGgufReady()
+
+    fun ready(model: LocalModel): Boolean =
+        managedReady(model) || (model == ModelCatalog.gguf && linkedGgufReady())
+
     fun verify(model: LocalModel): File {
-        require(model != ModelCatalog.ggufPrivacy) { "Verify GGUF through its document descriptor." }
-        check(ready(model) && model.files.all { valid(File(directory(model), it.name), it) }) {
+        check(managedReady(model) && model.files.all { valid(File(directory(model), it.name), it) }) {
             "Download this model in Local models before processing. If it is damaged, remove and download it again."
         }
         return directory(model)
