@@ -19,7 +19,9 @@ object ModelCatalog {
     // Kept only so owners can remove a previously downloaded trial.
     val retiredTrial = LocalModel("qwen3.5-2b-int8-f24013b", "Qwen3.5 2B · retired", emptyList())
     val cleanup = listOf(small, large)
-    val privacy = listOf(large, small)
+    val ggufPrivacy = LocalModel("qwen3-4b-gguf-q4km", "Qwen3 4B GGUF", emptyList(), 3584L*1024*1024)
+    val privacy = if (com.hinz.ideamap.BuildConfig.GGUF_PROBE && com.hinz.ideamap.BuildConfig.DEBUG)
+        listOf(large, small, ggufPrivacy) else listOf(large, small)
     const val privacyPreference = "privacy-scan"
     fun privacyModel(id: String?) = privacy.firstOrNull { it.id == id } ?: large
     val all = listOf(speech) + cleanup

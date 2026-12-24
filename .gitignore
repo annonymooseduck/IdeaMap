@@ -21,3 +21,5 @@ keystore.properties
 app/libs/*.aar
 app/src/main/assets/whisper-base/
 *.part
+app/src/main/cpp/third_party/
+app/.cxx/

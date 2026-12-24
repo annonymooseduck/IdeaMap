@@ -40,7 +40,10 @@ class CleanupService:Service() {
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
         if(intent?.action=="STOP"){stopped=true;if(job==null)stopSelf();else CleanupBus.state.value=CleanupBus.state.value.copy(message="Stopping cleanup… Raw transcript is kept.");return START_NOT_STICKY}
         if(job!=null)return START_NOT_STICKY
-        val id=intent?.getStringExtra("session");val model=ModelCatalog.cleanup.find{it.id==intent?.getStringExtra("model")}
+        val id=intent?.getStringExtra("session")
+        val candidates = if (intent?.getBooleanExtra("redaction",false)==true && !intent.getBooleanExtra("synthetic",false))
+            ModelCatalog.privacy else ModelCatalog.cleanup
+        val model=candidates.find{it.id==intent?.getStringExtra("model")}
         if(id==null || model==null || CaptureBus.state.value.phase!=CapturePhase.IDLE || TranscriptionBus.state.value.busy){finalMessage="Cannot start local cleanup. Try this recording again.";stopSelf();return START_NOT_STICKY}
         try {
             startForeground(5,notification("Loading cleanup model…"),if(Build.VERSION.SDK_INT>=35)ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -66,8 +69,7 @@ class CleanupService:Service() {
             val chunks=if(sentenceTrial)SentenceSections.split(raw) else CleanupRules.chunks(raw,if(model==ModelCatalog.large)200 else 500)
             result=CleanupResult(id,"RUNNING",model.id,raw,totalChunks=chunks.size,batteryStart=battery(),backend="Not initialized",sectionMode=if(sentenceTrial)SentenceSections.mode else "Standard")
             app.cleanup.save(result)
-            val memory=ActivityManager.MemoryInfo();getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
-            check(!memory.lowMemory && memory.availMem>=model.minimumRam){"Not enough available RAM for this cleanup model. Choose the smaller model or use raw transcript."}
+            checkCleanupMemory(model, "cleanup")
             val path=app.models.verify(model)
             check(!stopped){"Cleanup stopped. Raw transcript is kept."}
             LocalCleanupEngine(File(path,"model.litertlm").absolutePath, cacheDir.absolutePath,
@@ -115,11 +117,28 @@ class CleanupService:Service() {
             dispatcher.close()
         }
     }
+    private fun checkCleanupMemory(model:LocalModel, operation:String) {
+        val memory=ActivityManager.MemoryInfo()
+        getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        val required=CleanupMemoryPolicy.requiredBytes(
+            model.minimumRam, model==ModelCatalog.large, Build.MODEL, memory.totalMem)
+        val reason=CleanupMemoryPolicy.failure(memory.lowMemory, memory.availMem, required)
+        check(reason==null) { "Cannot start $operation. $reason Choose a smaller model or retry when memory is available." }
+    }
     private suspend fun runRedaction(id:String,model:LocalModel,lock:PowerManager.WakeLock) {
         val app=application as IdeaMapApp
         val draft=app.redactions.begin(id,model.id)
-        val memory=ActivityManager.MemoryInfo();getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
-        check(!memory.lowMemory && memory.availMem>=model.minimumRam){"Not enough available RAM for the name scan. Choose a smaller local model."}
+        checkCleanupMemory(model, "name scan")
+        if (model == ModelCatalog.ggufPrivacy) {
+            val entities = com.hinz.ideamap.redaction.GgufPrivacy.scan(app, draft.preview, { stopped }) { message ->
+                CleanupBus.state.value = CleanupState(id, message)
+                if (!destroyed) getSystemService(NotificationManager::class.java).notify(5, notification(message))
+                lock.acquire(10*60_000L)
+            }
+            check(!stopped) { "Name scan stopped. Nothing was sent." }
+            app.redactions.complete(draft, entities)
+            return
+        }
         val path=app.models.verify(model)
         val entities=mutableListOf<com.hinz.ideamap.redaction.EntityMention>()
         check(!stopped)
@@ -149,8 +168,7 @@ class CleanupService:Service() {
         val app=application as IdeaMapApp
         val version=packageManager.getPackageInfo(packageName,0).versionName
         saveDiagnostic("IdeaMap prompt delivery test · $version\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE}\nModel: ${model.id}; LiteRT-LM 0.18.1; max output tokens: 800; thinking disabled\nSuite: ${PromptDeliveryDiagnostic.suite}\nRun started: ${java.time.Instant.now()}\nRUNNING — a missing final status means interrupted.\nNative rendering uses a separate inspection conversation; generation uses a fresh conversation with identical configuration. Rendering errors are reported and do not skip generation. Rendered text is diagnostic API output, not a token/KV-cache capture.\n")
-        val memory=ActivityManager.MemoryInfo();getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
-        check(!memory.lowMemory && memory.availMem>=model.minimumRam){"Not enough available RAM for synthetic cleanup test."}
+        checkCleanupMemory(model, "synthetic cleanup test")
         val path=app.models.verify(model)
         check(!stopped){"Synthetic test stopped."}
         LocalCleanupEngine(File(path,"model.litertlm").absolutePath, cacheDir.absolutePath,
