@@ -13,7 +13,7 @@ endif()
 set(LLAMA_DIR "${DEPS}/llama/llama.cpp-64812a72bed8cc8b4c7430771c0d69cac7f813ad")
 set(CL_DIR "${DEPS}/opencl/OpenCL-Headers-2024.10.24")
 if(NOT EXISTS "${LLAMA_DIR}/CMakeLists.txt" OR NOT EXISTS "${CL_DIR}/CL/cl.h")
-    message(FATAL_ERROR "Run python tools/fetch_gguf_deps.py before enabling the GGUF probe.")
+    message(FATAL_ERROR "Run python tools/fetch_gguf_deps.py before building IdeaMap.")
 endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/make_opencl_stub.py"

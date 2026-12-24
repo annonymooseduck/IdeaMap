@@ -39,3 +39,11 @@ converted artifacts; upstream model notices are retained in assets/licenses/Qwen
 Sources: https://huggingface.co/Qwen/Qwen3-1.7B and https://huggingface.co/Qwen/Qwen3-4B.
 Exact artifact revisions, filenames, sizes and SHA-256 checksums are in ModelCatalog.kt.
 No cleanup weights are downloaded on the build laptop or committed to Git.
+
+## Local GGUF inference (0.12.0)
+
+The native runtime uses llama.cpp (MIT) and Khronos OpenCL headers (Apache-2.0).
+Sources and archive hashes are pinned in tools/fetch_gguf_deps.py. The APK includes
+their license texts under assets/licenses. The device supplies the OpenCL driver.
+The separately downloaded [Qwen3 4B GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF)
+is covered by the Qwen3 Apache-2.0 license included in assets/licenses.

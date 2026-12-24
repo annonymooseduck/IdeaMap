@@ -10,25 +10,23 @@ android {
     System.getenv("IDEAMAP_DEBUG_KEYSTORE")?.let {
         signingConfigs.getByName("debug").storeFile = file(it)
     }
-    if (ggufProbe) ndkVersion = "27.2.12479018"
+    ndkVersion = "27.2.12479018"
     compileSdk = 36
     defaultConfig {
         applicationId = "com.hinz.ideamap"
         minSdk = 29
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 36
-        versionCode = 59
-        versionName = if (ggufProbe) "0.11.6-privacy" else "0.11.6"
+        versionCode = 60
+        versionName = "0.12.0"
         buildConfigField("boolean", "GGUF_PROBE", ggufProbe.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         javaCompileOptions { annotationProcessorOptions { arguments["room.schemaLocation"] = "$projectDir/schemas" } }
     }
     buildFeatures { compose = true; buildConfig = true }
-    if (ggufProbe) {
-        externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
-        defaultConfig { externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static"; targets += "ideamap_gguf" } } }
-        packaging { jniLibs.excludes += "**/libOpenCL.so" }
-    }
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
+    defaultConfig { externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static"; targets += "ideamap_gguf" } } }
+    packaging { jniLibs.excludes += "**/libOpenCL.so" }
     androidResources { ignoreAssetsPattern = "!.svn:!.git:!whisper-base" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
