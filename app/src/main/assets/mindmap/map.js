@@ -49,7 +49,7 @@
     if (open) showDetails(true);
     el('node-label').textContent = node.label;
     el('node-detail').textContent = node.detail || '';
-    const canPlay = (model.audioNodes || []).includes(node.id) && window.IdeaMapAudio;
+    const canPlay = (model.audioNodes || []).includes(node.id) && groundedNode(model, node) && window.IdeaMapAudio;
     el('play-source').hidden = !canPlay;
     el('play-source').onclick = () => { if (canPlay) window.IdeaMapAudio.play(node.id); };
     el('audio-note').textContent = canPlay ? 'Play matched source audio. Timing is approximate.' : model.hasRecording ? 'No unique audio match for this quote. The full recording is available in the Audio tab.' : '';
