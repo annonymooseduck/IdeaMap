@@ -1,6 +1,12 @@
 # IdeaMap
 
-Speak a thought now; turn it into a structured map later.
+Speak a thought now and turn it into a structured map later.
+
+**0.12.0** uses Qwen3 4B GGUF by default for local cleanup and privacy scans.
+Existing explicit selections are preserved. In Settings → Manage local models,
+link a verified Qwen3-4B-Q4_K_M.gguf from Downloads/Models or download the pinned
+model once. One copy serves both tasks. LiteRT remains selectable separately for each.
+Review the exact outgoing text before sharing. See [migration notes](docs/V0.12.0.md).
 
 **0.9.11** replaces a faint disabled preview button with a clear missing-model
 explanation and **Download selected privacy model** action. Installed models show
@@ -158,12 +164,13 @@ sequential. Reported processing time, sampled PSS and battery percentages are ap
 
 ## Build and install
 
-A security-patched JDK 21 (Temurin 21.0.13.1+2 or a later vendor-confirmed fixed build), Python 3.11+, Android SDK Platform 36, Build Tools 35.0.0 and Platform Tools.
+A security-patched JDK 21 (Temurin 21.0.13.1+2 or a later vendor-confirmed fixed build), Python 3.11+, Android SDK Platform 36, Build Tools 35.0.0, Platform Tools, NDK 27.2.12479018 and CMake 3.22.1.
 Set your SDK in untracked local.properties, or open the project in Android Studio.
 
 ```powershell
 $env:JAVA_HOME = 'C:\Path\To\jdk-21'
 python tools/fetch_stt.py
+python tools/fetch_gguf_deps.py
 .\gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -171,7 +178,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 Install over the existing app using the same signing key; do not uninstall to update.
 Pinned Gradle 8.13, AGP 8.13.2, Kotlin 2.3.21, Compose BOM 2025.12.00, Room 2.8.5,
 Retrofit 2.11.0 and OkHttp 4.12.0. Minimum API 29, compile/target 36, arm64-v8a only.
-The build fetch script now downloads only the sherpa runtime AAR. ModelCatalog pins phone downloads by revision, size and SHA-256; model weights are excluded from the APK. LiteRT-LM 0.18.1 is the cleanup runtime. Its Kotlin 2.4 stdlib metadata requires kotlin-metadata-jvm 2.4.0 on the Room annotation processor classpath. No API key is
+The build scripts fetch the sherpa runtime AAR and pinned GGUF native sources. ModelCatalog pins phone downloads by revision, size and SHA-256; model weights are excluded from the APK. LiteRT-LM 0.18.1 remains available for both tasks. Its Kotlin 2.4 stdlib metadata requires kotlin-metadata-jvm 2.4.0 on the Room annotation processor classpath. No API key is
 required to build. Host network tests use a local mock server and fake keys.
 
 `./gradlew connectedDebugAndroidTest` runs Room migration and isolated Keystore tests

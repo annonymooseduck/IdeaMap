@@ -13,7 +13,7 @@ python tools/fetch_gguf_deps.py
 
 The fetch script downloads pinned llama.cpp and Khronos OpenCL header archives and checks their SHA-256 hashes. Extracted sources are ignored by Git. Set `IDEAMAP_GGUF_DEPS` to an existing directory with the same `llama` and `opencl` subdirectories to reuse an extracted copy.
 
-Normal builds omit the native benchmark. The OpenCL library built during linking is excluded from the APK so Android can use the device library. GPU availability depends on the phone and its OpenCL support.
+Starting in v0.12.0, all builds include the native runtime. Only debug builds with the probe flag expose the benchmark screen. The OpenCL library built during linking is excluded from the APK so Android can use the device library. GPU availability depends on the phone and its OpenCL support.
 
 ## Run
 
