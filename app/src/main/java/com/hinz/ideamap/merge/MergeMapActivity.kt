@@ -175,8 +175,7 @@ private fun MergeMapScreen(app: IdeaMapApp, state: MergeMapModel, close: () -> U
                         val cleanup = cleanups.firstOrNull { it.sessionId == selected.id }
                         val transcript = runCatching { SelectedTranscript.text(selected.rawTranscript, cleanup) }.getOrNull()
                         val draft = drafts.firstOrNull { it.sessionId == selected.id }
-                        val model = ModelCatalog.privacyModel(app.getSharedPreferences("local-models", 0)
-                            .getString(ModelCatalog.privacyPreference, null))
+                        val model = ModelCatalog.gguf
                         when {
                             transcript == null -> Text("Open this recording’s Transcript tab and save the text you want to use.")
                             draft?.source == transcript && draft.state in listOf("PREVIEW", "SUCCEEDED") -> {
@@ -193,7 +192,7 @@ private fun MergeMapScreen(app: IdeaMapApp, state: MergeMapModel, close: () -> U
                                 if (!local.busy && local.id == null && draft?.error == null)
                                     local.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                                 if (local.id == selected.id && local.busy) Text("Privacy scan in progress…")
-                                else if (!app.models.ready(model)) Text("Install the selected privacy model in IdeaMap’s Local models settings.")
+                                else if (!app.models.ready(model)) Text("Link or download Qwen3 4B GGUF in IdeaMap’s Local models settings.")
                                 else Button(onClick = { CleanupController(app).start(selected.id, model.id, redaction = true) },
                                     enabled = canScan && !state.busy) { Text("Scan for private details") }
                             }

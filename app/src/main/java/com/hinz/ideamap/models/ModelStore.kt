@@ -13,7 +13,7 @@ class ModelStore(
     appCache: File? = null,
     private val externalGgufReady: () -> Boolean = { false },
 ) {
-    private val liteRtCache = appCache?.let(::LiteRtCache)
+    private val retiredModels = RetiredModelStorage(root, appCache)
 
     fun directory(model: LocalModel) = File(root, model.id)
 
@@ -36,29 +36,11 @@ class ModelStore(
     }
     fun managedModelBytes(model: LocalModel): Long = directoryBytes(managedPath(model))
 
-    fun modelCacheBytes(model: LocalModel): Long =
-        if (isLiteRtModel(model)) liteRtCache?.modelBytes(model) ?: 0L else 0L
+    fun retiredModelBytes(): Long = retiredModels.bytes()
 
-    fun legacyLiteRtCacheBytes(): Long = liteRtCache?.legacyBytes() ?: 0L
+    fun removeRetiredModelFiles() = retiredModels.remove()
 
-    fun clearModelCache(model: LocalModel) {
-        if (isLiteRtModel(model)) withCacheAccess(model) { liteRtCache?.clearModel(model) }
-    }
-
-    fun clearLegacyLiteRtCache() {
-        liteRtCache?.let { cache -> cache.exclusive(cache::clearLegacy) }
-    }
-
-    /** Keep the cache reserved from before initialization until after the engine closes. */
-    internal inline fun <T> withLiteRtModel(model: LocalModel, action: (File) -> T): T {
-        val cache = checkNotNull(liteRtCache) { "LiteRT cache storage is unavailable." }
-        return cache.exclusive { action(cache.prepare(model)) }
-    }
-
-    fun remove(model: LocalModel) = withCacheAccess(model) {
-        if (isLiteRtModel(model)) liteRtCache?.clearModel(model)
-        deleteModelFiles(managedPath(model))
-    }
+    fun remove(model: LocalModel) = deleteModelFiles(managedPath(model))
 
     private fun managedPath(model: LocalModel): File {
         val path = directory(model)
@@ -67,16 +49,7 @@ class ModelStore(
         return path
     }
 
-    private inline fun <T> withCacheAccess(model: LocalModel, action: () -> T): T {
-        val cache = liteRtCache
-        return if (cache != null && isLiteRtModel(model)) cache.exclusive(action) else action()
-    }
-
     fun install(model: LocalModel, client: OkHttpClient, cancelled: () -> Boolean, progress: (Long) -> Unit) {
-        withCacheAccess(model) { installFiles(model, client, cancelled, progress) }
-    }
-
-    private fun installFiles(model: LocalModel, client: OkHttpClient, cancelled: () -> Boolean, progress: (Long) -> Unit) {
         val dir = directory(model); check(dir.isDirectory || dir.mkdirs()) { "Cannot create model storage." }
         File(dir, "verified").delete()
         var completed = 0L

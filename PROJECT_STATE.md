@@ -5,8 +5,9 @@
 - [Private repository](https://github.com/annonymooseduck/IdeaMap) · Android project at the checkout root (`.`), module `app/`. Use `git rev-parse --show-toplevel` to resolve its local path. See [project instructions](AGENTS.md).
 - [v0.12.0](https://github.com/annonymooseduck/IdeaMap/tree/v0.12.0) · build **60** · `com.hinz.ideamap` · Android 10+ arm64. Version source is `app/build.gradle.kts`.
 - Feature branch `gguf-empty-privacy-retry` adds the people-only recheck after a valid empty GGUF result. It is based on `main` at `884efb1`. The `v0.12.0` tag points to `3882c03`. The earlier [audio fix](https://github.com/annonymooseduck/IdeaMap/commit/3cd9abb) remains on `main` under Unreleased.
-- The phone was updated in place to the matching-signer unreleased debug APK using version code 60. Both cleanup and privacy use the linked `Downloads/Models/Qwen3-4B-Q4_K_M.gguf`. LiteRT remains selectable.
-- Branch `litert-model-storage` builds on `gguf-empty-privacy-retry` at `5f7816d`. Local models now shows actual managed file and LiteRT cache sizes, with confirmed actions to clear a model’s cache, remove a download, or clear recognized legacy shared XNNPACK files.
+- The previously installed build 60 uses the linked `Downloads/Models/Qwen3-4B-Q4_K_M.gguf` for both cleanup and privacy. That build still offered LiteRT.
+- Branch `gguf-only-models` is based on `litert-model-storage` at `c266608`. Local models offers Whisper and Qwen3 4B GGUF. Existing cleanup and privacy choices resolve to GGUF without changing its document grant. Older downloads and recognized caches can be removed with one confirmed action when present.
+- Phone deployment is on hold at the owner’s request. Wait for the owner to request the in-place update and confirm the phone is connected and idle before installing.
 
 ## What works
 
@@ -14,6 +15,7 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 
 ## Evidence and limits
 
+- The GGUF-only branch passed debug lint, both debug APK builds, and 237 of 238 discovered unit tests. Windows skipped the symbolic-link fixture. The app APK contains Whisper and GGUF libraries and no LiteRT code or library. All six native libraries passed 16 KiB alignment. Device installation and runtime verification of this build are pending.
 - Near-gate privacy startup on SM-S948B / Android 17, build 60: one cold Qwen3 4B GGUF session loaded with 3,351 MiB available, 279 MiB above the 3,072 MiB gate. Startup took 10.96 s including verification, with 8.71 s for model load. An earlier preflight at 2,656 MiB blocked loading. No manual RAM clearing or artificial memory pressure was used.
 - During the admitted privacy run, sampled peak app PSS was 3,852 MiB, minimum available RAM was 950 MiB, and Android reported no low-memory signal. The 12-section fictional transcript completed in 62.79 s and matched all 12 expected names, with eight additional spans.
 - Monitoring for the 3,072–3,584 MiB window was stopped before the synthetic cleanup test launched. Near-gate cleanup startup and memory use remain unmeasured. The privacy result is a single observation, with repeatability closer to the gate still open.
@@ -25,13 +27,13 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 - [Build 60](docs/V0.12.0.md) passed 237 unit tests, debug and release builds, and 16 KiB alignment for all seven packaged native libraries. The release manifest excluded the diagnostic activity. Both offline map suites passed for the audio fix. The device test used synthetic input and a linked model. Database, WAL, recording and managed model checksums matched afterward.
 - On SM-S948B / Android 17, privacy started with 4,243 MiB available and took 31.75 s for five sections including load. Cleanup started with 5,820 MiB and took 2.02 s to verify, 8.04 s to load and 33.34 s to process seven sections on GPU. Peak app PSS was 3,927 MiB and minimum system availability was 2,474 MiB. No manual RAM clearing or low-memory signal.
 - [Build 59 comparison](docs/GGUF_PRIVACY_59.md) ran 22 fictional tasks once per GPU engine. GGUF vs LiteRT 4B peaked at 3.83 vs 5.09 GiB PSS (24.7% lower), loaded in 8.98 vs 15.39 s and had median warm scans of 3.37 vs 3.95 s. Both found 25/25 expected entities. GGUF also hid “checklist”, LiteRT hid six extra spans. Starting RAM differed. PSS can miss GPU memory and brief peaks. PocketPal was never measured.
-- `CleanupMemoryPolicy.kt` checks available RAM before loading. On SM-S948B with at least 10 GiB total, GGUF requires 3,072 MiB and LiteRT 4B requires 3,584 MiB. Elsewhere the respective defaults are 3,584 and 5,500 MiB. Android low memory blocks startup. These checks do not cap allocation. The 3,072 MiB boundary has unit coverage only.
+- `CleanupMemoryPolicy.kt` checks available RAM before loading GGUF. On SM-S948B with at least 10 GiB total, it requires 3,072 MiB. The default elsewhere is 3,584 MiB. Android low memory blocks startup. The 3,072 MiB boundary has unit coverage only.
 - Early GGUF loading failed on both backends. The original error was suppressed, so the root cause is unknown. Reading the seekable provider stream directly succeeded. [Early structured scans](docs/GGUF_BENCHMARK.md) yielded strict JSON in just 1/3 cases and zero usable matches out of seven despite good direct redaction. Keep constrained generation, normalization and source validation. Review remains essential.
 
 ## Suggested next work, in priority order
 
 1. **If near-gate testing resumes, measure repeatability** before considering any lower threshold. Repeat privacy on longer fictional transcripts and run the deferred cleanup test if the phone naturally enters the test window. Record misses, over-redaction, corrections, numbers and negations. Test cancellation and reload.
-2. **Verify model storage controls on Android.** Use the isolated-device case in [testing](TESTING.md) to check cache growth, model-specific removal, legacy cleanup and GGUF access after an upgrade.
-3. **Expand device coverage.** Verify the separate managed GGUF download, lost document access, GPU failure and LiteRT fallback. Test upgrade paths and 16 KiB compatibility on more devices. The full saved-session workflow was outside the build 60 synthetic run.
+2. **Verify retired model storage on Android.** Use the isolated-device case in [testing](TESTING.md) to check that only known retired files are removed after confirmation and the linked GGUF stays available.
+3. **Expand device coverage.** Verify the separate managed GGUF download, lost document access and GPU-to-CPU fallback. Test upgrade paths and 16 KiB compatibility on more devices. The full saved-session workflow was outside the build 60 synthetic run.
 
 The retry feature is complete locally. The near-gate privacy result is recorded above. Cleanup monitoring has ended.

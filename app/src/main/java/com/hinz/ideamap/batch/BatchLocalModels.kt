@@ -13,10 +13,6 @@ internal class BatchLocalModels(
     private val transcriber: TranscriptionController,
     private val scanner: CleanupController,
 ) {
-    val privacyModel get() = ModelCatalog.privacyModel(
-        app.getSharedPreferences("local-models", 0).getString(ModelCatalog.privacyPreference, null)
-    )
-
     suspend fun stage(id: String): BatchStage? {
         val session = app.repository.get(id) ?: return null
         return batchStage(session, app.cleanup.get(id), app.redactions.dao.get(id))
@@ -31,8 +27,8 @@ internal class BatchLocalModels(
                     error(stopped.error ?: "Transcription could not start. Try this recording again.")
             }
             BatchStep.SCAN -> {
-                val model = privacyModel
-                check(app.models.ready(model)) { "Download the selected privacy model in Local models first." }
+                val model = ModelCatalog.gguf
+                check(app.models.ready(model)) { "Link or download Qwen3 4B GGUF in Local models first." }
                 scanner.start(id, model.id, redaction = true)
                 val stopped = CleanupBus.state.first { !it.busy || it.id != id }
                 if (stage(id) != BatchStage.REVIEW_PREVIEW)

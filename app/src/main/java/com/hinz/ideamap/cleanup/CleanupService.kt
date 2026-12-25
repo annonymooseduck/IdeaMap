@@ -24,6 +24,10 @@ object CleanupBus {val state=MutableStateFlow(CleanupState())}
 class CleanupController(private val context:Context) {
     fun start(id:String,model:String,synthetic:Boolean=false,redaction:Boolean=false) {
         if(CleanupBus.state.value.busy || TranscriptionBus.state.value.busy || CaptureBus.state.value.phase!=CapturePhase.IDLE || DownloadBus.state.value.busy)return
+        if (model != ModelCatalog.gguf.id) {
+            CleanupBus.state.value = CleanupState(message = "This model is no longer supported. Use Qwen3 4B GGUF in Local models.")
+            return
+        }
         CleanupBus.state.value=CleanupState(id,"Loading cleanup model… Stop takes effect after model initialization.")
         try{ContextCompat.startForegroundService(context,Intent(context,CleanupService::class.java).putExtra("session",id).putExtra("model",model).putExtra("synthetic",synthetic).putExtra("redaction",redaction))}
         catch(_:Exception){CleanupBus.state.value=CleanupState(message="Cannot start local cleanup. Your transcript is kept.")}
@@ -44,18 +48,15 @@ class CleanupService:Service() {
         if(intent?.action=="STOP"){stopped=true;if(job==null)stopSelf();else CleanupBus.state.value=CleanupBus.state.value.copy(message="Stopping cleanup… Raw transcript is kept.");return START_NOT_STICKY}
         if(job!=null)return START_NOT_STICKY
         val id=intent?.getStringExtra("session")
-        val candidates = if (intent?.getBooleanExtra("redaction",false)==true && !intent.getBooleanExtra("synthetic",false))
-            ModelCatalog.privacy else ModelCatalog.cleanup
-        val model=candidates.find{it.id==intent?.getStringExtra("model")}
-        if(id==null || model==null || CaptureBus.state.value.phase!=CapturePhase.IDLE || TranscriptionBus.state.value.busy){finalMessage="Cannot start local cleanup. Try this recording again.";stopSelf();return START_NOT_STICKY}
+        if(id==null || intent.getStringExtra("model")!=ModelCatalog.gguf.id || CaptureBus.state.value.phase!=CapturePhase.IDLE || TranscriptionBus.state.value.busy){finalMessage="Cannot start local cleanup. Try this recording again.";stopSelf();return START_NOT_STICKY}
         try {
             startForeground(5,notification("Loading cleanup model…"),if(Build.VERSION.SDK_INT>=35)ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-            job=scope.launch{process(id,model,intent.getBooleanExtra("synthetic",false),intent.getBooleanExtra("redaction",false))}
+            job=scope.launch{process(id,intent.getBooleanExtra("synthetic",false),intent.getBooleanExtra("redaction",false))}
         }catch(_:Exception){finalMessage="Cannot start cleanup service. Raw transcript is kept.";stopSelf()}
         return START_NOT_STICKY
     }
     private fun battery()=getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf{it in 0..100}
-    private suspend fun process(id:String,model:LocalModel,synthetic:Boolean,redaction:Boolean){
+    private suspend fun process(id:String,synthetic:Boolean,redaction:Boolean){
         val app=application as IdeaMapApp;var result:CleanupResult?=null;var error:String?=null
         val started=SystemClock.elapsedRealtime()
         val lock=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"IdeaMap:Cleanup").apply{setReferenceCounted(false)}
@@ -69,19 +70,18 @@ class CleanupService:Service() {
         }
         try {
             lock.acquire(10*60_000L);app.ready.await()
-            if(synthetic){runSynthetic(model);return}
-            if(redaction){runRedaction(id,model,lock);return}
+            if(synthetic){runSynthetic();return}
+            if(redaction){runRedaction(id,lock);return}
             val session=checkNotNull(app.repository.get(id))
             check(session.transcriptionStatus==TranscriptionStatus.DONE){"Finish transcription before cleanup."}
             val raw=checkNotNull(session.rawTranscript)
             val sentenceTrial=getSharedPreferences("local-models",0).getBoolean("sentence-trial",false)
-            val contextSectionLimit = if (model == ModelCatalog.large || model == ModelCatalog.gguf) 200 else 500
-            val chunks=if(sentenceTrial)SentenceSections.split(raw) else CleanupRules.chunks(raw,contextSectionLimit)
-            result=CleanupResult(id,"RUNNING",model.id,raw,totalChunks=chunks.size,batteryStart=battery(),backend="Not initialized",sectionMode=if(sentenceTrial)SentenceSections.mode else "Standard")
+            val chunks=if(sentenceTrial)SentenceSections.split(raw) else CleanupRules.chunks(raw,200)
+            result=CleanupResult(id,"RUNNING",ModelCatalog.gguf.id,raw,totalChunks=chunks.size,batteryStart=battery(),backend="Not initialized",sectionMode=if(sentenceTrial)SentenceSections.mode else "Standard")
             app.cleanup.save(result)
-            checkCleanupMemory(model, "cleanup")
-            withCleanupEngine(app, model) { engine, backend, backendNote ->
-                result=checkNotNull(result).copy(backend=backend,backendNote=backendNote)
+            checkCleanupMemory("cleanup")
+            openCleanupEngine(app).use { engine ->
+                result=checkNotNull(result).copy(backend=engine.backend,backendNote=engine.backendNote)
                 app.cleanup.save(checkNotNull(result))
                 val text=mutableListOf<String>(); val warnings=mutableListOf<String>(); var edited=false
                 for((index,chunk) in chunks.withIndex()){
@@ -100,8 +100,8 @@ class CleanupService:Service() {
             }
             check(!stopped){"Cleanup stopped. Raw transcript is kept."}
             result=checkNotNull(result).copy(status=if(result?.reviewNotes==null)"DONE" else "REVIEW")
-        }catch(e:Exception){error=if(e is com.google.ai.edge.litertlm.LiteRtLmJniException) "Local cleanup failed. Try a smaller model or use raw transcript." else e.message?:"Cleanup failed. Raw transcript is kept."}
-        catch(_:OutOfMemoryError){error="Not enough memory. Use raw transcript or choose a smaller model."}
+        }catch(e:Exception){error=e.message?:"Cleanup failed. Raw transcript is kept."}
+        catch(_:OutOfMemoryError){error="Not enough memory. Use the raw transcript or retry when more memory is available."}
         catch(_:LinkageError){error="This phone could not load the cleanup runtime. Raw transcript is kept."}
         finally{
             monitor.cancelAndJoin()
@@ -123,77 +123,34 @@ class CleanupService:Service() {
             dispatcher.close()
         }
     }
-    private suspend inline fun withCleanupEngine(
-        app: IdeaMapApp,
-        model: LocalModel,
-        action: (CleanupEngine, String, String?) -> Unit,
-    ) {
-        if (model == ModelCatalog.gguf) {
-            val preferGpu = getSharedPreferences("local-models", MODE_PRIVATE).getBoolean("gpu", true)
-            val cancelled = { stopped }
-            // The native session owns another reference to this descriptor until it releases the model.
-            val engine = GgufPrivacy.openVerified(app, cancelled).use {
-                GgufCleanupEngine(GgufRuntime.open(it.fd, preferGpu, cancelled))
-            }
-            engine.use { action(it, it.backend, it.backendNote) }
-        } else {
-            withLiteRtEngine(app, model) { action(it, it.backend, it.backendNote) }
+    private suspend fun openCleanupEngine(app: IdeaMapApp): GgufCleanupEngine {
+        val preferGpu = getSharedPreferences("local-models", MODE_PRIVATE).getBoolean("gpu", true)
+        val cancelled = { stopped }
+        // The native session owns another reference to this descriptor until it releases the model.
+        return GgufPrivacy.openVerified(app, cancelled).use {
+            GgufCleanupEngine(GgufRuntime.open(it.fd, preferGpu, cancelled))
         }
     }
 
-    private inline fun withLiteRtEngine(
-        app: IdeaMapApp,
-        model: LocalModel,
-        stopMessage: String = "Cleanup stopped. Raw transcript is kept.",
-        action: (LocalCleanupEngine) -> Unit,
-    ) {
-        app.models.withLiteRtModel(model) { cache ->
-            val path = app.models.verify(model)
-            check(!stopped) { stopMessage }
-            LocalCleanupEngine(
-                File(path, "model.litertlm").absolutePath, cache.absolutePath,
-                if (model == ModelCatalog.large) 2048 else 4096,
-                getSharedPreferences("local-models", MODE_PRIVATE).getBoolean("gpu", true),
-            ).use(action)
-        }
-    }
-
-    private fun checkCleanupMemory(model:LocalModel, operation:String) {
+    private fun checkCleanupMemory(operation:String) {
         val memory=ActivityManager.MemoryInfo()
         getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
         val required=CleanupMemoryPolicy.requiredBytes(
-            model.minimumRam, model == ModelCatalog.large, Build.MODEL, memory.totalMem,
-            isGguf = model == ModelCatalog.gguf)
+            ModelCatalog.gguf.minimumRam, false, Build.MODEL, memory.totalMem, isGguf = true)
         val reason=CleanupMemoryPolicy.failure(memory.lowMemory, memory.availMem, required)
-        check(reason==null) { "Cannot start $operation. $reason Choose a smaller model or retry when memory is available." }
+        check(reason==null) { "Cannot start $operation. $reason Retry when more memory is available." }
     }
-    private suspend fun runRedaction(id:String,model:LocalModel,lock:PowerManager.WakeLock) {
+    private suspend fun runRedaction(id:String,lock:PowerManager.WakeLock) {
         val app=application as IdeaMapApp
-        val draft=app.redactions.begin(id,model.id)
-        checkCleanupMemory(model, "name scan")
-        if (model == ModelCatalog.gguf) {
-            val entities = GgufPrivacy.scan(app, draft.preview, { stopped }) { message ->
-                CleanupBus.state.value = CleanupState(id, message)
-                if (!destroyed) getSystemService(NotificationManager::class.java).notify(5, notification(message))
-                lock.acquire(10*60_000L)
-            }
-            check(!stopped) { "Name scan stopped. Nothing was sent." }
-            app.redactions.complete(draft, entities)
-            return
+        val draft=app.redactions.begin(id,ModelCatalog.gguf.id)
+        checkCleanupMemory("name scan")
+        val entities = GgufPrivacy.scan(app, draft.preview, { stopped }) { message ->
+            CleanupBus.state.value = CleanupState(id, message)
+            if (!destroyed) getSystemService(NotificationManager::class.java).notify(5, notification(message))
+            lock.acquire(10*60_000L)
         }
-        val entities=mutableListOf<com.hinz.ideamap.redaction.EntityMention>()
-        withLiteRtEngine(app, model, "Name scan stopped. Nothing was sent.") { engine ->
-            entities += com.hinz.ideamap.redaction.LocalNameScan.run(draft.preview, cancelled={stopped}, progress={ message ->
-                CleanupBus.state.value=CleanupState(id,message)
-                if(!destroyed)getSystemService(NotificationManager::class.java).notify(5,notification(message))
-                lock.acquire(10*60_000L)
-            }) { chunk, repair ->
-                val prompt = (if(repair) com.hinz.ideamap.redaction.LocalNameScan.repairInstruction + "\n\n" else "") + "Transcript data:\n" + chunk
-                engine.generate(chunk,{stopped},systemPrompt=com.hinz.ideamap.redaction.RedactionRules.nerPrompt,userPrompt=prompt)
-            }
-        }
-        check(!stopped)
-        app.redactions.complete(draft,entities)
+        check(!stopped) { "Name scan stopped. Nothing was sent." }
+        app.redactions.complete(draft, entities)
     }
     private var diagnosticText=""
     private fun saveDiagnostic(text:String){
@@ -202,41 +159,24 @@ class CleanupService:Service() {
         val stream=file.startWrite()
         try{stream.write(text.toByteArray(Charsets.UTF_8));file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
     }
-    private suspend fun runSynthetic(model:LocalModel){
+    private suspend fun runSynthetic(){
         val app=application as IdeaMapApp
         val version=packageManager.getPackageInfo(packageName,0).versionName
-        val gguf = model == ModelCatalog.gguf
-        val runtimeInfo = if (gguf) "GGUF, max output tokens: 512" else "LiteRT-LM 0.18.1, max output tokens: 800"
-        val renderingInfo = if (gguf) "GGUF sends the rendered prompt shown below directly to the tokenizer."
-            else "Native rendering uses a separate inspection conversation. Generation uses a fresh conversation with identical configuration. Rendering errors are reported and do not skip generation."
-        saveDiagnostic("IdeaMap prompt delivery test - $version\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\nModel: ${model.id}, $runtimeInfo, thinking disabled\nSuite: ${PromptDeliveryDiagnostic.suite}\nRun started: ${java.time.Instant.now()}\nRUNNING\n$renderingInfo\n")
-        checkCleanupMemory(model, "synthetic cleanup test")
-        withCleanupEngine(app, model) { engine, backend, backendNote ->
-            saveDiagnostic(diagnosticText+"\nActual backend: $backend\nBackend note: ${backendNote ?: "none"}\n")
+        saveDiagnostic("IdeaMap prompt delivery test - $version\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\nModel: ${ModelCatalog.gguf.id}, GGUF, max output tokens: 512, thinking disabled\nSuite: ${PromptDeliveryDiagnostic.suite}\nRun started: ${java.time.Instant.now()}\nRUNNING\nGGUF sends the rendered prompt shown below directly to the tokenizer.\n")
+        checkCleanupMemory("synthetic cleanup test")
+        openCleanupEngine(app).use { engine ->
+            saveDiagnostic(diagnosticText+"\nActual backend: ${engine.backend}\nBackend note: ${engine.backendNote ?: "none"}\n")
             for((index,probe) in PromptDeliveryDiagnostic.probes.withIndex()){
                 check(!stopped){"Synthetic test stopped."}
                 val message="Prompt delivery test ${index+1}/${PromptDeliveryDiagnostic.probes.size}"
                 CleanupBus.state.value=CleanupState("synthetic",message)
                 if(!destroyed)getSystemService(NotificationManager::class.java).notify(5,notification(message))
                 saveDiagnostic(diagnosticText+"\n=== ${probe.name} ===\nSystem: ${probe.system ?: "<absent>"}\nUser: ${probe.user}\nExpected: ${probe.expected}\n")
-                val trace=StringBuilder();val start=SystemClock.elapsedRealtime()
-                val response = try {
-                    when (engine) {
-                        is GgufCleanupEngine -> {
-                            val rendered = GgufCleanupEngine.prompt(probe.system, probe.user)
-                            saveDiagnostic(diagnosticText+"Rendered prompt (JSON escaped):\n"+org.json.JSONObject.quote(rendered)+"\n")
-                            engine.generateSynthetic(probe.system, probe.user) { stopped }
-                        }
-                        is LocalCleanupEngine -> engine.generate(
-                            probe.cleanupInput ?: "", { stopped }, trace = { trace.appendLine(it) },
-                            systemPrompt = probe.system, userPrompt = probe.user,
-                            renderTrace = { saveDiagnostic(diagnosticText+it+"\n") },
-                        )
-                        else -> error("Unknown cleanup runtime.")
-                    }
-                }
-                catch(e:Exception){saveDiagnostic(diagnosticText+"Callback fragments before failure:\n$trace");throw e}
-                saveDiagnostic(diagnosticText+"Elapsed including inspection: ${SystemClock.elapsedRealtime()-start} ms\nRaw response (JSON escaped):\n${org.json.JSONObject.quote(response)}\nCallback fragments:\n$trace\nExpected match: ${PromptDeliveryDiagnostic.matches(probe,response)}\n")
+                val start=SystemClock.elapsedRealtime()
+                val rendered = GgufCleanupEngine.prompt(probe.system, probe.user)
+                saveDiagnostic(diagnosticText+"Rendered prompt (JSON escaped):\n"+org.json.JSONObject.quote(rendered)+"\n")
+                val response = engine.generateSynthetic(probe.system, probe.user) { stopped }
+                saveDiagnostic(diagnosticText+"Elapsed including inspection: ${SystemClock.elapsedRealtime()-start} ms\nRaw response (JSON escaped):\n${org.json.JSONObject.quote(response)}\nExpected match: ${PromptDeliveryDiagnostic.matches(probe,response)}\n")
                 probe.cleanupInput?.let{saveDiagnostic(diagnosticText+CleanupDiagnostic.evaluate(it,response)+"\n")}
             }
 

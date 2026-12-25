@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.hinz.ideamap.IdeaMapApp
 import com.hinz.ideamap.MainActivity
 import com.hinz.ideamap.data.*
+import com.hinz.ideamap.models.ModelCatalog
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
@@ -114,27 +115,29 @@ class NavigationTest {
             }
         } finally { app.clearMapViews(id); db.sessions().delete(id); db.close() }
     }
-    @Test fun unavailablePrivacyModelOffersDownloadInsteadOfDisabledRetry() {
-        var downloads=0;var scans=0
+    @Test fun unavailableGgufOffersSetupAndAvailableGgufOffersRetry() {
+        var setups=0;var scans=0
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity -> activity.setContent { MaterialTheme {
-                PreviewScanControl("Qwen3 1.7B",false,true,true,{scans++},{downloads++})
+                PreviewScanControl(false,true,true,{scans++},{setups++})
             } } }
-            waitFor("Qwen3 1.7B is not installed, or its download is incomplete. Download it before scanning this note.")
-            click("Download selected privacy model")
-            assertEquals(1,downloads);assertEquals(0,scans)
+            waitFor("Link your existing GGUF file or download Qwen3 4B in Local models before scanning.")
+            click("Set up GGUF")
+            assertEquals(1,setups);assertEquals(0,scans)
             scenario.onActivity { activity -> activity.setContent { MaterialTheme {
-                PreviewScanControl("Qwen3 1.7B",true,true,true,{scans++},{downloads++})
+                PreviewScanControl(true,true,true,{scans++},{setups++})
             } } }
             click("Rebuild preview from selected transcript")
-            assertEquals(1,scans);assertEquals(1,downloads)
+            assertEquals(1,scans);assertEquals(1,setups)
         }
     }
-    @Test fun lowMemoryPrivacyFailureKeepsRetryAfterChangingModel() = runBlocking {
+    @Test fun oldFailedPrivacyPreviewCanRetryWithGguf() = runBlocking {
         val context=instrumentation.targetContext;val app=context.applicationContext as IdeaMapApp;app.ready.await()
         val db=Room.databaseBuilder(context,IdeaMapDatabase::class.java,"ideamap.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9, MIGRATION_9_10).build()
         val prefs=app.getSharedPreferences("local-models",0)
-        val old=prefs.getString(com.hinz.ideamap.models.ModelCatalog.privacyPreference,null)
+        val oldPreference = "privacy-scan"
+        val oldModelId = "qwen3-4b-int4-fb1bd43"
+        val old=prefs.getString(oldPreference,null)
         if(InstrumentationRegistry.getArguments().getString("inspectLatestPreview")=="true") {
             val latest=app.repository.sessions.first().firstOrNull()
             val latestDraft=latest?.let{app.redactions.dao.get(it.id)}
@@ -143,41 +146,31 @@ class NavigationTest {
         val id="privacy-retry-test-"+UUID.randomUUID();val name="Privacy retry fixture"
         val raw="A fictional garden needs chairs."
         try {
-            prefs.edit().putString(com.hinz.ideamap.models.ModelCatalog.privacyPreference,com.hinz.ideamap.models.ModelCatalog.large.id).commit()
+            prefs.edit().putString(oldPreference,oldModelId).commit()
             db.sessions().insert(Session(id,System.currentTimeMillis()+60000,"test-only-no-audio",16000,status=RecordingStatus.RECORDED,rawTranscript=raw,transcriptionStatus=TranscriptionStatus.DONE,name=name))
             app.cleanup.save(com.hinz.ideamap.cleanup.CleanupResult(id,status="RAW",input=raw))
-            app.redactions.begin(id,com.hinz.ideamap.models.ModelCatalog.large.id)
+            app.redactions.begin(id,oldModelId)
             app.redactions.dao.scanFailed(id,"Local name scan failed: Not enough available RAM for the name scan. Choose a smaller local model. Prepare the preview again. Nothing was sent.")
             val before=checkNotNull(app.redactions.dao.get(id))
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 waitFor("IdeaMap");scrollTo(name);click(name);click("Map")
-                val initialLabel=if(app.models.ready(com.hinz.ideamap.models.ModelCatalog.large))"Rebuild preview from selected transcript" else "Download selected privacy model"
-                scrollTo(initialLabel);waitFor(initialLabel)
+                val retryLabel=if(app.models.ready(ModelCatalog.gguf))"Rebuild preview from selected transcript" else "Set up GGUF"
+                scrollTo(retryLabel);waitFor(retryLabel)
+                waitFor("New scans use Qwen3 4B GGUF. Review before sending.")
                 scrollTo("Preview status: scan_failed")
-                scrollTo("Settings");click("Settings");click("Manage local models")
-                val smallModel = com.hinz.ideamap.models.ModelCatalog.small
-                val selectSmall = "Select ${smallModel.label} for privacy scan"
-                scrollTo(selectSmall)
-                click(selectSmall)
-                assertEquals(com.hinz.ideamap.models.ModelCatalog.small.id,prefs.getString(com.hinz.ideamap.models.ModelCatalog.privacyPreference,null))
-                scrollTo("← Back");click("← Back");click("← Back")
-                waitFor(name)
-                val retryLabel=if(app.models.ready(com.hinz.ideamap.models.ModelCatalog.small))"Rebuild preview from selected transcript" else "Download selected privacy model"
-                waitFor(retryLabel)
-                waitFor("Privacy scan: Qwen3 1.7B. Review before sending.")
                 assertEquals(before,app.redactions.dao.get(id));assertNull(app.redactions.dao.get(id)!!.attemptedAt)
                 scenario.recreate();waitFor(name)
                 scrollTo(retryLabel);waitFor(retryLabel)
-                val retry=app.redactions.begin(id,com.hinz.ideamap.models.ModelCatalog.small.id)
-                assertEquals(com.hinz.ideamap.models.ModelCatalog.small.id,retry.scanModel)
+                val retry=app.redactions.begin(id,ModelCatalog.gguf.id)
+                assertEquals(ModelCatalog.gguf.id,retry.scanModel)
                 app.redactions.complete(retry,emptyList())
                 assertEquals("PREVIEW",app.redactions.dao.get(id)!!.state)
                 assertEquals(raw,app.repository.get(id)!!.rawTranscript)
                 assertNull(app.redactions.dao.get(id)!!.attemptedAt)
             }
         } finally {
-            if(old==null)prefs.edit().remove(com.hinz.ideamap.models.ModelCatalog.privacyPreference).commit()
-            else prefs.edit().putString(com.hinz.ideamap.models.ModelCatalog.privacyPreference,old).commit()
+            if(old==null)prefs.edit().remove(oldPreference).commit()
+            else prefs.edit().putString(oldPreference,old).commit()
             db.sessions().delete(id);db.close()
         }
     }

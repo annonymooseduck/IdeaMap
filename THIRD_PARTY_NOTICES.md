@@ -30,16 +30,6 @@ Exact upstream licenses are bundled alongside the scripts in assets/mindmap/vend
 tools/markmap-vendor.json records package integrity and bundle SHA-256 hashes.
 markmap-lib also includes bundled dependencies; see its package/source for credits.
 
-## Local cleanup and downloaded weights (0.5.0)
-
-LiteRT-LM 0.18.1 (https://github.com/google-ai-edge/LiteRT-LM/tree/v0.18.1)
-is Apache-2.0. The Apache-2.0 text is included in assets/licenses/sherpa-onnx-LICENSE.txt.
-Qwen3 1.7B and 4B weights are Apache-2.0, downloaded separately from LiteRT Community's
-converted artifacts; upstream model notices are retained in assets/licenses/Qwen3-LICENSE.txt.
-Sources: https://huggingface.co/Qwen/Qwen3-1.7B and https://huggingface.co/Qwen/Qwen3-4B.
-Exact artifact revisions, filenames, sizes and SHA-256 checksums are in ModelCatalog.kt.
-No cleanup weights are downloaded on the build laptop or committed to Git.
-
 ## Local GGUF inference (0.12.0)
 
 The native runtime uses llama.cpp (MIT) and Khronos OpenCL headers (Apache-2.0).
@@ -47,3 +37,4 @@ Sources and archive hashes are pinned in tools/fetch_gguf_deps.py. The APK inclu
 their license texts under assets/licenses. The device supplies the OpenCL driver.
 The separately downloaded [Qwen3 4B GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF)
 is covered by the Qwen3 Apache-2.0 license included in assets/licenses.
+Exact artifact revisions, filenames, sizes and SHA-256 checksums are in ModelCatalog.kt.

@@ -8,12 +8,13 @@ import androidx.compose.material3.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hinz.ideamap.IdeaMapApp
 import com.hinz.ideamap.cleanup.*
-import com.hinz.ideamap.models.LocalModel
+import com.hinz.ideamap.models.ModelCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-@Composable fun CleanupDiagnosticPanel(app:IdeaMapApp,model:LocalModel,canStart:Boolean){
+@Composable fun CleanupDiagnosticPanel(app:IdeaMapApp,canStart:Boolean){
+    val model = ModelCatalog.gguf
     val state by CleanupBus.state.collectAsStateWithLifecycle()
     var report by remember{mutableStateOf("")}
     var message by remember{mutableStateOf<String?>(null)}
@@ -28,7 +29,7 @@ import java.io.File
     OutlinedButton(enabled=canStart && !state.busy && app.models.ready(model),onClick={
         message=null;CleanupController(app).start("synthetic",model.id,synthetic=true)
     }){Text("Run prompt delivery test")}
-    Text("Runs six fictional probes, including system instructions and no-system controls. Captures native rendered prompts and exact responses. Uses the selected model. Recordings and saved cleanup results are unchanged.",style=MaterialTheme.typography.bodySmall)
+    Text("Runs six fictional probes with Qwen3 4B GGUF, including system instructions and no-system controls. Captures rendered prompts and responses for review.",style=MaterialTheme.typography.bodySmall)
     if(state.id=="synthetic"){
         Text(state.message ?: "Running synthetic test…")
         TextButton(onClick={CleanupController(app).stop()}){Text("Stop synthetic test")}

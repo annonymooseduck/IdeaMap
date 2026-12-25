@@ -15,11 +15,12 @@ import org.junit.Test
 
 /** Opt-in local diagnostic for the owner's reported failure; never approves or sends. */
 class FailedPreviewDiagnostic {
-    @Test fun scanLatestUnsentPreviewWithDownloadedSmallModel() = runBlocking {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("scanLatestSmallPreview")=="true")
+    @Test fun scanLatestUnsentPreviewWithGguf() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("scanLatestGgufPreview")=="true")
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val app=context.applicationContext as IdeaMapApp;app.ready.await()
-        check(app.models.ready(ModelCatalog.small)){"Download 1.7B first"}
+        val model = ModelCatalog.gguf
+        check(app.models.ready(model)){"Link or download Qwen3 4B GGUF first"}
         val session=app.repository.sessions.first().first()
         val before=checkNotNull(app.redactions.dao.get(session.id))
         check(before.attemptedAt==null && before.state in listOf("PREVIEW","SCAN_FAILED")){"Latest note is not an unsent preview; no scan started"}
@@ -27,7 +28,7 @@ class FailedPreviewDiagnostic {
         val started=android.os.SystemClock.elapsedRealtime()
         var peak=android.os.Debug.getPss()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { CleanupController(it).start(session.id,ModelCatalog.small.id,redaction=true) }
+            scenario.onActivity { CleanupController(it).start(session.id,model.id,redaction=true) }
             val deadline=System.currentTimeMillis()+180000
             while(CleanupBus.state.value.busy && System.currentTimeMillis()<deadline){
                 peak=maxOf(peak,android.os.Debug.getPss());delay(250)
@@ -35,8 +36,8 @@ class FailedPreviewDiagnostic {
             if(CleanupBus.state.value.busy){scenario.onActivity{CleanupController(it).stop()};error("Local scan timed out; stop requested; nothing sent")}
         }
         val after=checkNotNull(app.redactions.dao.get(session.id))
-        println("SMALL_PRIVACY_SCAN state=${after.state}; model=${after.scanModel}; attempted=${after.attemptedAt!=null}; elapsedMs=${android.os.SystemClock.elapsedRealtime()-started}; sampledPssMB=${peak/1024}")
-        assertEquals("PREVIEW",after.state);assertEquals(ModelCatalog.small.id,after.scanModel)
+        println("GGUF_PRIVACY_SCAN state=${after.state}; model=${after.scanModel}; attempted=${after.attemptedAt!=null}; elapsedMs=${android.os.SystemClock.elapsedRealtime()-started}; sampledPssMB=${peak/1024}")
+        assertEquals("PREVIEW",after.state);assertEquals(model.id,after.scanModel)
         assertNotEquals(before.revision,after.revision);assertNull(after.attemptedAt)
         assertEquals(session,app.repository.get(session.id));assertEquals(cleanup,app.cleanup.get(session.id))
     }
@@ -50,9 +51,8 @@ class FailedPreviewDiagnostic {
         }
         check(candidates.size == 1) { "Expected one unsent failed 5:15 preview; found ${candidates.size}. No scan started." }
         val session = candidates.single()
-        val draft = checkNotNull(app.redactions.dao.get(session.id))
-        val model = ModelCatalog.cleanup.single { it.id == draft.scanModel }
-        check(app.models.ready(model)) { "The previous scan model is not downloaded." }
+        val model = ModelCatalog.gguf
+        check(app.models.ready(model)) { "Link or download Qwen3 4B GGUF first." }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { CleanupController(it).start(session.id, model.id, redaction=true) }
             val deadline = System.currentTimeMillis() + 300000
@@ -68,6 +68,7 @@ class FailedPreviewDiagnostic {
             }
             val after = checkNotNull(app.redactions.dao.get(session.id))
             assertNull("No send attempt",after.attemptedAt)
+            assertEquals(model.id,after.scanModel)
             assertEquals("Transcript unchanged",session.rawTranscript,app.repository.get(session.id)?.rawTranscript)
             println("Local diagnostic status: ${after.state}; model: ${model.id}; error: ${after.error ?: "none"}")
             assertEquals(after.error,"PREVIEW",after.state)

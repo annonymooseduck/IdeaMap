@@ -10,9 +10,9 @@ import java.util.function.BooleanSupplier
 internal object GgufRuntime {
     private const val TIMEOUT_MS = 120_000L
     private const val RUNTIME_ERROR =
-        "This phone could not load the GGUF runtime. Choose a LiteRT model in Local models."
+        "This phone could not load the GGUF runtime."
     private const val LOAD_ERROR =
-        "Could not load Qwen3 4B GGUF. Try again when more memory is available or choose a LiteRT model in Local models."
+        "Could not load Qwen3 4B GGUF. Try again when more memory is available."
     private const val STOPPED = "Local generation stopped."
     private const val TIMED_OUT = "Local generation timed out."
 
@@ -69,7 +69,7 @@ internal object GgufRuntime {
                 generateSection(handle, arrayOf(prompt), arrayOf(grammar), stopSignal(cancelled, deadline))
             } catch (_: IllegalStateException) {
                 checkRunning(cancelled, deadline)
-                error("Could not finish this section with GGUF. Retry or choose a LiteRT model in Local models.")
+                error("Could not finish this section with GGUF. Try again.")
             }
             checkRunning(cancelled, deadline)
             return response

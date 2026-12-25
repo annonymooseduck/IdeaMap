@@ -26,7 +26,7 @@ fun SettingsScreen(app: IdeaMapApp, onBack: () -> Unit, onModels: () -> Unit, on
             item {
                 Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("On-device models", style = MaterialTheme.typography.titleMedium)
-                    Text("Download and choose the models used for transcription and private name checks.")
+                    Text("Set up Whisper for transcription and Qwen3 4B GGUF for cleanup and privacy scans.")
                     OutlinedButton(onClick = onModels) { Text("Manage local models") }
                 } }
             }
@@ -51,7 +51,7 @@ fun SettingsScreen(app: IdeaMapApp, onBack: () -> Unit, onModels: () -> Unit, on
             }
             item {
                 Text("Privacy", style = MaterialTheme.typography.titleLarge)
-                Text("Recordings and transcripts stay on this phone. Only an explicitly approved preview is queued for Google. Local models require a download before offline use.")
+                Text("Recordings and transcripts stay on this phone. Only an explicitly approved preview is queued for Google.")
                 Spacer(Modifier.height(24.dp))
             }
         }

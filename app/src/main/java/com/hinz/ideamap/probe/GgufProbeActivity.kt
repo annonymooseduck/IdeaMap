@@ -24,10 +24,10 @@ class GgufProbeActivity : Activity() {
     private var model: Uri? = null
     private lateinit var status: TextView
     private lateinit var run: Button
+    private lateinit var runWorkloads: Button
     private lateinit var pick: Button
     private lateinit var gpu: CheckBox
     private var report = ""
-    private val workloadButtons = mutableMapOf<WorkloadRun, Button>()
     private external fun runProbe(fd: Int, gpu: Boolean): String
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,9 +58,7 @@ class GgufProbeActivity : Activity() {
                 clipboard.setPrimaryClip(ClipData.newPlainText("GGUF benchmark", report))
             }
         }
-        WorkloadRun.entries.forEach { kind ->
-            workloadButtons[kind] = button(kind.button) { startWorkloads(kind) }
-        }
+        runWorkloads = button("Test GGUF tasks") { startWorkloads() }
         status = label("No file selected.")
         updateControls()
         setContentView(ScrollView(this).apply { addView(column) })
@@ -131,25 +129,16 @@ class GgufProbeActivity : Activity() {
         }.start()
     }
 
-    private enum class WorkloadRun(val button: String, val fileName: String) {
-        GGUF("Test GGUF tasks", "gguf-results.json"),
-        LITERT("Test LiteRT tasks", "litert-results.json"),
-        LITERT_SMALL("Test LiteRT small", "litert-small-results.json"),
-    }
-
     private fun updateControls() {
         val idle = !running.get()
         run.isEnabled = idle && model != null
         pick.isEnabled = idle
         gpu.isEnabled = idle
-        workloadButtons.forEach { (kind, button) ->
-            button.isEnabled = idle && (kind != WorkloadRun.GGUF || model != null)
-        }
+        runWorkloads.isEnabled = idle && model != null
     }
 
-    private fun startWorkloads(kind: WorkloadRun) {
-        val uri = model
-        if (kind == WorkloadRun.GGUF && uri == null) return
+    private fun startWorkloads() {
+        val uri = model ?: return
         if (com.hinz.ideamap.cleanup.CleanupBus.state.value.busy ||
             com.hinz.ideamap.stt.TranscriptionBus.state.value.busy) {
             status.text = "Wait for the active local model task to finish."
@@ -157,9 +146,10 @@ class GgufProbeActivity : Activity() {
         }
         if (!running.compareAndSet(false, true)) return
         updateControls()
-        status.text = "Running ${kind.button}. Keep IdeaMap open."
+        status.text = "Running GGUF tasks. Keep IdeaMap open."
         Thread {
-            val resultFile = android.util.AtomicFile(java.io.File(filesDir, kind.fileName))
+            val fileName = "gguf-results.json"
+            val resultFile = android.util.AtomicFile(java.io.File(filesDir, fileName))
             val manager = requireNotNull(getSystemService(ActivityManager::class.java))
             val baseline = ProbeMemory.read(manager)
             var peak = baseline
@@ -184,35 +174,25 @@ class GgufProbeActivity : Activity() {
                     }
                 }
             }.apply { start() }
-            var contextTokens = if (kind == WorkloadRun.LITERT_SMALL) {
-                WORKLOAD_SMALL_CONTEXT_TOKENS
-            } else {
-                WORKLOAD_4B_CONTEXT_TOKENS
-            }
+            var contextTokens = WORKLOAD_4B_CONTEXT_TOKENS
             val startedAt = System.currentTimeMillis()
             val wallStart = SystemClock.elapsedRealtime()
             val payload = try {
                 contextTokens = readProbeContext(java.io.File(filesDir, "benchmark-context.txt"), contextTokens)
                 val cases = readProbeCases(java.io.File(filesDir, "benchmark-input.json"))
-                if (kind == WorkloadRun.GGUF) {
-                    val report = requireNotNull(contentResolver.openFileDescriptor(requireNotNull(uri), "r")).use {
-                        GgufRuntime.workloads(it.fd, cases, contextTokens)
-                    }
-                    if (!report.has("error")) {
-                        val results = report.getJSONArray("results")
-                        check(results.length() == cases.size) { "GGUF returned an unexpected number of cases." }
-                        cases.forEachIndexed { index, case ->
-                            val result = results.getJSONObject(index)
-                            result.put("id", case.id)
-                            annotatePrivacyScan(case, result, normalizeGguf = true)
-                        }
-                    }
-                    report.put("backend", "GPU")
-                } else {
-                    runLiteRtWorkloads(
-                        application as com.hinz.ideamap.IdeaMapApp, cases, kind == WorkloadRun.LITERT_SMALL, contextTokens,
-                    )
+                val report = requireNotNull(contentResolver.openFileDescriptor(uri, "r")).use {
+                    GgufRuntime.workloads(it.fd, cases, contextTokens)
                 }
+                if (!report.has("error")) {
+                    val results = report.getJSONArray("results")
+                    check(results.length() == cases.size) { "GGUF returned an unexpected number of cases." }
+                    cases.forEachIndexed { index, case ->
+                        val result = results.getJSONObject(index)
+                        result.put("id", case.id)
+                        annotatePrivacyScan(case, result)
+                    }
+                }
+                report.put("backend", "GPU")
             } catch (failure: Exception) {
                 org.json.JSONObject().put("error", "${failure.javaClass.simpleName}: ${failure.message.orEmpty()}")
             } catch (failure: LinkageError) {
@@ -245,10 +225,10 @@ class GgufProbeActivity : Activity() {
                     resultFile.failWrite(stream)
                     throw failure
                 }
-                if (payload.has("error")) "Benchmark failed. See ${kind.fileName}."
-                else "Benchmark complete. Saved ${kind.fileName}."
+                if (payload.has("error")) "Benchmark failed. See $fileName."
+                else "Benchmark complete. Saved $fileName."
             } catch (failure: Exception) {
-                "Could not save ${kind.fileName}: ${failure.javaClass.simpleName}"
+                "Could not save $fileName: ${failure.javaClass.simpleName}"
             }
             running.set(false)
             runOnUiThread {

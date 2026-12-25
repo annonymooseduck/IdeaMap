@@ -10,7 +10,7 @@ offline.
 1. Open **Settings → Manage local models** and download **Whisper base** for
    transcription. Download **Qwen3 4B GGUF** for privacy scans and optional cleanup,
    or link an existing verified `Qwen3-4B-Q4_K_M.gguf` file. One copy serves both
-   tasks. You can also select a LiteRT model for either task.
+   tasks.
 2. To generate maps, save your Gemini API key in **Settings → API settings & test lab**.
 3. Record a note, open its **Transcript** tab, and tap **Transcribe**. Review and
    save the transcript. You can keep the original wording or use the cleanup tools.

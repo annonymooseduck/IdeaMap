@@ -97,7 +97,7 @@ internal fun BatchMapsScreen(
     val chosen = rows.filter { it.session.id in selected }
     val ready = chosen.filter { it.stage.step(allowRetry = false) != null && it.session.id !in failures }
     val speechReady = app.models.ready(ModelCatalog.speech)
-    val privacyReady = app.models.ready(local.privacyModel)
+    val privacyReady = app.models.ready(ModelCatalog.gguf)
     fun installed(step: BatchStep?) = when (step) {
         BatchStep.TRANSCRIBE -> speechReady
         BatchStep.SCAN -> privacyReady

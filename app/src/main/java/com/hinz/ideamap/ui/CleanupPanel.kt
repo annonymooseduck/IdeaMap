@@ -26,8 +26,7 @@ import android.os.PersistableBundle
     var advanced by rememberSaveable(session.id) { mutableStateOf(false) }
     var savedExpanded by rememberSaveable(session.id) { mutableStateOf(false) }
     var compare by rememberSaveable(session.id) { mutableStateOf(false) }
-    val model = ModelCatalog.cleanupModel(app.getSharedPreferences("local-models", 0)
-        .getString(ModelCatalog.cleanupPreference, null))
+    val model = ModelCatalog.gguf
     var showRejected by remember(session.id){mutableStateOf(false)}
     var reportParts by remember(session.id){mutableStateOf<List<String>>(emptyList())}
     var nextPart by remember(session.id){mutableIntStateOf(0)}
@@ -85,11 +84,11 @@ import android.os.PersistableBundle
         Text("Includes this recording's raw transcript, cleanup text and saved diagnostics.",style=MaterialTheme.typography.bodySmall)
         copyMessage?.let{Text(it)}
         Text("Optional model cleanup",style=MaterialTheme.typography.titleMedium)
-        CleanupDiagnosticPanel(app,model,canStart && !saving)
+        CleanupDiagnosticPanel(app,canStart && !saving)
         Text("${model.label} · ${if(app.getSharedPreferences("local-models",0).getBoolean("gpu",true)) "GPU preferred" else "CPU"} · original transcript always kept")
         Text("Model cleanup may miss repetitions or change meaning. Review its output. Nothing here is sent to Gemini.")
         Text("Next run: ${if(app.getSharedPreferences("local-models",0).getBoolean("sentence-trial",false)) SentenceSections.mode else "Standard sections"}",style=MaterialTheme.typography.bodySmall)
-        TextButton(onClick=onModels,enabled=canStart && !saving){Text("Choose / download cleanup model")}
+        TextButton(onClick=onModels,enabled=canStart && !saving){Text("Manage GGUF")}
         if(session.transcriptionStatus==TranscriptionStatus.DONE && !session.rawTranscript.isNullOrBlank()){
             Button(enabled=canStart && !saving && app.models.ready(model),onClick={CleanupController(app).start(session.id,model.id)}){Text(if(result==null)"Clean transcript locally" else "Retry cleanup from raw transcript")}
             TextButton(enabled=canStart && !saving,onClick={if(!CleanupBus.state.value.busy){saving=true;scope.launch{

@@ -120,8 +120,7 @@ class BatchMapsDeviceTest {
 
     @Test fun attemptsEachPrivacyScanEvenWhenThePhoneMemoryGuardBlocksOne() = runBlocking {
         app.ready.await()
-        val model = ModelCatalog.privacyModel(app.getSharedPreferences("local-models", 0)
-            .getString(ModelCatalog.privacyPreference, null))
+        val model = ModelCatalog.gguf
         assumeTrue(app.models.ready(model))
         val database = Room.databaseBuilder(context, IdeaMapDatabase::class.java, "ideamap.db").build()
         val first = UUID.randomUUID().toString()

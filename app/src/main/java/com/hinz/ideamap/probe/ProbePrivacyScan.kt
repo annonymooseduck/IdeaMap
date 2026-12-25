@@ -60,14 +60,13 @@ internal val GGUF_PRIVACY_GRAMMAR = """
     ws ::= " "?
 """.trimIndent()
 
-internal fun annotatePrivacyScan(case: ProbeCase, result: JSONObject, normalizeGguf: Boolean = false) {
+internal fun annotatePrivacyScan(case: ProbeCase, result: JSONObject) {
     val transcript = case.privacyScanTranscript() ?: return
     try {
         val raw = result.getString("output")
-        val output = if (normalizeGguf) {
-            result.put("rawOutput", raw)
-            normalizeGgufPrivacyOutput(transcript, raw).also { result.put("output", it) }
-        } else raw
+        result.put("rawOutput", raw)
+        val output = normalizeGgufPrivacyOutput(transcript, raw)
+        result.put("output", output)
         val entities = RedactionRules.parseEntities(transcript, output)
         result.put("privacyScanAccepted", true)
         result.put("privacyScanEntityCount", entities.size)

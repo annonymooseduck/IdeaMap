@@ -53,19 +53,13 @@ class ModelStoreTest {
         assertTrue(store.ready(ModelCatalog.gguf))
         assertFalse(store.managedReady(ModelCatalog.gguf))
         assertFalse(store.directory(ModelCatalog.gguf).exists())
-        assertFalse(store.ready(ModelCatalog.large))
+        assertFalse(store.ready(ModelCatalog.speech))
         grant = false
         assertFalse(store.ready(ModelCatalog.gguf))
     }
 
-    @Test fun ggufDefaultsPreserveExplicitLiteRtSelections() {
-        assertEquals(ModelCatalog.gguf, ModelCatalog.cleanupModel(null))
-        assertEquals(ModelCatalog.gguf, ModelCatalog.privacyModel(null))
-        assertEquals(ModelCatalog.gguf, ModelCatalog.get(ModelCatalog.gguf.id))
-        for (model in listOf(ModelCatalog.small, ModelCatalog.large)) {
-            assertEquals(model, ModelCatalog.cleanupModel(model.id))
-            assertEquals(model, ModelCatalog.privacyModel(model.id))
-        }
+    @Test fun onlyWhisperAndGgufAreOfferedForDownload() {
+        assertEquals(listOf(ModelCatalog.speech, ModelCatalog.gguf), ModelCatalog.all)
     }
 
     @Test fun httpFailureCannotInstall(){

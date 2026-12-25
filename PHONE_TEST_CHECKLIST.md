@@ -70,8 +70,8 @@ See the separate merge and batching checks below.
 
 ## Known behavior
 
-Qwen3 4B is the default privacy model and still needs careful preview review. Qwen3 1.7B
-is an optional cleanup trial. Qwen3.5 2B is retired. PNG exports the visible map area with
+Qwen3 4B GGUF handles cleanup and privacy scans. Review the privacy preview before approval.
+PNG exports the visible map area with
 controls. Original recordings/transcripts remain local; approved redacted previews go to Gemini.
 
 ## Merge two fictional recordings
