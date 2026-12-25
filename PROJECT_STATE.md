@@ -5,9 +5,8 @@
 - [Private repository](https://github.com/annonymooseduck/IdeaMap) · Android project at the checkout root (`.`), module `app/`. Use `git rev-parse --show-toplevel` to resolve its local path. See [project instructions](AGENTS.md).
 - [v0.12.0](https://github.com/annonymooseduck/IdeaMap/tree/v0.12.0) · build **60** · `com.hinz.ideamap` · Android 10+ arm64. Version source is `app/build.gradle.kts`.
 - Feature branch `gguf-empty-privacy-retry` adds the people-only recheck after a valid empty GGUF result. It is based on `main` at `884efb1`. The `v0.12.0` tag points to `3882c03`. The earlier [audio fix](https://github.com/annonymooseduck/IdeaMap/commit/3cd9abb) remains on `main` under Unreleased.
-- The previously installed build 60 uses the linked `Downloads/Models/Qwen3-4B-Q4_K_M.gguf` for both cleanup and privacy. That build still offered LiteRT.
-- Branch `gguf-only-models` is based on `litert-model-storage` at `c266608`. Local models offers Whisper and Qwen3 4B GGUF. Existing cleanup and privacy choices resolve to GGUF without changing its document grant. Older downloads and recognized caches can be removed with one confirmed action when present.
-- Phone deployment is on hold at the owner’s request. Wait for the owner to request the in-place update and confirm the phone is connected and idle before installing.
+- The GGUF-only debug APK from `ebb7ce8` was installed in place on SM-S948B as build 60 with a matching signer. The linked `Downloads/Models/Qwen3-4B-Q4_K_M.gguf` remains available for cleanup and privacy.
+- Local models offers Whisper and Qwen3 4B GGUF. Existing cleanup and privacy choices resolve to GGUF without changing its document grant. Older downloads and recognized caches can be removed with one confirmed action when present.
 
 ## What works
 
@@ -15,7 +14,8 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 
 ## Evidence and limits
 
-- The GGUF-only branch passed debug lint, both debug APK builds, and 237 of 238 discovered unit tests. Windows skipped the symbolic-link fixture. The app APK contains Whisper and GGUF libraries and no LiteRT code or library. All six native libraries passed 16 KiB alignment. Device installation and runtime verification of this build are pending.
+- The GGUF-only branch passed debug lint, both debug APK builds, and 237 of 238 discovered unit tests. Windows skipped the symbolic-link fixture. The app APK contains Whisper and GGUF libraries and no LiteRT code or library. All six native libraries passed 16 KiB alignment. The in-place update and the fictional GGUF device smoke test passed. Database, WAL, recordings, managed models, model settings and linked file identity matched before launch and after the test.
+- On the GGUF-only build, the privacy workload started with 3,305 MiB available, 233 MiB above the 3,072 MiB gate, and completed five sections in 35.02 s including verification and load. Cleanup started with 5,035 MiB available, verified the GGUF in 2.14 s, loaded it in 8.78 s and processed seven sections on GPU in 34.41 s. The combined run peaked at 3,893 MiB sampled app PSS and reached 710 MiB minimum available RAM. Android reported no low-memory signal. The fictional outputs kept the expected names, place, count and negated count.
 - Near-gate privacy startup on SM-S948B / Android 17, build 60: one cold Qwen3 4B GGUF session loaded with 3,351 MiB available, 279 MiB above the 3,072 MiB gate. Startup took 10.96 s including verification, with 8.71 s for model load. An earlier preflight at 2,656 MiB blocked loading. No manual RAM clearing or artificial memory pressure was used.
 - During the admitted privacy run, sampled peak app PSS was 3,852 MiB, minimum available RAM was 950 MiB, and Android reported no low-memory signal. The 12-section fictional transcript completed in 62.79 s and matched all 12 expected names, with eight additional spans.
 - Monitoring for the 3,072–3,584 MiB window was stopped before the synthetic cleanup test launched. Near-gate cleanup startup and memory use remain unmeasured. The privacy result is a single observation, with repeatability closer to the gate still open.
