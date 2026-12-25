@@ -80,8 +80,7 @@ class CleanupService:Service() {
             result=CleanupResult(id,"RUNNING",model.id,raw,totalChunks=chunks.size,batteryStart=battery(),backend="Not initialized",sectionMode=if(sentenceTrial)SentenceSections.mode else "Standard")
             app.cleanup.save(result)
             checkCleanupMemory(model, "cleanup")
-            val (selectedEngine, backend, backendNote) = openCleanupEngine(app, model)
-            selectedEngine.use { engine ->
+            withCleanupEngine(app, model) { engine, backend, backendNote ->
                 result=checkNotNull(result).copy(backend=backend,backendNote=backendNote)
                 app.cleanup.save(checkNotNull(result))
                 val text=mutableListOf<String>(); val warnings=mutableListOf<String>(); var edited=false
@@ -124,26 +123,38 @@ class CleanupService:Service() {
             dispatcher.close()
         }
     }
-    private data class ActiveCleanupEngine(val engine: CleanupEngine, val backend: String, val note: String?)
-
-    private suspend fun openCleanupEngine(app: IdeaMapApp, model: LocalModel): ActiveCleanupEngine {
-        val preferGpu = getSharedPreferences("local-models", MODE_PRIVATE).getBoolean("gpu", true)
-        val cancelled = { stopped }
-        val engine = if (model == ModelCatalog.gguf) {
+    private suspend inline fun withCleanupEngine(
+        app: IdeaMapApp,
+        model: LocalModel,
+        action: (CleanupEngine, String, String?) -> Unit,
+    ) {
+        if (model == ModelCatalog.gguf) {
+            val preferGpu = getSharedPreferences("local-models", MODE_PRIVATE).getBoolean("gpu", true)
+            val cancelled = { stopped }
             // The native session owns another reference to this descriptor until it releases the model.
-            GgufPrivacy.openVerified(app, cancelled).use {
+            val engine = GgufPrivacy.openVerified(app, cancelled).use {
                 GgufCleanupEngine(GgufRuntime.open(it.fd, preferGpu, cancelled))
             }
+            engine.use { action(it, it.backend, it.backendNote) }
         } else {
-            val path = app.models.verify(model)
-            check(!stopped) { "Cleanup stopped. Raw transcript is kept." }
-            LocalCleanupEngine(File(path, "model.litertlm").absolutePath, cacheDir.absolutePath,
-                if (model == ModelCatalog.large) 2048 else 4096, preferGpu)
+            withLiteRtEngine(app, model) { action(it, it.backend, it.backendNote) }
         }
-        return when (engine) {
-            is GgufCleanupEngine -> ActiveCleanupEngine(engine, engine.backend, engine.backendNote)
-            is LocalCleanupEngine -> ActiveCleanupEngine(engine, engine.backend, engine.backendNote)
-            else -> error("Unknown cleanup runtime.")
+    }
+
+    private inline fun withLiteRtEngine(
+        app: IdeaMapApp,
+        model: LocalModel,
+        stopMessage: String = "Cleanup stopped. Raw transcript is kept.",
+        action: (LocalCleanupEngine) -> Unit,
+    ) {
+        app.models.withLiteRtModel(model) { cache ->
+            val path = app.models.verify(model)
+            check(!stopped) { stopMessage }
+            LocalCleanupEngine(
+                File(path, "model.litertlm").absolutePath, cache.absolutePath,
+                if (model == ModelCatalog.large) 2048 else 4096,
+                getSharedPreferences("local-models", MODE_PRIVATE).getBoolean("gpu", true),
+            ).use(action)
         }
     }
 
@@ -170,12 +181,8 @@ class CleanupService:Service() {
             app.redactions.complete(draft, entities)
             return
         }
-        val path=app.models.verify(model)
         val entities=mutableListOf<com.hinz.ideamap.redaction.EntityMention>()
-        check(!stopped)
-        LocalCleanupEngine(File(path,"model.litertlm").absolutePath, cacheDir.absolutePath,
-                if (model == ModelCatalog.large) 2048 else 4096,
-                preferGpu = getSharedPreferences("local-models",0).getBoolean("gpu",true)).use { engine ->
+        withLiteRtEngine(app, model, "Name scan stopped. Nothing was sent.") { engine ->
             entities += com.hinz.ideamap.redaction.LocalNameScan.run(draft.preview, cancelled={stopped}, progress={ message ->
                 CleanupBus.state.value=CleanupState(id,message)
                 if(!destroyed)getSystemService(NotificationManager::class.java).notify(5,notification(message))
@@ -204,8 +211,7 @@ class CleanupService:Service() {
             else "Native rendering uses a separate inspection conversation. Generation uses a fresh conversation with identical configuration. Rendering errors are reported and do not skip generation."
         saveDiagnostic("IdeaMap prompt delivery test - $version\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\nModel: ${model.id}, $runtimeInfo, thinking disabled\nSuite: ${PromptDeliveryDiagnostic.suite}\nRun started: ${java.time.Instant.now()}\nRUNNING\n$renderingInfo\n")
         checkCleanupMemory(model, "synthetic cleanup test")
-        val (selectedEngine, backend, backendNote) = openCleanupEngine(app, model)
-        selectedEngine.use { engine ->
+        withCleanupEngine(app, model) { engine, backend, backendNote ->
             saveDiagnostic(diagnosticText+"\nActual backend: $backend\nBackend note: ${backendNote ?: "none"}\n")
             for((index,probe) in PromptDeliveryDiagnostic.probes.withIndex()){
                 check(!stopped){"Synthetic test stopped."}

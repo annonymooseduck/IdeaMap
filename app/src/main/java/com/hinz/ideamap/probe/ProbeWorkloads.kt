@@ -14,6 +14,7 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import com.hinz.ideamap.IdeaMapApp
 import com.hinz.ideamap.cleanup.CleanupBackend
+import com.hinz.ideamap.models.LocalModel
 import com.hinz.ideamap.models.ModelCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -108,10 +109,16 @@ internal fun runLiteRtWorkloads(
     app: IdeaMapApp, cases: List<ProbeCase>, small: Boolean, contextTokens: Int,
 ): JSONObject {
     val model = if (small) ModelCatalog.small else ModelCatalog.large
+    return app.models.withLiteRtModel(model) { cache -> benchmarkLiteRtModel(app, model, cases, contextTokens, cache) }
+}
+
+private fun benchmarkLiteRtModel(
+    app: IdeaMapApp, model: LocalModel, cases: List<ProbeCase>, contextTokens: Int, cache: File,
+): JSONObject {
     check(app.models.ready(model)) { "Download ${model.label} in Local models first." }
     val path = File(app.models.directory(model), "model.litertlm").absolutePath
     val backendOverride = File(app.filesDir, "benchmark-backend.txt")
-    val forceCpu = !small && backendOverride.isFile && backendOverride.length() in 1..16 &&
+    val forceCpu = model == ModelCatalog.large && backendOverride.isFile && backendOverride.length() in 1..16 &&
         backendOverride.readText().trim().equals("CPU", ignoreCase = true)
     val loadStart = SystemClock.elapsedRealtime()
     val choice = CleanupBackend.create(preferGpu = !forceCpu) { useGpu ->
@@ -119,7 +126,7 @@ internal fun runLiteRtWorkloads(
             modelPath = path,
             backend = if (useGpu) Backend.GPU() else Backend.CPU(threadCount = 4),
             maxNumTokens = contextTokens,
-            cacheDir = app.cacheDir.absolutePath,
+            cacheDir = cache.absolutePath,
         ))
         try {
             engine.initialize()

@@ -4,6 +4,8 @@ Selected changes and verification notes, newest first.
 
 ## Unreleased
 
+- Local models shows how much storage downloaded files and LiteRT caches use. You can clear each LiteRT model’s cache or the old shared weights cache separately. Removing a LiteRT download also clears its own cache.
+
 - GGUF privacy scanning rechecks a section once for people when its first result
   is a valid empty list. Other sections keep their first-pass results.
 

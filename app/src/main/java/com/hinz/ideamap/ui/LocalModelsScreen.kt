@@ -1,6 +1,7 @@
 package com.hinz.ideamap.ui
 
 import android.content.Intent
+import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,6 +19,16 @@ import com.hinz.ideamap.stt.TranscriptionBus
 import com.hinz.ideamap.audio.*
 import kotlinx.coroutines.*
 
+private data class ModelStorage(val managedBytes: Long, val cacheBytes: Long)
+
+private data class StorageAction(
+    val title: String,
+    val description: String,
+    val button: String,
+    val success: String,
+    val run: () -> Unit,
+)
+
 @Composable fun LocalModelsScreen(app:IdeaMapApp,onBack:()->Unit){
     val context = LocalContext.current
     BackHandler{onBack()}
@@ -34,16 +45,57 @@ import kotlinx.coroutines.*
     }
     var privacy by remember { mutableStateOf(ModelCatalog.privacyModel(prefs.getString(ModelCatalog.privacyPreference, null)).id) }
     var revision by remember{mutableIntStateOf(0)}
-    var deleting by remember{mutableStateOf(false)}
-    var error by remember{mutableStateOf<String?>(null)}
+    var storageAction by remember { mutableStateOf<StorageAction?>(null) }
     val scope=rememberCoroutineScope()
     val showBenchmark = com.hinz.ideamap.BuildConfig.DEBUG && com.hinz.ideamap.BuildConfig.GGUF_PROBE
-    val ggufSelector = rememberGgufModelSelector(prefs, busy || deleting) { revision++ }
-    val controlsBusy = busy || deleting || ggufSelector.verifying
+    val ggufSelector = rememberGgufModelSelector(prefs, busy) { revision++ }
+    val controlsBusy = busy || ggufSelector.verifying
     val retired = ModelCatalog.retiredTrial
     val visibleModels = remember(revision) {
         val models = listOf(ModelCatalog.gguf, ModelCatalog.speech, ModelCatalog.small, ModelCatalog.large)
         if (app.models.directory(retired).exists()) models + retired else models
+    }
+    val modelStorage by produceState<Map<String, ModelStorage?>>(emptyMap(), revision, download.busy, cleanup.busy) {
+        value = withContext(Dispatchers.IO) {
+            visibleModels.associate { model ->
+                model.id to runCatching {
+                    ModelStorage(app.models.managedModelBytes(model), app.models.modelCacheBytes(model))
+                }.getOrNull()
+            }
+        }
+    }
+    val legacyCacheBytes by produceState<Long?>(null, revision) {
+        value = withContext(Dispatchers.IO) { runCatching { app.models.legacyLiteRtCacheBytes() }.getOrNull() }
+    }
+    fun size(bytes: Long) = Formatter.formatFileSize(context, bytes)
+
+    storageAction?.let { action ->
+        AlertDialog(
+            onDismissRequest = { storageAction = null },
+            title = { Text(action.title) },
+            text = { Text(action.description) },
+            dismissButton = { TextButton(onClick = { storageAction = null }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(enabled = !controlsBusy, onClick = {
+                    if (CleanupBus.state.value.busy || TranscriptionBus.state.value.busy ||
+                        CaptureBus.state.value.phase != CapturePhase.IDLE) return@TextButton
+                    val current = DownloadBus.state.value
+                    if (current.busy || !DownloadBus.state.compareAndSet(current, DownloadState("storage-maintenance", message = "Updating model storage…"))) return@TextButton
+                    storageAction = null
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        var message = action.success
+                        try {
+                            withContext(NonCancellable + Dispatchers.IO) { action.run() }
+                        } catch (_: Exception) {
+                            message = "Could not finish updating model storage. Try again when local processing is idle."
+                        } finally {
+                            revision++
+                            DownloadBus.state.value = DownloadState(message = message)
+                        }
+                    }
+                }) { Text(action.button) }
+            },
+        )
     }
     Scaffold{padding->LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{TextButton(onClick=onBack){Text("← Back")};Text("Local models",style=MaterialTheme.typography.headlineMedium)}
@@ -57,9 +109,29 @@ import kotlinx.coroutines.*
         }
         item{Text("Use downloaded or linked models offline. Model downloads use the internet. Transcription, cleanup and privacy scans run on this phone.")}
         item{Text("Qwen3 4B GGUF is the default for cleanup and privacy scans. You can select a model for each separately, including the LiteRT options.")}
-        item{(error?:download.message)?.let{Text(it)}}
+        item{download.message?.let{Text(it)}}
+        legacyCacheBytes?.takeIf { it > 0 }?.let { bytes ->
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Old shared LiteRT cache", style = MaterialTheme.typography.titleMedium)
+                        Text("${size(bytes)} · XNNPACK weights cache from older versions")
+                        TextButton(enabled = !controlsBusy, onClick = {
+                            storageAction = StorageAction(
+                                "Clear old LiteRT cache?",
+                                "Free ${size(bytes)} of shared cache from older versions. Your model downloads and linked GGUF stay available.",
+                                "Clear cache", "Old shared LiteRT cache cleared.", app.models::clearLegacyLiteRtCache,
+                            )
+                        }) { Text("Clear old shared cache") }
+                    }
+                }
+            }
+        }
         for(model in visibleModels)item(key=model.id){
             val downloaded=remember(model.id,download,revision){app.models.managedReady(model)}
+            val storage = modelStorage[model.id]
+            val cacheBytes = storage?.cacheBytes ?: 0
+            val hasManagedFiles = remember(model.id, download.busy, revision) { app.models.directory(model).exists() }
             val linked by produceState(false, model.id, revision) {
                 value = model == ModelCatalog.gguf && withContext(Dispatchers.IO) { app.models.linkedGgufReady() }
             }
@@ -76,13 +148,13 @@ import kotlinx.coroutines.*
                     Text("Remove the retired trial to reclaim storage.")
                 } else {
                     Text("${model.bytes/1_000_000} MB · $status")
-                    if(download.id==model.id && !deleting){
+                    if(download.id==model.id){
                         LinearProgressIndicator(progress={download.bytes.toFloat()/model.bytes},modifier=Modifier.fillMaxWidth())
                         Text("${download.bytes/1_000_000} / ${model.bytes/1_000_000} MB · checking integrity before use")
                         TextButton(onClick={app.startService(Intent(app,ModelDownloadService::class.java).setAction("STOP"))}){Text("Cancel download")}
                     }else if(!installed)Button(enabled=!controlsBusy,onClick={
                         if(DownloadBus.state.value.busy || CleanupBus.state.value.busy || TranscriptionBus.state.value.busy)return@Button
-                        error=null;DownloadBus.state.value=DownloadState(model.id)
+                        DownloadBus.state.value=DownloadState(model.id)
                         try{ContextCompat.startForegroundService(app,Intent(app,ModelDownloadService::class.java).putExtra("model",model.id))}
                         catch(_:Exception){DownloadBus.state.value=DownloadState(message="Could not start download. Reopen IdeaMap and retry.")}
                     }){Text("Download · ${model.bytes/1_000_000} MB")}
@@ -96,11 +168,33 @@ import kotlinx.coroutines.*
                         Text(label)
                     }
                 }
-                if (model != ModelCatalog.gguf || app.models.directory(model).exists()) {
-                    TextButton(enabled=!controlsBusy,onClick={if(!DownloadBus.state.value.busy && !CleanupBus.state.value.busy && !TranscriptionBus.state.value.busy){deleting=true;DownloadBus.state.value=DownloadState(model.id,message="Removing model…");scope.launch{
-                    try{withContext(NonCancellable+Dispatchers.IO){app.models.remove(model)};revision++}
-                    catch(_:Exception){error="Could not remove model. Try again."}finally{deleting=false;DownloadBus.state.value=DownloadState()}
-                    }}}){Text("Remove downloaded files")}
+                if (storage != null && (hasManagedFiles || cacheBytes > 0)) {
+                    val cached = if (cacheBytes > 0) " · ${size(cacheBytes)} cache" else ""
+                    Text("On this device · ${size(storage.managedBytes)} downloaded$cached")
+                } else if (modelStorage.containsKey(model.id) && storage == null) {
+                    Text("Storage size unavailable")
+                }
+                if (cacheBytes > 0) {
+                    TextButton(enabled = !controlsBusy, onClick = {
+                        storageAction = StorageAction(
+                            "Clear ${model.label} cache?",
+                            "Free ${size(cacheBytes)} of temporary files. LiteRT may rebuild the cache the next time it runs.",
+                            "Clear cache", "${model.label} cache cleared.", { app.models.clearModelCache(model) },
+                        )
+                    }) { Text("Clear model cache") }
+                }
+                if (hasManagedFiles) {
+                    TextButton(enabled = !controlsBusy, onClick = {
+                        val detail = when (model) {
+                            ModelCatalog.gguf -> "Remove the downloaded GGUF copy. Any linked file stays available."
+                            ModelCatalog.small, ModelCatalog.large -> "Remove this download and its model cache. You can download it again if needed."
+                            else -> "Remove this model’s downloaded files."
+                        }
+                        storageAction = StorageAction(
+                            "Remove ${model.label}?", detail, "Remove", "${model.label} download removed.",
+                            { app.models.remove(model) },
+                        )
+                    }) { Text("Remove downloaded files") }
                 }
             }}
         }

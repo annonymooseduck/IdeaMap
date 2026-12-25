@@ -94,3 +94,7 @@ fixture summaries, five retries in the expected sections, no added false positiv
 and `OK (1 test)`. The unit suite covers malformed responses and cancellation.
 
 Reserve `.\gradlew.bat :app:connectedDebugAndroidTest` for an isolated test device. The full suite and install lifecycle can affect app data. Review the [manual checklist](PHONE_TEST_CHECKLIST.md) before broader checks. Cloud tests require separate authorization.
+
+## Local model storage
+
+Run `.\gradlew.bat :app:testDebugUnitTest --tests com.hinz.ideamap.models.LiteRtCacheTest` for cache ownership, legacy-file matching, repeated cleanup and access guards. On an isolated device with both LiteRT downloads, run a fictional cleanup or name scan for each model to populate its cache. Open **Settings → Manage local models** and compare the storage figures with the app-owned model and cache directories. Clear one model’s cache and verify both downloads, the other cache and the linked GGUF remain available. Remove that download and verify its own cache is gone. Exercise the legacy action with a recognized top-level XNNPACK fixture and an unrelated export fixture. The legacy action should remove only the XNNPACK fixture. Cancel each confirmation once before applying it.

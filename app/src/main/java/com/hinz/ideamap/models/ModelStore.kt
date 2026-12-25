@@ -2,12 +2,19 @@ package com.hinz.ideamap.models
 
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.security.MessageDigest
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /** Only verified, atomically renamed files can become usable. No note data enters this API. */
-class ModelStore(private val root: File, private val externalGgufReady: () -> Boolean = { false }) {
+class ModelStore(
+    private val root: File,
+    appCache: File? = null,
+    private val externalGgufReady: () -> Boolean = { false },
+) {
+    private val liteRtCache = appCache?.let(::LiteRtCache)
+
     fun directory(model: LocalModel) = File(root, model.id)
 
     fun managedReady(model: LocalModel): Boolean =
@@ -27,8 +34,49 @@ class ModelStore(private val root: File, private val externalGgufReady: () -> Bo
         }
         return directory(model)
     }
-    fun remove(model: LocalModel) { check(!directory(model).exists() || directory(model).deleteRecursively()) { "Could not remove model." } }
+    fun managedModelBytes(model: LocalModel): Long = directoryBytes(managedPath(model))
+
+    fun modelCacheBytes(model: LocalModel): Long =
+        if (isLiteRtModel(model)) liteRtCache?.modelBytes(model) ?: 0L else 0L
+
+    fun legacyLiteRtCacheBytes(): Long = liteRtCache?.legacyBytes() ?: 0L
+
+    fun clearModelCache(model: LocalModel) {
+        if (isLiteRtModel(model)) withCacheAccess(model) { liteRtCache?.clearModel(model) }
+    }
+
+    fun clearLegacyLiteRtCache() {
+        liteRtCache?.let { cache -> cache.exclusive(cache::clearLegacy) }
+    }
+
+    /** Keep the cache reserved from before initialization until after the engine closes. */
+    internal inline fun <T> withLiteRtModel(model: LocalModel, action: (File) -> T): T {
+        val cache = checkNotNull(liteRtCache) { "LiteRT cache storage is unavailable." }
+        return cache.exclusive { action(cache.prepare(model)) }
+    }
+
+    fun remove(model: LocalModel) = withCacheAccess(model) {
+        if (isLiteRtModel(model)) liteRtCache?.clearModel(model)
+        deleteModelFiles(managedPath(model))
+    }
+
+    private fun managedPath(model: LocalModel): File {
+        val path = directory(model)
+        check(path.parentFile == root && path.name == model.id && model.id !in listOf(".", "..") &&
+            !Files.isSymbolicLink(root.toPath())) { "Invalid model directory." }
+        return path
+    }
+
+    private inline fun <T> withCacheAccess(model: LocalModel, action: () -> T): T {
+        val cache = liteRtCache
+        return if (cache != null && isLiteRtModel(model)) cache.exclusive(action) else action()
+    }
+
     fun install(model: LocalModel, client: OkHttpClient, cancelled: () -> Boolean, progress: (Long) -> Unit) {
+        withCacheAccess(model) { installFiles(model, client, cancelled, progress) }
+    }
+
+    private fun installFiles(model: LocalModel, client: OkHttpClient, cancelled: () -> Boolean, progress: (Long) -> Unit) {
         val dir = directory(model); check(dir.isDirectory || dir.mkdirs()) { "Cannot create model storage." }
         File(dir, "verified").delete()
         var completed = 0L
