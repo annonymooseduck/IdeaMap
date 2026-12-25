@@ -1,0 +1,87 @@
+# Testing and safe updates
+
+## Build from the checkout root
+
+Use PowerShell 7, JDK 21, Python 3.11+, Android SDK 36, Build Tools 35.0.0, Platform Tools, NDK 27.2.12479018 and CMake 3.22.1. Set `JAVA_HOME`, `ANDROID_HOME` and put Platform Tools on PATH. Use local SDK configuration per [README](README.md). Before building an update, use the original debug keystore. Gradle accepts its path via `IDEAMAP_DEBUG_KEYSTORE`. Never commit signing material.
+
+```powershell
+python tools/fetch_stt.py
+python tools/fetch_gguf_deps.py
+.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+.\gradlew.bat :app:assembleRelease
+```
+
+Fetch scripts verify pinned inputs. Gradle 8.13 can use `--offline` once dependencies are cached. Limit parallelism with `--max-workers=2` if needed. The unsigned release output is for packaging checks. The installed test app uses debug signing. No Gemini key is needed. With Node.js, Playwright and Edge available, run both offline suites against loopback. Set `NODE_PATH` if Playwright is installed outside the repo.
+
+```powershell
+node tools/test_mindmap.cjs
+node tools/test_layouts.cjs
+```
+
+## Pair and select the phone
+
+Use trusted Wi-Fi. Check `adb devices -l` first. If necessary, use Android **Developer options → Wireless debugging → Pair device with pairing code**. Enter the code only at the local interactive prompt. Use the separate connection port on the main Wireless debugging screen. Ports can change. Skip pairing if already authorized.
+
+```powershell
+adb pair (Read-Host 'Pairing address and port')
+adb connect (Read-Host 'Connection address and port')
+adb devices -l
+$device = Read-Host 'Authorized device serial from adb devices'
+adb -s $device shell getprop ro.product.model
+adb -s $device shell dumpsys package com.hinz.ideamap | Select-String 'versionCode=|versionName='
+```
+
+## Verify before updating
+
+Confirm the target is idle with no recording, active processing, download or queued send about to run. Check package `com.hinz.ideamap`, nondecreasing version code and matching signer. The temporary copy below contains only the installed base APK. Stop on any command failure, missing digest or signer mismatch. Locate the original signing key if necessary. Never uninstall, clear data or downgrade to work around a failure.
+
+```powershell
+$bt = Join-Path $env:ANDROID_HOME 'build-tools\35.0.0'
+$apk = 'app\build\outputs\apk\debug\app-debug.apk'
+$test = 'app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk'
+& "$bt\aapt.exe" dump badging $apk | Select-String '^package:'
+$installed = adb -s $device shell pm path com.hinz.ideamap | Where-Object { $_ -match '/base\.apk$' } | Select-Object -First 1
+if (!$installed) { throw 'Installed APK unavailable' }
+$base = New-TemporaryFile
+adb -s $device pull ($installed -replace '^package:', '') $base.FullName
+foreach ($file in $base.FullName, $apk, $test) {
+    & "$bt\apksigner.bat" verify --print-certs $file | Select-String 'certificate SHA-256 digest'
+    if ($LASTEXITCODE) { throw 'Signature verification failed' }
+}
+& "$bt\zipalign.exe" -c -P 16 -v 4 $apk
+```
+
+Compare all three signer digests before proceeding. For native changes also inspect ELF alignment. Expect each LOAD alignment to be at least 0x4000. Check both variants by substituting release artifact paths. Verify the APK contains `libideamap_gguf.so` and excludes the OpenCL stub. The release manifest must omit `GgufProbeActivity`.
+
+```powershell
+$readelf = Join-Path $env:ANDROID_HOME 'ndk\27.2.12479018\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-readelf.exe'
+Get-ChildItem 'app\build\intermediates\merged_native_libs\debug\mergeDebugNativeLibs\out\lib\arm64-v8a\*.so' | ForEach-Object {
+    $_.Name
+    & $readelf -lW $_.FullName | Select-String 'LOAD'
+}
+& "$bt\aapt.exe" list $apk | Select-String '^lib/'
+```
+
+## Preserve data and test
+
+For an authorized debug update, compare on-device hashes before installation and again before first launch. The WAL may be absent. A checkpoint or migration can change database bytes, so investigate differences before assuming loss. Fingerprints are checks, not backups. Android backup is disabled. Keep hashes private.
+
+```powershell
+$check = 'run-as com.hinz.ideamap sh -c "find files/recordings no_backup/models -type f -exec sha256sum {} \\; | sort | sha256sum; sha256sum databases/ideamap.db; if test -f databases/ideamap.db-wal; then sha256sum databases/ideamap.db-wal; fi"'
+adb -s $device shell $check
+adb -s $device install -r $apk
+if ($LASTEXITCODE) { throw 'Update failed' }
+adb -s $device shell $check
+adb -s $device shell am start -W -n com.hinz.ideamap/.MainActivity
+```
+
+Check the version and model selections after launch. Keep real content on the phone. For the opt-in test, link the verified GGUF or use its managed download in **Settings → Manage local models**. Install the matching test APK and run only the fictional workload on an idle device.
+
+```powershell
+adb -s $device install -r -t $test
+adb -s $device shell am instrument -w -r -e ggufMigration true -e class com.hinz.ideamap.GgufMigrationDeviceTest com.hinz.ideamap.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Require the measurement bundle and `OK (1 test)`. Compare startup checks, available RAM, peak PSS, low-memory flags and timings with [build 60](docs/V0.12.0.md). The optional [benchmark](docs/GGUF_BENCHMARK.md) requires `-PideamapGgufProbe=true` on debug builds. Its timings do not establish normal startup eligibility.
+
+Reserve `.\gradlew.bat :app:connectedDebugAndroidTest` for an isolated test device. The full suite and install lifecycle can affect app data. Review the [manual checklist](PHONE_TEST_CHECKLIST.md) before broader checks. Cloud tests require separate authorization.

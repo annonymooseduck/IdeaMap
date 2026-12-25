@@ -2,6 +2,12 @@
 
 Selected changes and verification notes, newest first.
 
+## Unreleased
+
+- Show **Play source section** only when an audio match exists and the quote is
+  grounded in the source transcript or a verified merged recording. Both offline
+  map suites passed. [Audio fix](https://github.com/annonymooseduck/IdeaMap/commit/3cd9abb)
+
 ## v0.12.0
 
 - Qwen3 4B GGUF is the default for cleanup and privacy scanning. Existing supported
