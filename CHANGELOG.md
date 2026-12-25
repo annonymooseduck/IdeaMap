@@ -4,6 +4,9 @@ Selected changes and verification notes, newest first.
 
 ## Unreleased
 
+- GGUF privacy scanning rechecks a section once for people when its first result
+  is a valid empty list. Other sections keep their first-pass results.
+
 - Show **Play source section** only when an audio match exists and the quote is
   grounded in the source transcript or a verified merged recording. Both offline
   map suites passed. [Audio fix](https://github.com/annonymooseduck/IdeaMap/commit/3cd9abb)

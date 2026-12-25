@@ -22,7 +22,7 @@ IdeaMap is an Android application (API 29+, arm64) for local recording and trans
 
 - Room stores sessions, tests, drafts and merge revisions in `databases/ideamap.db`. WAV files live under `files/recordings/`. Managed weights use `no_backup/models/<model-id>/`. The `local-models` preferences hold independent cleanup and privacy selections and the persisted document URI. A linked file remains user-owned.
 - `redaction/GgufPrivacy.kt` verifies the managed GGUF first and can use an approved linked file if needed. The two supported digests differ. `app/src/main/cpp/probe.cpp` duplicates the seekable descriptor for llama.cpp. The phone supplies OpenCL. The build excludes its link stub and aligns native code for 16 KiB pages.
-- Standard 4B cleanup uses 200-character chunks. Privacy uses 500-character chunks plus overlap to protect names across boundaries. GGUF uses a 2,048-token context per section and constrained JSON for names. A malformed section fails the scan. Reusing weights avoids repeated loads while fresh contexts separate prompts.
+- Standard 4B cleanup uses 200-character chunks. Privacy uses 500-character chunks plus overlap to protect names across boundaries. GGUF uses a 2,048-token context per section and constrained JSON for names. A valid empty first result triggers one recheck for people using the same loaded session and grammar. The recheck validates every entry and adds only person names. A malformed result from either pass fails the scan. Reusing weights avoids repeated loads while fresh contexts separate prompts.
 
 ## Design decisions and invariants
 

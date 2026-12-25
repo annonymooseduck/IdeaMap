@@ -10,6 +10,7 @@ import com.hinz.ideamap.models.ModelCatalog
 import com.hinz.ideamap.probe.GGUF_PRIVACY_GRAMMAR
 import com.hinz.ideamap.probe.GgufRuntime
 import com.hinz.ideamap.probe.ggufPrivacyPrompt
+import com.hinz.ideamap.probe.ggufPrivacyRetryPrompt
 import com.hinz.ideamap.probe.normalizeGgufPrivacyOutput
 import java.io.File
 import java.security.MessageDigest
@@ -85,13 +86,11 @@ internal object GgufPrivacy {
                     check(!cancelled()) { "Name scan stopped. Nothing was sent." }
                     val sectionNumber = index + 1
                     progress("Scanning names locally with GGUF. Section $sectionNumber of ${chunks.size}")
-                    val output = session.generate(ggufPrivacyPrompt(section), cancelled, GGUF_PRIVACY_GRAMMAR)
-                    val entities = try {
-                        RedactionRules.parseEntities(section, normalizeGgufPrivacyOutput(section, output))
-                    } catch (_: Exception) {
-                        error("GGUF returned an invalid name scan for section $sectionNumber.")
+                    all += scanGgufPrivacySection(section, sectionNumber, onRetry = {
+                        progress("Rechecking for person names locally with GGUF. Section $sectionNumber of ${chunks.size}")
+                    }) { prompt ->
+                        session.generate(prompt, cancelled, GGUF_PRIVACY_GRAMMAR)
                     }
-                    all += entities
                 }
             }
         }
@@ -144,4 +143,28 @@ internal object GgufPrivacy {
         })
         Os.lseek(descriptor.fileDescriptor, 0L, OsConstants.SEEK_SET)
     }
+}
+
+private val emptyGgufPrivacyArray = Regex("""[ \t\r\n]*\[[ \t\r\n]*][ \t\r\n]*""")
+
+internal fun scanGgufPrivacySection(
+    section: String,
+    sectionNumber: Int,
+    onRetry: () -> Unit,
+    generate: (String) -> String,
+): List<EntityMention> {
+    fun validate(output: String): List<EntityMention> = try {
+        RedactionRules.parseEntities(section, normalizeGgufPrivacyOutput(section, output))
+    } catch (_: Exception) {
+        error("GGUF returned an invalid name scan for section $sectionNumber.")
+    }
+
+    val firstOutput = generate(ggufPrivacyPrompt(section))
+    val entities = validate(firstOutput)
+    // A nonempty list can normalize to no suggestions. Retry only an explicit empty array.
+    if (!emptyGgufPrivacyArray.matches(firstOutput)) return entities
+
+    onRetry()
+    val retryOutput = generate(ggufPrivacyRetryPrompt(section))
+    return validate(retryOutput).filter { it.kind == "PERSON" }
 }

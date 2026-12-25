@@ -84,4 +84,13 @@ adb -s $device shell am instrument -w -r -e ggufMigration true -e class com.hinz
 
 Require the measurement bundle and `OK (1 test)`. Compare startup checks, available RAM, peak PSS, low-memory flags and timings with [build 60](docs/V0.12.0.md). The optional [benchmark](docs/GGUF_BENCHMARK.md) requires `-PideamapGgufProbe=true` on debug builds. Its timings do not establish normal startup eligibility.
 
+The phone-testing workspace also contains the GGUF empty-result regression suite in
+`gguf-cold-start/`. Configure `IDEAMAP_COLD_START_TEST_SOURCE` to point to its
+`src` directory and add `-I <path-to-cold-start.init.gradle>` to the debug
+instrumentation build. After the signer and idle checks above, use
+`.\Run-GgufColdStart.ps1 -Adb <adb.exe> -Mode privacy -PrivacyDiagnostic production -PrivacyFixture retry-suite -ReportPath <path>`.
+This runs the production scan on 16 fictional transcripts. Require 16 passing
+fixture summaries, five retries in the expected sections, no added false positives,
+and `OK (1 test)`. The unit suite covers malformed responses and cancellation.
+
 Reserve `.\gradlew.bat :app:connectedDebugAndroidTest` for an isolated test device. The full suite and install lifecycle can affect app data. Review the [manual checklist](PHONE_TEST_CHECKLIST.md) before broader checks. Cloud tests require separate authorization.

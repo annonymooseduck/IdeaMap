@@ -4,8 +4,8 @@
 
 - [Private repository](https://github.com/annonymooseduck/IdeaMap) · Android project at the checkout root (`.`), module `app/`. Use `git rev-parse --show-toplevel` to resolve its local path. See [project instructions](AGENTS.md).
 - [v0.12.0](https://github.com/annonymooseduck/IdeaMap/tree/v0.12.0) · build **60** · `com.hinz.ideamap` · Android 10+ arm64. Version source is `app/build.gradle.kts`.
-- At handover, only `main` exists locally and on GitHub. Both GGUF branches were merged and removed. The tag points to `3882c03`. Latest app change [3cd9abb](https://github.com/annonymooseduck/IdeaMap/commit/3cd9abb) restricts map audio playback to grounded quotes. It was present locally in the tested APK but committed after tagging. No outstanding code edits. Use `git status -sb` to recheck.
-- Last verified installation was the matching-signer debug build updated in place from 59. Both cleanup and privacy use the same linked `Downloads/Models/Qwen3-4B-Q4_K_M.gguf`. LiteRT remains selectable. No storage cleanup was performed.
+- Local feature branch `gguf-empty-privacy-retry` adds the people-only recheck after a valid empty GGUF result. It is based on `main` at `884efb1` and has not been published. The `v0.12.0` tag points to `3882c03`. The earlier [audio fix](https://github.com/annonymooseduck/IdeaMap/commit/3cd9abb) remains on `main` under Unreleased.
+- The phone was updated in place to the matching-signer unreleased debug APK using version code 60. Both cleanup and privacy use the linked `Downloads/Models/Qwen3-4B-Q4_K_M.gguf`. LiteRT remains selectable.
 
 ## What works
 
@@ -13,6 +13,8 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 
 ## Evidence and limits
 
+- The people-only retry passed all 244 unit tests, debug lint, debug assembly, and 16 synthetic production scan fixtures on SM-S948B / Android 17. It recovered both missed workshop names (12/12) and kept historical recall at 25/25, with zero new false positives. Five of 27 sections retried. Two misses in the mixed holdout remain because the first result was nonempty. Database, WAL, recordings, managed models and model settings fingerprints matched before launch and after the test.
+- Across the 16 scans, startup succeeded with 4,196–5,015 MiB available and took 9.76–12.07 s including model verification. Sampled peak app PSS was 3,906 MiB, minimum available RAM was 1,178 MiB, and Android reported no low-memory signal. The original fixture's two retries took 10.38 s. The first-pass prompt and 3,072 MiB gate remain unchanged. See [testing](TESTING.md).
 - [Build 60](docs/V0.12.0.md) passed 237 unit tests, debug and release builds, and 16 KiB alignment for all seven packaged native libraries. The release manifest excluded the diagnostic activity. Both offline map suites passed for the audio fix. The device test used synthetic input and a linked model. Database, WAL, recording and managed model checksums matched afterward.
 - On SM-S948B / Android 17, privacy started with 4,243 MiB available and took 31.75 s for five sections including load. Cleanup started with 5,820 MiB and took 2.02 s to verify, 8.04 s to load and 33.34 s to process seven sections on GPU. Peak app PSS was 3,927 MiB and minimum system availability was 2,474 MiB. No manual RAM clearing or low-memory signal.
 - [Build 59 comparison](docs/GGUF_PRIVACY_59.md) ran 22 fictional tasks once per GPU engine. GGUF vs LiteRT 4B peaked at 3.83 vs 5.09 GiB PSS (24.7% lower), loaded in 8.98 vs 15.39 s and had median warm scans of 3.37 vs 3.95 s. Both found 25/25 expected entities. GGUF also hid “checklist”, LiteRT hid six extra spans. Starting RAM differed. PSS can miss GPU memory and brief peaks. PocketPal was never measured.
@@ -25,4 +27,4 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 2. **Address stale LiteRT cache.** A past storage check found about 3.84 GB app data including 2.66 GB LiteRT 4B and 0.98 GB LiteRT 1.7B, plus 2.29 GB cache dominated by a 2.27 GB XNNPACK weights file. The linked GGUF lives outside app storage. `ModelStore.remove` deletes the model directory while LiteRT uses shared `cacheDir`. Investigate model-specific cleanup that preserves other models and linked files. No deletion is authorized by this handover.
 3. **Expand device coverage.** Verify the separate managed GGUF download, lost document access, GPU failure and LiteRT fallback. Test upgrade paths and 16 KiB compatibility on more devices. The full saved-session workflow was outside the build 60 synthetic run.
 
-These are recommendations for a future task. No feature is currently in progress.
+The retry feature is complete locally. The next device work is measuring cold starts near the actual RAM gate.
