@@ -4,7 +4,7 @@
 
 - [Private repository](https://github.com/annonymooseduck/IdeaMap) · Android project at the checkout root (`.`), module `app/`. Use `git rev-parse --show-toplevel` to resolve its local path. See [project instructions](AGENTS.md).
 - [v0.12.0](https://github.com/annonymooseduck/IdeaMap/tree/v0.12.0) · build **60** · `com.hinz.ideamap` · Android 10+ arm64. Version source is `app/build.gradle.kts`.
-- Local feature branch `gguf-empty-privacy-retry` adds the people-only recheck after a valid empty GGUF result. It is based on `main` at `884efb1` and has not been published. The `v0.12.0` tag points to `3882c03`. The earlier [audio fix](https://github.com/annonymooseduck/IdeaMap/commit/3cd9abb) remains on `main` under Unreleased.
+- Feature branch `gguf-empty-privacy-retry` adds the people-only recheck after a valid empty GGUF result. It is based on `main` at `884efb1`. The `v0.12.0` tag points to `3882c03`. The earlier [audio fix](https://github.com/annonymooseduck/IdeaMap/commit/3cd9abb) remains on `main` under Unreleased.
 - The phone was updated in place to the matching-signer unreleased debug APK using version code 60. Both cleanup and privacy use the linked `Downloads/Models/Qwen3-4B-Q4_K_M.gguf`. LiteRT remains selectable.
 
 ## What works
@@ -13,6 +13,9 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 
 ## Evidence and limits
 
+- Near-gate privacy startup on SM-S948B / Android 17, build 60: one cold Qwen3 4B GGUF session loaded with 3,351 MiB available, 279 MiB above the 3,072 MiB gate. Startup took 10.96 s including verification, with 8.71 s for model load. An earlier preflight at 2,656 MiB blocked loading. No manual RAM clearing or artificial memory pressure was used.
+- During the admitted privacy run, sampled peak app PSS was 3,852 MiB, minimum available RAM was 950 MiB, and Android reported no low-memory signal. The 12-section fictional transcript completed in 62.79 s and matched all 12 expected names, with eight additional spans.
+- Monitoring for the 3,072–3,584 MiB window was stopped before the synthetic cleanup test launched. Near-gate cleanup startup and memory use remain unmeasured. The privacy result is a single observation, with repeatability closer to the gate still open.
 - The people-only retry passed all 244 unit tests, debug lint, debug assembly, and 16 synthetic production scan fixtures on SM-S948B / Android 17. It recovered both missed workshop names (12/12) and kept historical recall at 25/25, with zero new false positives. Five of 27 sections retried. Two misses in the mixed holdout remain because the first result was nonempty. Database, WAL, recordings, managed models and model settings fingerprints matched before launch and after the test.
 - Across the 16 scans, startup succeeded with 4,196–5,015 MiB available and took 9.76–12.07 s including model verification. Sampled peak app PSS was 3,906 MiB, minimum available RAM was 1,178 MiB, and Android reported no low-memory signal. The original fixture's two retries took 10.38 s. The first-pass prompt and 3,072 MiB gate remain unchanged. See [testing](TESTING.md).
 - [Build 60](docs/V0.12.0.md) passed 237 unit tests, debug and release builds, and 16 KiB alignment for all seven packaged native libraries. The release manifest excluded the diagnostic activity. Both offline map suites passed for the audio fix. The device test used synthetic input and a linked model. Database, WAL, recording and managed model checksums matched afterward.
@@ -23,8 +26,8 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 
 ## Suggested next work, in priority order
 
-1. **Measure realistic cold starts near the gate** before considering any lower threshold. Repeat on longer fictional transcripts and record misses, over-redaction, corrections, numbers and negations. Test cancellation and reload. Avoid forcing memory pressure on a personal phone.
+1. **If near-gate testing resumes, measure repeatability** before considering any lower threshold. Repeat privacy on longer fictional transcripts and run the deferred cleanup test if the phone naturally enters the test window. Record misses, over-redaction, corrections, numbers and negations. Test cancellation and reload.
 2. **Address stale LiteRT cache.** A past storage check found about 3.84 GB app data including 2.66 GB LiteRT 4B and 0.98 GB LiteRT 1.7B, plus 2.29 GB cache dominated by a 2.27 GB XNNPACK weights file. The linked GGUF lives outside app storage. `ModelStore.remove` deletes the model directory while LiteRT uses shared `cacheDir`. Investigate model-specific cleanup that preserves other models and linked files. No deletion is authorized by this handover.
 3. **Expand device coverage.** Verify the separate managed GGUF download, lost document access, GPU failure and LiteRT fallback. Test upgrade paths and 16 KiB compatibility on more devices. The full saved-session workflow was outside the build 60 synthetic run.
 
-The retry feature is complete locally. The next device work is measuring cold starts near the actual RAM gate.
+The retry feature is complete locally. The near-gate privacy result is recorded above. Cleanup monitoring has ended.
