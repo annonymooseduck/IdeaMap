@@ -22,6 +22,10 @@ node tools/test_layouts.cjs
 
 On an isolated Android test device, open Home under the normal app theme. Confirm that Record is visible immediately, including with a large display font. Start and stop a fictional recording. Check the live indicator, elapsed time, Stop recording, and the saved row. Check compact rows for a named recording, an unnamed recording, a long title, and interrupted work. Open a row and verify Audio, Transcript, Map, Rename and Delete from Recording options, and Android Back. Check that the system bar icons remain legible.
 
+For Stage 2, stop a fictional recording from Home and confirm **Name recording** opens after **Saving…** finishes. Enter a name and check the matching row and detail after reopening the app. On a second capture, dismiss the prompt and verify the recording can still be played and renamed from **Recording options**. Repeat by stopping from the notification with IdeaMap in the background. Reopen IdeaMap and confirm the prompt appears once. Recreate the activity with the prompt open and check the entered text is retained. An interrupted or failed capture should show its existing error and leave naming manual.
+
+NavigationTest.savedRecordingPromptsOnceAndKeepsTheEnteredNameAcrossRecreation uses a silent WAV fixture to verify the dialog, rotation, name persistence and one-time delivery on an isolated device. The manual recording check also exercises the microphone service and notification stop.
+
 NavigationTest.focusedTabsSettingsAndReviewedDraft covers moving between Home, Settings, and recording detail on an isolated fixture, including renaming from Recording options.
 
 ## Pair and select the phone

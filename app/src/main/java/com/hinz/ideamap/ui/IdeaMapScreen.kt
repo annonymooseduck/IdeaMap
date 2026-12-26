@@ -117,6 +117,16 @@ fun IdeaMapScreen(app: IdeaMapApp) {
     val listState = rememberLazyListState()
     LaunchedEffect(selectedId, detailTab) { listState.scrollToItem(0) }
     val pendingDelete = sessions.firstOrNull { it.id == pendingDeleteId }
+    val canShowNamingPrompt = !showModels && !showGemini && !showSettings && !showBatch &&
+        renameId == null && pendingDeleteId == null && !deleting
+    val savedSessionId = capture.savedSessionId
+    LaunchedEffect(savedSessionId, canShowNamingPrompt) {
+        if (savedSessionId != null && canShowNamingPrompt && CaptureBus.acknowledgeSavedSession(savedSessionId)) {
+            renameText = ""
+            renameError = null
+            renameId = savedSessionId
+        }
+    }
     BackHandler(selectedId != null && !deleting) { closeRecording() }
     MaterialTheme(colorScheme = midnightAndIce) {
         if (showModels) { LocalModelsScreen(app, onBack = { showModels = false }); return@MaterialTheme }
@@ -149,6 +159,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                 renaming = true
                 scope.launch {
                     try { app.repository.rename(id, renameText); renameId = null }
+                    catch (e: CancellationException) { throw e }
                     catch (e: Exception) { renameError = e.message ?: "Could not save the name." }
                     finally { renaming = false }
                 }
@@ -312,7 +323,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                     item {
                         CaptureControl(
                             capture = capture,
-                            enabled = initialized && !transcription.busy && !cleanup.busy && !download.busy && !deleting,
+                            enabled = initialized && !transcription.busy && !cleanup.busy && !download.busy && !deleting && savedSessionId == null,
                             transcriptionBusy = transcription.busy,
                             onCapture = {
                                 message = null

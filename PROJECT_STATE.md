@@ -34,7 +34,9 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 
 - Feature branch `midnight-ice-home` starts from `main` at `654c7ba`. Stage 1 applies the Midnight & Ice palette to the Compose app. Home leads with Record, shows elapsed time while recording, and uses compact rows. Recording detail has a simpler audio player and a Recording options menu for Rename and Delete.
 - Verification: 237 of 238 unit tests passed, with the Windows symbolic-link fixture skipped. Debug lint and the app and instrumentation APK builds passed. Device verification is pending.
-- Next stage: prompt for a name after a user-stopped recording is successfully finalized. Follow with Map and Transcript layouts, in-place audio seeking from map sources, and the privacy review redesign.
+- Stage 2 opens the naming dialog for the exact session after an explicit stop and successful save. This also handles Stop recording from the notification. If IdeaMap is backgrounded or Settings or Batch maps is open, the prompt waits until a recording screen is visible in the same app process. Dismissing keeps the default title. Failed, empty and interrupted captures do not prompt.
+- Stage 2 verification: 237 of 238 unit tests passed, with the Windows symbolic-link fixture skipped. Debug lint and both debug APK builds passed. No Android test device was connected, so the new naming instrumentation test and live recording checks remain pending.
+- Next stages: Map and Transcript layouts, in-place audio seeking from map sources, and the privacy review redesign.
 
 ## Device testing follow-ups
 

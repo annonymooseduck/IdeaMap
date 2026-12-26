@@ -11,8 +11,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.hinz.ideamap.*
+import com.hinz.ideamap.data.RecordingStatus
 import com.hinz.ideamap.data.Session
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.update
 import java.io.File
 import java.io.RandomAccessFile
 
@@ -20,11 +22,13 @@ class RecordingService : Service() {
     companion object { const val STOP = "com.hinz.ideamap.STOP"; private const val CHANNEL = "recording" }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var stopping = false
+    @Volatile private var userStopped = false
     @Volatile private var interruption: String? = null
     private var job: Job? = null
     private var destroyed = false
     private var finalized = false
     private var finalError: String? = null
+    private var savedSessionId: String? = null
     override fun onBind(intent: Intent?) = null
     override fun onCreate() {
         super.onCreate()
@@ -33,9 +37,13 @@ class RecordingService : Service() {
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) {
-            stopping = true
-            if (job == null) { stopSelf(); CaptureBus.state.value = CaptureState() }
-            else CaptureBus.state.value = CaptureBus.state.value.copy(phase = CapturePhase.STOPPING)
+            if (job == null) {
+                stopSelf()
+            } else {
+                userStopped = true
+                stopping = true
+                CaptureBus.state.value = CaptureBus.state.value.copy(phase = CapturePhase.STOPPING)
+            }
             return START_NOT_STICKY
         }
         if (job != null) return START_NOT_STICKY
@@ -75,6 +83,7 @@ class RecordingService : Service() {
         var audio: AudioRecord? = null
         var session: Session? = null
         var failure: String? = null
+        var completedSession: Session? = null
         val lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "IdeaMap:Recording").apply { setReferenceCounted(false) }
         try {
             lock.acquire(60_000L)
@@ -116,7 +125,8 @@ class RecordingService : Service() {
             try { audio?.stop() } catch (_: Exception) { }
             audio?.release()
             try {
-                session?.let { failure = app.repository.finish(it, failure).errorMessage }
+                completedSession = session?.let { app.repository.finish(it, failure) }
+                failure = completedSession?.errorMessage ?: failure
             } catch (e: Exception) {
                 failure = "Audio remains on this phone, but saving session details failed: ${e.message}. Reopen IdeaMap to recover it."
             }
@@ -124,19 +134,26 @@ class RecordingService : Service() {
             withContext(Dispatchers.Main) {
                 finalized = true
                 finalError = failure
+                savedSessionId = completedSession?.takeIf { userStopped && it.status == RecordingStatus.RECORDED }?.id
                 // Enable a new recording only after Android has destroyed this service.
-                if (destroyed) CaptureBus.state.value = CaptureState(error = finalError)
+                if (destroyed) publishIdle()
                 else { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
             }
         }
     }
+    private fun publishIdle() {
+        CaptureBus.state.update {
+            CaptureState(error = finalError ?: it.error, savedSessionId = savedSessionId ?: it.savedSessionId)
+        }
+    }
     override fun onDestroy() {
         destroyed = true
-        stopping = true
-        if (finalized || job == null) CaptureBus.state.value = CaptureState(error = finalError ?: CaptureBus.state.value.error)
-        else {
+        if (!finalized && job != null) {
             interruption = "Recording service was interrupted. Captured audio has been kept."
+            stopping = true
             CaptureBus.state.value = CaptureBus.state.value.copy(phase = CapturePhase.STOPPING)
+        } else {
+            publishIdle()
         }
         super.onDestroy()
         // Let the short blocking read return and finalize the file; process death is recovered at startup.

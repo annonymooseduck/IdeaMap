@@ -9,6 +9,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hinz.ideamap.IdeaMapApp
 import com.hinz.ideamap.MainActivity
+import com.hinz.ideamap.audio.CaptureBus
+import com.hinz.ideamap.audio.CapturePhase
+import com.hinz.ideamap.audio.CaptureState
+import com.hinz.ideamap.audio.WavFile
 import com.hinz.ideamap.data.*
 import com.hinz.ideamap.models.ModelCatalog
 import kotlinx.coroutines.runBlocking
@@ -115,6 +119,50 @@ class NavigationTest {
             }
         } finally { app.clearMapViews(id); db.sessions().delete(id); db.close() }
     }
+    @Test fun savedRecordingPromptsOnceAndKeepsTheEnteredNameAcrossRecreation() = runBlocking {
+        val app = instrumentation.targetContext.applicationContext as IdeaMapApp
+        app.ready.await()
+        val session = app.repository.create(16000)
+        try {
+            val file = java.io.File(session.audioPath)
+            WavFile.create(file, session.sampleRate)
+            file.appendBytes(ByteArray(32000))
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                waitFor("Record")
+                assertNull(find("Name recording"))
+                CaptureBus.state.value = CaptureState(CapturePhase.STOPPING)
+                waitFor("Saving…")
+                assertNull(find("Name recording"))
+
+                val saved = app.repository.finish(session)
+                assertEquals(RecordingStatus.RECORDED, saved.status)
+                CaptureBus.state.value = CaptureState(savedSessionId = saved.id)
+                waitFor("Name recording")
+                val name = "Fictional garden recording"
+                val field = nodes().first { it.className?.toString() == "android.widget.EditText" }
+                assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, android.os.Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, name)
+                }))
+                scenario.recreate()
+                waitFor("Name recording")
+                waitFor(name)
+                click("Save name")
+                waitFor("IdeaMap")
+                waitFor(name)
+                assertEquals(name, app.repository.get(saved.id)?.name)
+                scenario.recreate()
+                waitFor(name)
+                assertNull(find("Name recording"))
+            }
+        } finally {
+            CaptureBus.state.value = CaptureState()
+            app.repository.get(session.id)?.takeIf { it.status == RecordingStatus.RECORDING }?.let {
+                app.repository.finish(it, "Synthetic test cleanup")
+            }
+            app.repository.delete(session.id)
+        }
+    }
+
     @Test fun unavailableGgufOffersSetupAndAvailableGgufOffersRetry() {
         var setups=0;var scans=0
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
