@@ -30,6 +30,18 @@ NavigationTest.focusedTabsSettingsAndReviewedDraft covers moving between Home, S
 
 For Stage 3, open Transcript for a fictional new recording, a paused transcription and a complete transcription. Check that Transcribe or Resume transcription is reachable when available, errors and partial text are visible, and a long original transcript can expand and collapse. Save a reviewed draft and verify Continue to map appears alongside the saved selection. Compare a changed draft, switch tabs and recreate the activity. On Map, verify Go to transcript before review, Prepare private preview or GGUF setup after review, and Open map first on a saved fixture. Check that viewing the tab never scans, approves or queues automatically. Use fictional fixtures to check retry, queued cancellation and saved-map actions without making a cloud request.
 
+## In-place map source audio
+
+On a fictional saved map, use Play source section for a uniquely matched quote. Check that the map and selected node stay visible, playback starts at the matched offset, and the scrubber covers only the excerpt. Pause and seek, resume, let playback reach its approximate endpoint, then replay and close the player. Verify that backgrounding and reloading stop playback. With a fictional merged map, choose between matched source recordings and try playback from a resolved answer. An ungrounded or ambiguous quote should offer no playback.
+
+MapSourceSeekingDeviceTest.matchedSourceSeeksWithoutLeavingTheMap uses a silent 10-second WAV and a grounded 2–7-second excerpt in a fictional saved map. It exercises the viewer bridge, pause, seeking, replay, and background release. Run this single test on an authorized phone after the update checks below.
+
+```powershell
+adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.render.MapSourceSeekingDeviceTest#matchedSourceSeeksWithoutLeavingTheMap' com.hinz.ideamap.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Require OK (1 test). The fixture cleans up its own saved map, audio and viewer preferences.
+
 ## Pair and select the phone
 
 Use trusted Wi-Fi. Check `adb devices -l` first. If necessary, use Android **Developer options → Wireless debugging → Pair device with pairing code**. Enter the code only at the local interactive prompt. Use the separate connection port on the main Wireless debugging screen. Ports can change. Skip pairing if already authorized.

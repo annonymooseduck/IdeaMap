@@ -90,6 +90,7 @@ class MindMapActivity : ComponentActivity() {
         root.addView(status, LinearLayout.LayoutParams(-1, -2))
         frame = FrameLayout(this).apply { id = R.id.map_frame }
         root.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(extras.sourcePlayerView, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
         lifecycleScope.launch {
             try {
@@ -135,6 +136,7 @@ class MindMapActivity : ComponentActivity() {
         status.text = "$code: $message"
     }
     private fun releaseWeb() {
+        extras.stopPlayback()
         handler.removeCallbacksAndMessages(null)
         val previous = web; web = null
         previous?.apply { frame.removeView(this); runCatching { stopLoading() }; runCatching { webChromeClient = null; destroy() } }
@@ -161,7 +163,7 @@ class MindMapActivity : ComponentActivity() {
             web = view
             view.id = R.id.map_web
             view.addJavascriptInterface(ViewPreferences(),"IdeaMapViewPrefs")
-            view.addJavascriptInterface(extras.AudioBridge(), "IdeaMapAudio")
+            view.addJavascriptInterface(extras.AudioBridge { web === view }, "IdeaMapAudio")
             view.setBackgroundColor(Color.rgb(246, 248, 244))
             view.settings.apply {
                 javaScriptEnabled = true; useWideViewPort = true
@@ -242,5 +244,5 @@ class MindMapActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) { extras.save(outState); super.onSaveInstanceState(outState) }
     override fun onPause() { extras.stopPlayback(); web?.onPause(); super.onPause() }
     override fun onResume() { super.onResume(); web?.onResume() }
-    override fun onDestroy() { closed = true; extras.stopPlayback(); releaseWeb(); super.onDestroy() }
+    override fun onDestroy() { closed = true; releaseWeb(); super.onDestroy() }
 }

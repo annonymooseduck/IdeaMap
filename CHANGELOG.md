@@ -4,6 +4,8 @@ Selected changes and verification notes, newest first.
 
 ## Unreleased
 
+- Play source section now opens a player beneath the map. Seek within the matched excerpt, pause, or replay while keeping the selected map node in view.
+
 - Recording detail gives the original transcript and the saved selection their own sections, with Continue to map next to the selected draft. The Map tab puts the next action up front, including Open map for saved maps.
 
 - Stopping a recording opens a naming prompt after the audio saves. Dismiss it to keep the default title, or rename the recording later from Recording options.

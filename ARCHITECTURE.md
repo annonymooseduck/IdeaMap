@@ -15,7 +15,7 @@ IdeaMap is an Android application (API 29+, arm64) for local recording and trans
 - `queue/MapQueue.kt` persists approved work through WorkManager, rechecks the approved revision and source, and applies connectivity, retry, and daily request limits. A queued approved request may send after connectivity returns.
 - `gemini/` constructs Gemini API requests and validates response contracts. `GeminiClient.kt` also has a synthetic fixture path. Production map requests use only the approved preview. `MapContract.kt` validates map structure and evidence.
 - `merge/` proposes and applies changes from a separately approved recording to an existing map, keeping revisions for undo. `batch/` sequences multiple recordings while maintaining a distinct preview and approval for each.
-- `render/` hosts bundled local HTML/JS map viewers, layouts, export formats, and source-audio excerpts. Rendering uses local assets. Saved maps remain available offline. Web assets and notices are under `app/src/main/assets/mindmap/`.
+- `render/` hosts bundled local HTML/JS map viewers, layouts, export formats, and source-audio excerpts. Rendering uses local assets. Saved maps remain available offline. The map bridge passes a selected node ID to the native source resolver. The native player seeks within validated local audio timings and shares the map screen without sending file paths to the renderer. Web assets and notices are under `app/src/main/assets/mindmap/`.
 - `probe/` contains debug diagnostics and opt-in synthetic GGUF workloads. Production code also depends on `probe/GgufRuntime.kt`, the privacy grammar and normalization. Only the diagnostic activity is debug-specific. Native GGUF/JNI integration is built from `app/src/main/cpp/` with CMake.
 
 ## Runtime and storage

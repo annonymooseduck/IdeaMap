@@ -38,7 +38,9 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 - Stage 2 verification: 237 of 238 unit tests passed, with the Windows symbolic-link fixture skipped. Debug lint and both debug APK builds passed. No Android test device was connected, so the new naming instrumentation test and live recording checks remain pending.
 - Stage 3 organizes the original or partial transcript and the saved selection into separate surfaces. Continue to map is available with a valid saved selection. The Map tab highlights the next action for transcript review, preview preparation or an existing map. Review and explicit approval are still required to queue a preview.
 - Stage 3 verification: 237 of 238 unit tests passed, with the Windows symbolic-link fixture skipped. Debug lint and both debug APK builds passed. The updated Android navigation test compiled. ADB listed no device, so on-device layout verification is pending.
-- Next stages: in-place audio seeking from map sources and the privacy review redesign.
+- Stage 4 opens grounded map source audio in a native player beneath the map. Playback starts at the matched recording offset and the seek bar stays within that excerpt. Pause, resume and replay work in place. For multiple merged clips, choose the source recording first. Closing the player, reloading the map or leaving the activity stops playback.
+- Stage 4 verification: 237 of 238 unit tests passed, with the Windows symbolic-link fixture skipped. Debug lint, both debug APK builds, app APK 16 KiB alignment and both offline map suites passed. Build 60 was installed in place on SM-S948B with its original signer. Before first launch, database/WAL, recordings, managed models, model settings and linked model file identity matched. The fictional on-phone test passed seeking and replay in the same map and releasing audio on background. Recording and model checks matched after the fixture cleaned up. The merged source picker and resolved-answer playback were not exercised by that phone test.
+- Next stage: privacy review redesign.
 
 ## Device testing follow-ups
 

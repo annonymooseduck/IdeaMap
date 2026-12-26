@@ -2,4 +2,5 @@
     <item name="map_back" type="id"/><item name="map_json" type="id"/>
     <item name="map_reload" type="id"/><item name="map_status" type="id"/>
     <item name="map_frame" type="id"/><item name="map_web" type="id"/>
+    <item name="map_source_player" type="id"/><item name="map_source_seek" type="id"/>
 </resources>

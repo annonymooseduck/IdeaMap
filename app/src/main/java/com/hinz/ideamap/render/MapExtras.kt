@@ -4,16 +4,14 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.media.MediaPlayer
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.widget.*
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.hinz.ideamap.IdeaMapApp
 import com.hinz.ideamap.gemini.SourceQuote
@@ -54,9 +52,8 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
     internal val playableNodes get() = sources.filterValues { clips -> clips.any { it.range != null } }.keys + ranges.keys
     private val prefs get() = host.getSharedPreferences("map-views", 0)
     private var pending: String? = null
-    private var player: MediaPlayer? = null
-    private var playbackDialog: AlertDialog? = null
-    private val timer = Handler(Looper.getMainLooper())
+    private val sourcePlayer = MapSourcePlayer(host, ::playbackAvailable)
+    internal val sourcePlayerView get() = sourcePlayer.view
     private fun message(s: String) = Toast.makeText(host, s, Toast.LENGTH_LONG).show()
     private val merge = host.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) host.recreate()
@@ -199,6 +196,8 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
         val map = JSONObject(json ?: return); val gaps = map.getJSONArray("gaps"); val nodes = map.getJSONArray("nodes")
         val labels = (0 until nodes.length()).associate { nodes.getJSONObject(it).let { n -> n.getString("id") to n.getString("label") } }
         val column = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 16, 24, 16) }
+        val dialog = AlertDialog.Builder(host).setTitle("Open questions")
+            .setView(ScrollView(host).apply { addView(column) }).setPositiveButton("Done", null).create()
         column.addView(TextView(host).apply { text = if (gaps.length() == 0) "This map has no open questions." else "Answers save automatically on this phone. They do not change the map or send anything. Export Markdown to include them." })
         for (i in 0 until gaps.length()) {
             val gap = gaps.getJSONObject(i)
@@ -210,7 +209,7 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
                 column.addView(TextView(host).apply { text = "Resolved from a recording · " + evidence.quote })
                 if (evidence.range != null) column.addView(Button(host).apply {
                     text = "Play answer source"
-                    setOnClickListener { playClip(evidence) }
+                    setOnClickListener { if (playClip(evidence)) dialog.dismiss() }
                 })
             }
             column.addView(EditText(host).apply {
@@ -225,14 +224,22 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
             })
             column.addView(CheckBox(host).apply { text = "Resolved"; isChecked = i in resolvedMergeQuestions || prefs.getBoolean("$key:resolved:$answerId", false); isEnabled = i !in resolvedMergeQuestions; setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("$key:resolved:$answerId", checked).apply() } })
         }
-        AlertDialog.Builder(host).setTitle("Open questions").setView(ScrollView(host).apply { addView(column) }).setPositiveButton("Done", null).show()
+        dialog.show()
     }
-    inner class AudioBridge {
-        @JavascriptInterface fun play(nodeId: String) { if (nodeId.length <= 200) host.runOnUiThread { playSource(nodeId) } }
+    inner class AudioBridge(private val isCurrentView: () -> Boolean = { true }) {
+        @JavascriptInterface fun play(nodeId: String) {
+            if (nodeId.length <= 200) host.runOnUiThread { if (isCurrentView()) playSource(nodeId) }
+        }
     }
-    fun stopPlayback() { timer.removeCallbacksAndMessages(null); player?.release(); player = null; playbackDialog?.dismiss(); playbackDialog = null }
+    fun stopPlayback() = sourcePlayer.stop()
+
+    private fun resumed() = host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+
+    private fun playbackAvailable() = resumed() && CaptureBus.state.value.phase == CapturePhase.IDLE &&
+        !TranscriptionBus.state.value.busy && !CleanupBus.state.value.busy
+
     private fun playSource(id: String) {
-        if (!host.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
+        if (!resumed()) return
         val matched = sources[id].orEmpty().filter { it.range != null }
         if (matched.size > 1) {
             val options = matched.map { clip -> clip.name + "\n" + clip.quote }.toTypedArray()
@@ -245,29 +252,15 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
         (matched.firstOrNull() ?: fallback)?.let { playClip(it) }
     }
 
-    private fun playClip(clip: SourcePlayback) {
-        val range = clip.range ?: return
-        val path = clip.path ?: return
-        if (CaptureBus.state.value.phase != CapturePhase.IDLE || TranscriptionBus.state.value.busy || CleanupBus.state.value.busy) { message("Stop recording or local processing before playback."); return }
-        stopPlayback()
-        try {
-            val p = MediaPlayer(); player = p
-            p.setDataSource(path)
-            val controls = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 16, 24, 16) }
-            controls.addView(TextView(host).apply { text = "Matched excerpt ${range.startMs / 1000}s–${range.endMs / 1000}s. Timing is approximate." })
-            val pause = Button(host).apply { text = "Loading…"; isEnabled = false }; controls.addView(pause)
-            val replay = Button(host).apply { text = "Replay section"; isEnabled = false }; controls.addView(replay)
-            fun seekAndPlay() { p.setOnSeekCompleteListener { it.start(); pause.text = "Pause" }; p.seekTo(range.startMs, MediaPlayer.SEEK_CLOSEST) }
-            pause.setOnClickListener { if (p.isPlaying) { p.pause(); pause.text = "Resume" } else if (p.currentPosition >= range.endMs) seekAndPlay() else { p.start(); pause.text = "Pause" } }
-            replay.setOnClickListener { p.pause(); seekAndPlay() }
-            playbackDialog = AlertDialog.Builder(host).setTitle("Play source audio").setView(controls).setNegativeButton("Close", null).create().also { dialog -> dialog.setOnDismissListener { timer.removeCallbacksAndMessages(null); player?.release(); player = null }; dialog.show() }
-            p.setOnErrorListener { _, _, _ -> stopPlayback(); message("Could not play this source section."); true }
-            p.setOnPreparedListener {
-                pause.isEnabled = true; replay.isEnabled = true; seekAndPlay()
-                timer.post(object : Runnable { override fun run() { if (player !== p) return; if (p.isPlaying && p.currentPosition >= range.endMs) { p.pause(); pause.text = "Replay" }; timer.postDelayed(this, 100) } })
-            }
-            p.setOnCompletionListener { pause.text = "Replay" }
-            p.prepareAsync()
-        } catch (_: Exception) { stopPlayback(); message("Could not open the local recording.") }
+    private fun playClip(clip: SourcePlayback): Boolean {
+        val range = clip.range ?: return false
+        val path = clip.path ?: return false
+        if (!resumed()) return false
+        if (!playbackAvailable()) {
+            message("Stop recording or local processing before playback.")
+            return false
+        }
+        sourcePlayer.play(path, range, clip.name)
+        return true
     }
 }
