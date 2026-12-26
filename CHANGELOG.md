@@ -4,6 +4,8 @@ Selected changes and verification notes, newest first.
 
 ## Unreleased
 
+- Recording detail gives the original transcript and the saved selection their own sections, with Continue to map next to the selected draft. The Map tab puts the next action up front, including Open map for saved maps.
+
 - Stopping a recording opens a naming prompt after the audio saves. Dismiss it to keep the default title, or rename the recording later from Recording options.
 
 - Midnight & Ice gives the app a navy palette with an ice-blue Record button, a live recording timer, and compact recording rows. Recording detail groups Rename and Delete in a menu and simplifies audio controls.

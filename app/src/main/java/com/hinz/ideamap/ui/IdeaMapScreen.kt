@@ -498,22 +498,63 @@ private fun AudioPlayback(session: Session, enabled: Boolean) {
 
 @Composable
 private fun TranscriptPanel(session: Session, canStart: Boolean, onTranscribe: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Transcript", style = MaterialTheme.typography.titleLarge)
-        Text("Transcription stays on this phone", style = MaterialTheme.typography.bodySmall)
-        if (session.transcriptionStatus != TranscriptionStatus.DONE) Button(onClick = onTranscribe,
-            enabled = canStart && session.status != RecordingStatus.RECORDING && session.durationMs > 0 && session.transcriptionStatus != TranscriptionStatus.RUNNING) {
-            Text(if (session.transcribedFrames > 0) "Resume transcription" else if (session.transcriptionStatus == TranscriptionStatus.NOT_STARTED) "Transcribe" else "Retry transcription")
+    val complete = session.transcriptionStatus == TranscriptionStatus.DONE
+    val text = session.rawTranscript
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!complete) {
+                Text(
+                    when {
+                        session.transcriptionStatus == TranscriptionStatus.RUNNING -> "Transcribing on this phone"
+                        session.status == RecordingStatus.RECORDING -> "Recording in progress"
+                        session.durationMs <= 0 -> "No audio available"
+                        else -> "Transcribe on this phone"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (session.status != RecordingStatus.RECORDING && session.durationMs > 0 &&
+                    session.transcriptionStatus != TranscriptionStatus.RUNNING
+                ) {
+                    Button(onClick = onTranscribe, enabled = canStart, modifier = Modifier.fillMaxWidth()) {
+                        Text(when {
+                            session.transcribedFrames > 0 -> "Resume transcription"
+                            session.transcriptionStatus == TranscriptionStatus.NOT_STARTED -> "Transcribe"
+                            else -> "Retry transcription"
+                        })
+                    }
+                }
+            }
+            session.transcriptionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+            if (!text.isNullOrBlank()) {
+                Text(
+                    if (complete) "Original transcript" else "Saved partial transcript",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                var expanded by rememberSaveable(session.id) { mutableStateOf(false) }
+                var overflow by remember(session.id, text) { mutableStateOf(false) }
+                SelectionContainer {
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = if (expanded) Int.MAX_VALUE else 4,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow },
+                    )
+                }
+                if (overflow || expanded) {
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(if (expanded) "Show less" else "Read full original transcript")
+                    }
+                }
+            } else if (complete) {
+                Text("No speech was recognized.", style = MaterialTheme.typography.bodyLarge)
+            }
         }
-        session.transcriptionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        val text = session.rawTranscript
-        if (!text.isNullOrBlank()) {
-            if (session.transcriptionStatus != TranscriptionStatus.DONE) Text("Saved partial transcript", style = MaterialTheme.typography.labelLarge)
-            var expanded by rememberSaveable(session.id) { mutableStateOf(false) }
-            var overflow by remember(session.id) { mutableStateOf(false) }
-            SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge, maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow }) }
-            if (overflow || expanded) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Read full original transcript") }
-        } else Text(if (session.transcriptionStatus == TranscriptionStatus.DONE) "No speech was recognized." else "Your spoken words will appear here. Audio and text stay on this phone.")
-        // Performance diagnostics remain available in the copied debug report.
     }
 }

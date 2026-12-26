@@ -41,31 +41,94 @@ import com.hinz.ideamap.render.MindMapActivity
     var showSentPreview by rememberSaveable(session.id){mutableStateOf(false)}
     val context=LocalContext.current
     val uri=LocalUriHandler.current
-    HorizontalDivider()
-    Text(if(row?.state=="SUCCEEDED") "Your map" else "Create a private preview",style=MaterialTheme.typography.titleLarge)
-    if(row?.state!="SUCCEEDED") Text("Hide identifying details on this phone, then review the exact text before sending it to Google.")
-    if(row?.state=="QUEUED") {
-        Text("Approved note queued · sends when online and within limits. Up to 3 attempts; at least 60 seconds between calls.")
-        Button(onClick={app.redactionActions.run(session.id){queue.cancel(row)}}){Text("Cancel queued note")}
+    val modelReady = app.models.ready(model)
+    val heading = when (row?.state) {
+        "SUCCEEDED" -> "Your map"
+        "QUEUED" -> "Map request queued"
+        "SENDING" -> "Creating your map"
+        "FAILED", "INTERRUPTED" -> "Map request needs attention"
+        "SCANNING" -> "Preparing private preview"
+        "SCAN_FAILED" -> "Prepare the preview again"
+        "PREVIEW" -> if (stale) "Rebuild private preview" else "Review private preview"
+        else -> "Create a private preview"
     }
-    if(selected==null) { Text("Review and save your transcript first."); OutlinedButton(onClick=onReview){Text("Go to transcript")} }
-    if(row?.attemptedAt==null && row?.state!="QUEUED") {
-        PreviewScanControl(app.models.ready(model),row!=null,
-            enabled && !action.busy && selected!=null,
-            onScan={CleanupController(app).start(session.id,model.id,redaction=true)},onModels=onModels)
-        Text("New scans use Qwen3 4B GGUF. Review before sending.",style=MaterialTheme.typography.bodySmall)
-    }
-    if(!app.models.ready(model) && row?.attemptedAt!=null && row.state!="SUCCEEDED") OutlinedButton(onClick=onModels){Text("Set up GGUF")}
-    if(action.id==session.id)action.message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-    row?.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-    if(row!=null) {
-        Text("Preview status: ${row.state.lowercase()}")
-        if(stale && row.attemptedAt==null)Text("The selected transcript changed. Rebuild this preview before sending.",color=MaterialTheme.colorScheme.error)
-        if(row.state=="SUCCEEDED") {
-            Button(onClick={context.startActivity(Intent(context,MindMapActivity::class.java).putExtra(MindMapActivity.SESSION_ID,session.id))}){Text("Open map")}
-            Text("Saved on this phone · available offline")
-            TextButton(onClick={showSentPreview=!showSentPreview}){Text(if(showSentPreview)"Hide sent preview" else "View sent preview")}
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(heading, style = MaterialTheme.typography.titleLarge)
+            when (row?.state) {
+                "SUCCEEDED" -> {
+                    Text("Saved on this phone · available offline")
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            context.startActivity(Intent(context, MindMapActivity::class.java)
+                                .putExtra(MindMapActivity.SESSION_ID, session.id))
+                        },
+                    ) { Text("Open map") }
+                    TextButton(onClick = { showSentPreview = !showSentPreview }) {
+                        Text(if (showSentPreview) "Hide sent preview" else "View sent preview")
+                    }
+                }
+                "QUEUED" -> {
+                    Text("The approved note sends when online and within limits. Up to 3 attempts; at least 60 seconds between calls.")
+                    OutlinedButton(onClick = { app.redactionActions.run(session.id) { queue.cancel(row) } }) {
+                        Text("Cancel queued note")
+                    }
+                }
+                "SENDING" -> Text("Waiting for Google Gemini to finish creating the map.")
+                "SCANNING" -> Text("IdeaMap is checking for identifying details on this phone.")
+                else -> {
+                    if (selected == null) {
+                        Text("Review and save your transcript first.")
+                        Button(onClick = onReview) { Text("Go to transcript") }
+                    } else if (row?.state == "PREVIEW" && row.attemptedAt == null && !stale) {
+                        Text("Review the exact note below before approving a send to Google.")
+                        if (modelReady) {
+                            TextButton(enabled = enabled && !action.busy, onClick = {
+                                CleanupController(app).start(session.id, model.id, redaction = true)
+                            }) { Text("Rebuild preview from selected transcript") }
+                        } else {
+                            TextButton(enabled = enabled && !action.busy, onClick = onModels) {
+                                Text("Set up GGUF to rebuild preview")
+                            }
+                        }
+                    } else if (row?.attemptedAt == null) {
+                        Text("Hide identifying details on this phone, then review the exact text before sending it to Google.")
+                        PreviewScanControl(
+                            modelReady, row != null, enabled && !action.busy,
+                            onScan = { CleanupController(app).start(session.id, model.id, redaction = true) },
+                            onModels = onModels,
+                        )
+                        Text("New scans use Qwen3 4B GGUF. Review before sending.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (row?.state == "FAILED" && row.attemptedAt != null && !row.resultJson.isNullOrBlank()) {
+                        Button(enabled = enabled && !action.busy && !stale, onClick = {
+                            app.redactionActions.run(session.id) { app.redactions.recoverSavedResult(session.id, row.revision) }
+                        }) { Text("Recover saved result locally") }
+                        Text("Uses the response already saved on this phone. Nothing is sent to Google and no API quota is used.",
+                            style = MaterialTheme.typography.bodySmall)
+                        if (stale) Text("Selected transcript changed. The saved result belongs to the earlier transcript.",
+                            color = MaterialTheme.colorScheme.error)
+                    }
+                    if (row?.state == "FAILED" || row?.state == "INTERRUPTED") {
+                        OutlinedButton(enabled = enabled, onClick = { retryDialog = true }) { Text("Review for another attempt") }
+                    }
+                }
+            }
+            if (!modelReady && row?.attemptedAt != null && row.state != "SUCCEEDED") {
+                OutlinedButton(onClick = onModels) { Text("Set up GGUF") }
+            }
+            if (action.id == session.id) action.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            row?.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
+    }
+    if(row!=null) {
+        Text("Preview status: ${row.state.lowercase()}", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if(stale && row.attemptedAt==null)Text("The selected transcript changed. Rebuild this preview before sending.",color=MaterialTheme.colorScheme.error)
         if(row.state=="PREVIEW" || row.state=="QUEUED" || (row.attemptedAt!=null && (row.state!="SUCCEEDED" || showSentPreview))) {
             Text(if(row.attemptedAt==null) "Exact note text to send to Google" else "Approved outgoing note text",style=MaterialTheme.typography.titleMedium)
             if(row.attemptedAt==null)Text("Not sent yet. The app adds fixed map instructions and a JSON schema to this text.",style=MaterialTheme.typography.bodySmall)
@@ -117,16 +180,8 @@ import com.hinz.ideamap.render.MindMapActivity
                 if(phrase.isNotBlank())Text("Hide the entered phrase or clear the field before approving.")
             }
         }
-        if(row.state=="FAILED" && row.attemptedAt!=null && !row.resultJson.isNullOrBlank()) {
-            Button(enabled=enabled && !action.busy && !stale,onClick={
-                app.redactionActions.run(session.id){app.redactions.recoverSavedResult(session.id,row.revision)}
-            }){Text("Recover saved result locally")}
-            Text("Uses the response already saved on this phone. Nothing is sent to Google and no API quota is used.",style=MaterialTheme.typography.bodySmall)
-            if(stale)Text("Selected transcript changed. The saved result belongs to the earlier transcript.",color=MaterialTheme.colorScheme.error)
-        }
-        if(row.state in listOf("FAILED","INTERRUPTED")) {
-            Button(enabled=enabled,onClick={retryDialog=true}){Text("Review for another attempt")}
-            if(retryDialog)AlertDialog(onDismissRequest={retryDialog=false},title={Text("Prepare another attempt?")},
+        if (retryDialog && row.state in listOf("FAILED", "INTERRUPTED")) {
+            AlertDialog(onDismissRequest={retryDialog=false},title={Text("Prepare another attempt?")},
                 text={Text("The earlier request may have reached Google and used quota. This only reopens review; nothing is sent until you approve again. If you changed the transcript, rebuild the preview first.")},
                 confirmButton={TextButton(onClick={retryDialog=false;approved=false;app.redactionActions.run(session.id){app.redactions.retry(session.id,row.revision)}}){Text("Reopen review")}},
                 dismissButton={TextButton(onClick={retryDialog=false}){Text("Cancel")}})

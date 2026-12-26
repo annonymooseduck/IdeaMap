@@ -36,7 +36,9 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 - Verification: 237 of 238 unit tests passed, with the Windows symbolic-link fixture skipped. Debug lint and the app and instrumentation APK builds passed. Device verification is pending.
 - Stage 2 opens the naming dialog for the exact session after an explicit stop and successful save. This also handles Stop recording from the notification. If IdeaMap is backgrounded or Settings or Batch maps is open, the prompt waits until a recording screen is visible in the same app process. Dismissing keeps the default title. Failed, empty and interrupted captures do not prompt.
 - Stage 2 verification: 237 of 238 unit tests passed, with the Windows symbolic-link fixture skipped. Debug lint and both debug APK builds passed. No Android test device was connected, so the new naming instrumentation test and live recording checks remain pending.
-- Next stages: Map and Transcript layouts, in-place audio seeking from map sources, and the privacy review redesign.
+- Stage 3 organizes the original or partial transcript and the saved selection into separate surfaces. Continue to map is available with a valid saved selection. The Map tab highlights the next action for transcript review, preview preparation or an existing map. Review and explicit approval are still required to queue a preview.
+- Stage 3 verification: 237 of 238 unit tests passed, with the Windows symbolic-link fixture skipped. Debug lint and both debug APK builds passed. The updated Android navigation test compiled. ADB listed no device, so on-device layout verification is pending.
+- Next stages: in-place audio seeking from map sources and the privacy review redesign.
 
 ## Device testing follow-ups
 

@@ -12,6 +12,7 @@ import com.hinz.ideamap.IdeaMapApp
 import com.hinz.ideamap.cleanup.*
 import com.hinz.ideamap.data.*
 import com.hinz.ideamap.models.ModelCatalog
+import com.hinz.ideamap.redaction.SelectedTranscript
 import kotlinx.coroutines.launch
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -32,18 +33,51 @@ import android.os.PersistableBundle
     var nextPart by remember(session.id){mutableIntStateOf(0)}
     var copyMessage by remember(session.id){mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope();var saving by remember{mutableStateOf(false)};var error by remember{mutableStateOf<String?>(null)}
-    Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-        if(result?.status=="RAW")Text("Saved selection: original transcript")
-        if(!result?.cleanText.isNullOrBlank()) {
-            Text(if(result?.status in listOf("DONE","REVIEW")) "Saved draft · available after restart" else "Previous saved draft · not selected",style=MaterialTheme.typography.titleMedium)
-            TextButton(onClick={savedExpanded=!savedExpanded}){Text(if(savedExpanded)"Hide saved draft" else "Read saved draft")}
-            if(savedExpanded)SelectionContainer{Text(result!!.cleanText)}
-            val before = result!!.input
-            if (!CleanupComparison.preservesMarkers(before, result.cleanText)) Text("This saved draft changed or removed an audio marker. Compare it with the original before using it.",color=MaterialTheme.colorScheme.error)
-            if (before == result.cleanText) Text("No changes to the original transcript.")
-            else {
-                TextButton(onClick={compare=!compare}) { Text(if(compare)"Hide comparison" else "Compare original and saved draft") }
-                if(compare)SelectionContainer { Text(CleanupComparison.report(before,result.cleanText)) }
+    val selectedDraft = runCatching { SelectedTranscript.text(session.rawTranscript, result) }.getOrNull()
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (result != null && (result.status == "RAW" || result.cleanText.isNotBlank())) {
+            val draftTitle = when {
+                result.status == "RAW" && selectedDraft != null -> "Saved selection: original transcript"
+                result.status == "RAW" -> "Original transcript needs review"
+                selectedDraft != null -> "Saved draft · available after restart"
+                result.status in listOf("DONE", "REVIEW") -> "Saved draft from an earlier transcript"
+                else -> "Previous saved draft · not selected"
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(draftTitle, style = MaterialTheme.typography.titleMedium)
+                    if (selectedDraft != null) {
+                        Button(
+                            onClick = onMap,
+                            enabled = canStart && !saving && !reviewSave.saving,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Continue to map") }
+                    }
+                    if (result.cleanText.isNotBlank()) {
+                        TextButton(onClick = { savedExpanded = !savedExpanded }) {
+                            Text(if (savedExpanded) "Hide saved draft" else "Read saved draft")
+                        }
+                        if (savedExpanded) SelectionContainer { Text(result.cleanText) }
+                        if (!CleanupComparison.preservesMarkers(result.input, result.cleanText)) {
+                            Text(
+                                "This saved draft changed or removed an audio marker. Compare it with the original before using it.",
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        if (result.input == result.cleanText) {
+                            Text("No changes to the original transcript.", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            TextButton(onClick = { compare = !compare }) {
+                                Text(if (compare) "Hide comparison" else "Compare original and saved draft")
+                            }
+                            if (compare) SelectionContainer { Text(CleanupComparison.report(result.input, result.cleanText)) }
+                        }
+                    }
+                }
             }
         }
 
@@ -61,8 +95,6 @@ import android.os.PersistableBundle
             }
         }
 
-        val selectedDraft=runCatching{com.hinz.ideamap.redaction.SelectedTranscript.text(session.rawTranscript,result)}.getOrNull()
-        if(selectedDraft!=null) Button(onClick=onMap,enabled=canStart && !saving && !reviewSave.saving){Text("Continue to map")}
         result?.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         TextButton(onClick={advanced=!advanced}){Text(if(advanced)"Hide advanced tools" else "Advanced tools & debug report")}
         if(advanced) {

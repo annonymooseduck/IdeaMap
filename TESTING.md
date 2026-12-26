@@ -28,6 +28,8 @@ NavigationTest.savedRecordingPromptsOnceAndKeepsTheEnteredNameAcrossRecreation u
 
 NavigationTest.focusedTabsSettingsAndReviewedDraft covers moving between Home, Settings, and recording detail on an isolated fixture, including renaming from Recording options.
 
+For Stage 3, open Transcript for a fictional new recording, a paused transcription and a complete transcription. Check that Transcribe or Resume transcription is reachable when available, errors and partial text are visible, and a long original transcript can expand and collapse. Save a reviewed draft and verify Continue to map appears alongside the saved selection. Compare a changed draft, switch tabs and recreate the activity. On Map, verify Go to transcript before review, Prepare private preview or GGUF setup after review, and Open map first on a saved fixture. Check that viewing the tab never scans, approves or queues automatically. Use fictional fixtures to check retry, queued cancellation and saved-map actions without making a cloud request.
+
 ## Pair and select the phone
 
 Use trusted Wi-Fi. Check `adb devices -l` first. If necessary, use Android **Developer options → Wireless debugging → Pair device with pairing code**. Enter the code only at the local interactive prompt. Use the separate connection port on the main Wireless debugging screen. Ports can change. Skip pairing if already authorized.
