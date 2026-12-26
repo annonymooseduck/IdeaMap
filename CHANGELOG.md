@@ -4,6 +4,8 @@ Selected changes and verification notes, newest first.
 
 ## Unreleased
 
+- Privacy review separates the exact outgoing note, controls for hiding more text, and approval. The local replacement key stays collapsed until opened. Changes to the preview or destination model require a fresh review.
+
 - Play source section now opens a player beneath the map. Seek within the matched excerpt, pause, or replay while keeping the selected map node in view.
 
 - Recording detail gives the original transcript and the saved selection their own sections, with Continue to map next to the selected draft. The Map tab puts the next action up front, including Open map for saved maps.

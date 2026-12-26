@@ -30,6 +30,16 @@ NavigationTest.focusedTabsSettingsAndReviewedDraft covers moving between Home, S
 
 For Stage 3, open Transcript for a fictional new recording, a paused transcription and a complete transcription. Check that Transcribe or Resume transcription is reachable when available, errors and partial text are visible, and a long original transcript can expand and collapse. Save a reviewed draft and verify Continue to map appears alongside the saved selection. Compare a changed draft, switch tabs and recreate the activity. On Map, verify Go to transcript before review, Prepare private preview or GGUF setup after review, and Open map first on a saved fixture. Check that viewing the tab never scans, approves or queues automatically. Use fictional fixtures to check retry, queued cancellation and saved-map actions without making a cloud request.
 
+## Privacy review
+
+Use a fictional preview with a name replacement and a second appearance of the first name. Confirm the exact outgoing note is readable and placeholders are highlighted. Open the local replacement key, hide another phrase, and restore a manual replacement. Confirm each edit produces a new preview that requires fresh approval. Before completing review, after changing the selected transcript, and after editing or changing the destination model, check that an old confirmation cannot queue the note. Cancel a confirmation and verify the preview stays available. Check that sent and queued notes are read-only and still offer their relevant actions.
+
+PrivacyReviewDeviceTest.approvalRequiresTheCurrentExactPreview verifies initial approval, cancel, revision and destination-model changes, and the exact confirmation snapshot with a fake callback. The callback stays in the test harness.
+
+```powershell
+adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.ui.PrivacyReviewDeviceTest#approvalRequiresTheCurrentExactPreview' com.hinz.ideamap.test/androidx.test.runner.AndroidJUnitRunner
+```
+
 ## In-place map source audio
 
 On a fictional saved map, use Play source section for a uniquely matched quote. Check that the map and selected node stay visible, playback starts at the matched offset, and the scrubber covers only the excerpt. Pause and seek, resume, let playback reach its approximate endpoint, then replay and close the player. Verify that backgrounding and reloading stop playback. With a fictional merged map, choose between matched source recordings and try playback from a resolved answer. An ungrounded or ambiguous quote should offer no playback.
@@ -41,6 +51,12 @@ adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.render.MapSo
 ```
 
 Require OK (1 test). The fixture cleans up its own saved map, audio and viewer preferences.
+
+MapMergeDeviceTest.appliesOneRecordingWithTwoSourcesAndRestoresTheOriginalAfterUndo exercises both recordings in the source picker and playback for a resolved answer, with three different excerpt ranges. The fixture applies and undoes a fictional merge locally and removes both recordings afterward.
+
+```powershell
+adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.merge.MapMergeDeviceTest#appliesOneRecordingWithTwoSourcesAndRestoresTheOriginalAfterUndo' com.hinz.ideamap.test/androidx.test.runner.AndroidJUnitRunner
+```
 
 ## Pair and select the phone
 
