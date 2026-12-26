@@ -4,6 +4,8 @@ Selected changes and verification notes, newest first.
 
 ## Unreleased
 
+- Midnight & Ice gives the app a navy palette with an ice-blue Record button, a live recording timer, and compact recording rows. Recording detail groups Rename and Delete in a menu and simplifies audio controls.
+
 - Whisper and Qwen3 4B GGUF are the two available local models. GGUF handles both cleanup and privacy scans. Local models shows downloaded storage and can remove leftover model files and recognized caches from older versions after confirmation.
 
 - GGUF privacy scanning rechecks a section once for people when its first result

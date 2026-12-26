@@ -30,7 +30,13 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 - `CleanupMemoryPolicy.kt` checks available RAM before loading GGUF. On SM-S948B with at least 10 GiB total, it requires 3,072 MiB. The default elsewhere is 3,584 MiB. Android low memory blocks startup. The 3,072 MiB boundary has unit coverage only.
 - Early GGUF loading failed on both backends. The original error was suppressed, so the root cause is unknown. Reading the seekable provider stream directly succeeded. [Early structured scans](docs/GGUF_BENCHMARK.md) yielded strict JSON in just 1/3 cases and zero usable matches out of seven despite good direct redaction. Keep constrained generation, normalization and source validation. Review remains essential.
 
-## Suggested next work, in priority order
+## Midnight & Ice redesign
+
+- Feature branch `midnight-ice-home` starts from `main` at `654c7ba`. Stage 1 applies the Midnight & Ice palette to the Compose app. Home leads with Record, shows elapsed time while recording, and uses compact rows. Recording detail has a simpler audio player and a Recording options menu for Rename and Delete.
+- Verification: 237 of 238 unit tests passed, with the Windows symbolic-link fixture skipped. Debug lint and the app and instrumentation APK builds passed. Device verification is pending.
+- Next stage: prompt for a name after a user-stopped recording is successfully finalized. Follow with Map and Transcript layouts, in-place audio seeking from map sources, and the privacy review redesign.
+
+## Device testing follow-ups
 
 1. **If near-gate testing resumes, measure repeatability** before considering any lower threshold. Repeat privacy on longer fictional transcripts and run the deferred cleanup test if the phone naturally enters the test window. Record misses, over-redaction, corrections, numbers and negations. Test cancellation and reload.
 2. **Verify retired model storage on Android.** Use the isolated-device case in [testing](TESTING.md) to check that only known retired files are removed after confirmation and the linked GGUF stays available.

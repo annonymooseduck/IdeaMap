@@ -12,6 +12,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.text.selection.SelectionContainer
 import com.hinz.ideamap.stt.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,6 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -32,6 +37,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hinz.ideamap.IdeaMapApp
+import com.hinz.ideamap.R
 import com.hinz.ideamap.audio.*
 import com.hinz.ideamap.batch.BatchStage
 import com.hinz.ideamap.render.MindMapActivity
@@ -43,7 +49,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 
-internal val colors = lightColorScheme(primary = Color(0xFF286752), secondary = Color(0xFF52665C), background = Color(0xFFF6F8F4), surface = Color(0xFFF6F8F4), surfaceVariant = Color(0xFFE8EEE8), surfaceContainerHighest = Color(0xFFE8EEE8))
+private val liveRed = Color(0xFFF47176)
+
 fun duration(value: Long): String { val seconds = value / 1000; return "%02d:%02d".format(seconds / 60, seconds % 60) }
 private fun date(value: Long) = SimpleDateFormat("EEE d MMM, HH:mm", Locale.getDefault()).format(Date(value))
 
@@ -106,11 +113,12 @@ fun IdeaMapScreen(app: IdeaMapApp) {
     }
     val selected = sessions.firstOrNull { it.id == selectedId }
     var detailTab by rememberSaveable(selectedId) { mutableIntStateOf(batchDetailTab ?: if (selected?.transcriptionStatus == TranscriptionStatus.DONE) 1 else 0) }
+    var recordingMenuOpen by remember(selectedId) { mutableStateOf(false) }
     val listState = rememberLazyListState()
     LaunchedEffect(selectedId, detailTab) { listState.scrollToItem(0) }
     val pendingDelete = sessions.firstOrNull { it.id == pendingDeleteId }
     BackHandler(selectedId != null && !deleting) { closeRecording() }
-    MaterialTheme(colorScheme = colors) {
+    MaterialTheme(colorScheme = midnightAndIce) {
         if (showModels) { LocalModelsScreen(app, onBack = { showModels = false }); return@MaterialTheme }
         if (showGemini) { GeminiTestScreen(app, onBack = { showGemini = false }); return@MaterialTheme }
         if (showSettings) { SettingsScreen(app, onBack = { showSettings = false }, onModels = { showModels = true }, onGoogle = { showGemini = true }, canConfigure = initialized && !busy && !deleting); return@MaterialTheme }
@@ -133,7 +141,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
             title = { Text("Name recording") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = renameText, onValueChange = { if (it.length <= 120) renameText = it }, singleLine = true,
-                    enabled = !renaming, label = { Text("Recording name") }, supportingText = { Text("${renameText.length}/120 · Leave blank to use the date") })
+                    enabled = !renaming, label = { Text("Recording name") }, supportingText = { Text("${renameText.length}/120 · Leave blank to use the default title") })
                 renameError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             } },
             confirmButton = { TextButton(enabled = !renaming, onClick = {
@@ -170,18 +178,42 @@ fun IdeaMapScreen(app: IdeaMapApp) {
             dismissButton = { TextButton(onClick = { pendingDeleteId = null }) { Text("Cancel") } },
         )
         Scaffold { padding ->
-            LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp), state = listState) {
+            LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(if (selected == null) 0.dp else 16.dp), state = listState) {
                 item {
                     Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        if (selected == null) Text("IdeaMap", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-                        else TextButton(onClick = { closeRecording() }, enabled = !deleting, modifier = Modifier.weight(1f)) {
-                            Text(if (batchDetailTab != null) "← Batch maps" else "← All recordings")
+                    if (selected == null) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("IdeaMap", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (sessions.any { it.durationMs > 0 && it.status != RecordingStatus.RECORDING }) {
+                                TextButton(enabled = initialized && !deleting, onClick = { showBatch = true }) { Text("Batch maps") }
+                            }
+                            IconButton(enabled = initialized && !deleting, onClick = { showSettings = true }) {
+                                Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
+                            }
                         }
-                        if (selected == null && sessions.any { it.durationMs > 0 && it.status != RecordingStatus.RECORDING }) {
-                            TextButton(enabled = initialized && !deleting, onClick = { showBatch = true }) { Text("Batch maps") }
+                    } else {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { closeRecording() }, enabled = !deleting, modifier = Modifier.weight(1f, fill = false)) {
+                                Text(if (batchDetailTab != null) "← Batch maps" else "← All recordings")
+                            }
+                            Box {
+                                IconButton(onClick = { recordingMenuOpen = true }, enabled = initialized && !deleting) {
+                                    Icon(painterResource(R.drawable.ic_more), contentDescription = "Recording options")
+                                }
+                                DropdownMenu(expanded = recordingMenuOpen, onDismissRequest = { recordingMenuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Rename") },
+                                        enabled = selected.status != RecordingStatus.RECORDING,
+                                        onClick = { recordingMenuOpen = false; beginRename(selected) },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Delete recording", color = if (busy) Color.Unspecified else MaterialTheme.colorScheme.error) },
+                                        enabled = !busy && selected.status != RecordingStatus.RECORDING,
+                                        onClick = { recordingMenuOpen = false; pendingDeleteId = selected.id },
+                                    )
+                                }
+                            }
                         }
-                        TextButton(enabled = initialized && !deleting, onClick = { showSettings = true }) { Text("Settings") }
                     }
                 }
                 val error = initializationError ?: message ?: cleanup.message?.takeIf { !cleanup.busy } ?: transcription.error ?: capture.error
@@ -218,17 +250,19 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                     }
                 }
                 if (selected != null) {
-                    item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(selected.name ?: date(selected.createdAt), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { beginRename(selected) }, enabled = !deleting && selected.status != RecordingStatus.RECORDING) { Text("Rename") }
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(selected.name ?: "Recording", style = MaterialTheme.typography.headlineMedium)
+                            Text(
+                                "${date(selected.createdAt)} · ${duration(selected.durationMs)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                        if (selected.name != null) Text(date(selected.createdAt), style = MaterialTheme.typography.bodySmall)
-                        Text("${duration(selected.durationMs)} · ${if(selected.status == RecordingStatus.RECORDING) "Recording" else "On this phone"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                    } }
+                    }
                     selected.errorMessage?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
                     item {
-                        TabRow(selectedTabIndex = detailTab) {
+                        PrimaryTabRow(selectedTabIndex = detailTab) {
                             listOf("Audio", "Transcript", "Map").forEachIndexed { index, label ->
                                 Tab(selected = detailTab == index, onClick = { detailTab = index }, text = { Text(label) })
                             }
@@ -261,9 +295,9 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                                                 Text(if (linked) "Improve audio links locally" else "Build audio links locally")
                                             }
                                         }
-                                        Button(onClick = { detailTab = 1 }) { Text(if (selected.transcriptionStatus == TranscriptionStatus.DONE) "Review transcript" else "Continue to transcript") }
-                                        TextButton(onClick = { pendingDeleteId = selected.id }, enabled = initialized && !busy && !deleting && selected.status != RecordingStatus.RECORDING,
-                                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Delete recording") }
+                                        OutlinedButton(onClick = { detailTab = 1 }, modifier = Modifier.fillMaxWidth()) {
+                                            Text(if (selected.transcriptionStatus == TranscriptionStatus.DONE) "Review transcript" else "Continue to transcript")
+                                        }
                                     }
                                     1 -> {
                                         TranscriptPanel(selected, canStart = initialized && !busy && !deleting, onTranscribe = { message = null; transcriber.start(selected.id) })
@@ -276,56 +310,112 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                     }
                 } else {
                     item {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text(duration(capture.elapsedMs), style = MaterialTheme.typography.displayMedium)
-                            Button(onClick = {
+                        CaptureControl(
+                            capture = capture,
+                            enabled = initialized && !transcription.busy && !cleanup.busy && !download.busy && !deleting,
+                            transcriptionBusy = transcription.busy,
+                            onCapture = {
                                 message = null
                                 if (recordingBusy) recorder.stop()
                                 else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) recorder.start()
                                 else permission.launch(Manifest.permission.RECORD_AUDIO)
-                            }, enabled = initialized && !transcription.busy && !cleanup.busy && !download.busy && !deleting && capture.phase !in listOf(CapturePhase.STARTING, CapturePhase.STOPPING),
-                                shape = CircleShape, modifier = Modifier.size(156.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = if (recordingBusy) Color(0xFFA43D37) else MaterialTheme.colorScheme.primary)) {
-                                Text(when(capture.phase) { CapturePhase.IDLE -> "Record"; CapturePhase.STARTING -> "Starting…"; CapturePhase.RECORDING -> "Stop"; CapturePhase.STOPPING -> "Saving…" }, style = MaterialTheme.typography.titleLarge)
-                            }
-                            Text(if (recordingBusy) "● Recording stays on this phone" else if (transcription.busy) "Recording is available after transcription stops" else "Tap to capture a thought", color = MaterialTheme.colorScheme.secondary)
-                        }
+                            },
+                        )
                     }
-                    item { Text("Your recordings", style = MaterialTheme.typography.titleLarge) }
-                    if (sessions.isEmpty()) item { Text("Your first thought starts here. Audio is saved locally as you speak.") }
+                    item {
+                        Text("Recordings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
+                    }
+                    if (sessions.isEmpty()) item {
+                        Text("Your recordings will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     items(sessions, key = { it.id }) { session ->
-                        Card(onClick = { selectedId = session.id }, enabled = !deleting, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(session.name ?: date(session.createdAt), style = MaterialTheme.typography.titleMedium)
-                                        if (session.name != null) Text(date(session.createdAt), style = MaterialTheme.typography.bodySmall)
-                                        Text("${session.status.name.lowercase().replaceFirstChar { it.uppercase() }} · ${duration(if (session.status == RecordingStatus.RECORDING) capture.elapsedMs else session.durationMs)}")
-                                    }
-                                    Column {
-                                    TextButton(onClick = { beginRename(session) }, enabled = initialized && !deleting && session.status != RecordingStatus.RECORDING) { Text("Rename") }
-                                    TextButton(onClick = { pendingDeleteId = session.id },
-                                        enabled = initialized && !busy && !deleting && session.status != RecordingStatus.RECORDING,
-                                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                                        Text("Delete")
-                                    }
-                                    }
-                                }
-                                if (session.transcriptionStatus != TranscriptionStatus.NOT_STARTED) Text(
-                                    when (session.transcriptionStatus) {
-                                        TranscriptionStatus.DONE -> "Transcript ready"
-                                        TranscriptionStatus.RUNNING -> "Transcribing…"
-                                        else -> "Transcription paused · Tap to resume"
-                                    }, color = MaterialTheme.colorScheme.secondary)
-                                if (session.errorMessage != null) Text("Interrupted audio kept · Tap for details", color = MaterialTheme.colorScheme.error)
-                            }
-                        }
+                        RecordingRow(session, capture.elapsedMs, enabled = !deleting, onOpen = { selectedId = session.id })
                     }
                 }
                 item { Spacer(Modifier.height(24.dp)) }
             }
         }
     }
+}
+
+@Composable
+private fun CaptureControl(capture: CaptureState, enabled: Boolean, transcriptionBusy: Boolean, onCapture: () -> Unit) {
+    val live = capture.phase == CapturePhase.RECORDING
+    val saving = capture.phase == CapturePhase.STOPPING
+    val label = when (capture.phase) {
+        CapturePhase.IDLE -> "Record"
+        CapturePhase.STARTING -> "Starting…"
+        CapturePhase.RECORDING -> "Stop recording"
+        CapturePhase.STOPPING -> "Saving…"
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (live) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.size(9.dp).background(liveRed, CircleShape))
+                Text("Recording", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        if (live || saving) Text(duration(capture.elapsedMs), style = MaterialTheme.typography.displayLarge)
+        Button(
+            onClick = onCapture,
+            enabled = enabled && (live || capture.phase == CapturePhase.IDLE),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) {
+            if (live) {
+                Spacer(Modifier.size(15.dp).background(MaterialTheme.colorScheme.onPrimary))
+                Spacer(Modifier.width(12.dp))
+            } else if (capture.phase == CapturePhase.IDLE) {
+                Icon(painterResource(R.drawable.ic_mic), contentDescription = null, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(label, style = MaterialTheme.typography.titleMedium)
+        }
+        val hint = when {
+            live -> "Audio stays on this phone"
+            transcriptionBusy -> "Recording is available after transcription stops"
+            else -> null
+        }
+        if (hint != null) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun RecordingRow(session: Session, elapsedMs: Long, enabled: Boolean, onOpen: () -> Unit) {
+    val status = when {
+        session.errorMessage != null || session.status == RecordingStatus.INTERRUPTED -> "Recording interrupted"
+        session.status == RecordingStatus.RECORDING -> "Recording"
+        session.transcriptionStatus == TranscriptionStatus.CANCELLED ||
+            session.transcriptionStatus == TranscriptionStatus.INTERRUPTED -> "Transcription paused"
+        session.transcriptionStatus == TranscriptionStatus.FAILED -> "Transcription failed"
+        else -> null
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onOpen)
+            .heightIn(min = 56.dp).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                session.name ?: "Recording · ${date(session.createdAt)}",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (status != null) Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(
+            duration(if (session.status == RecordingStatus.RECORDING) elapsedMs else session.durationMs),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
@@ -344,30 +434,51 @@ private fun AudioPlayback(session: Session, enabled: Boolean) {
     }
     LaunchedEffect(enabled) { if (!enabled) { player?.pause(); playing = false } }
     LaunchedEffect(playing) { while (playing) { position = player?.currentPosition?.toLong() ?: 0; delay(250) } }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("${duration(position)} / ${duration(session.durationMs)}")
-        Slider(value = position.toFloat().coerceIn(0f, session.durationMs.coerceAtLeast(1).toFloat()),
-            onValueChange = { position = it.toLong(); player?.seekTo(it.toInt()) },
-            valueRange = 0f..session.durationMs.coerceAtLeast(1).toFloat(), enabled = enabled && player != null)
-        Button(enabled = enabled && session.status != RecordingStatus.RECORDING && session.durationMs > 0,
-            onClick = {
-                try {
-                    if (playing) { player?.pause(); playing = false }
-                    else {
-                        if (player == null) {
-                            check(File(session.audioPath).isFile) { "The audio file is missing." }
-                            val created = MediaPlayer()
-                            try {
-                                created.setDataSource(session.audioPath); created.prepare()
-                                created.setOnCompletionListener { playing = false; position = 0; it.seekTo(0) }
-                                created.setOnErrorListener { _, _, _ -> error = "Audio playback failed."; playing = false; true }
-                                player = created
-                            } catch (e: Exception) { created.release(); throw e }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FilledIconButton(
+                enabled = enabled && session.status != RecordingStatus.RECORDING && session.durationMs > 0,
+                onClick = {
+                    try {
+                        if (playing) { player?.pause(); playing = false }
+                        else {
+                            if (player == null) {
+                                check(File(session.audioPath).isFile) { "The audio file is missing." }
+                                val created = MediaPlayer()
+                                try {
+                                    created.setDataSource(session.audioPath); created.prepare()
+                                    created.setOnCompletionListener { playing = false; position = 0; it.seekTo(0) }
+                                    created.setOnErrorListener { _, _, _ -> error = "Audio playback failed."; playing = false; true }
+                                    player = created
+                                } catch (e: Exception) { created.release(); throw e }
+                            }
+                            player?.start(); playing = true; error = null
                         }
-                        player?.start(); playing = true; error = null
-                    }
-                } catch (e: Exception) { error = e.message ?: "Cannot play this audio."; playing = false }
-            }) { Text(if (playing) "Pause" else "Play recording") }
+                    } catch (e: Exception) { error = e.message ?: "Cannot play this audio."; playing = false }
+                },
+            ) {
+                Icon(
+                    painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
+                    contentDescription = if (playing) "Pause" else "Play recording",
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                val durationMs = session.durationMs.coerceAtLeast(1).toFloat()
+                Slider(
+                    value = position.toFloat().coerceIn(0f, durationMs),
+                    onValueChange = { position = it.toLong(); player?.seekTo(it.toInt()) },
+                    valueRange = 0f..durationMs,
+                    enabled = enabled && player != null,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(duration(position), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(duration(session.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         if (!enabled) Text("Playback is available after recording or transcription stops.")
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }

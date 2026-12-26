@@ -18,6 +18,12 @@ node tools/test_mindmap.cjs
 node tools/test_layouts.cjs
 ```
 
+## Midnight & Ice Home and recording detail
+
+On an isolated Android test device, open Home under the normal app theme. Confirm that Record is visible immediately, including with a large display font. Start and stop a fictional recording. Check the live indicator, elapsed time, Stop recording, and the saved row. Check compact rows for a named recording, an unnamed recording, a long title, and interrupted work. Open a row and verify Audio, Transcript, Map, Rename and Delete from Recording options, and Android Back. Check that the system bar icons remain legible.
+
+NavigationTest.focusedTabsSettingsAndReviewedDraft covers moving between Home, Settings, and recording detail on an isolated fixture, including renaming from Recording options.
+
 ## Pair and select the phone
 
 Use trusted Wi-Fi. Check `adb devices -l` first. If necessary, use Android **Developer options → Wireless debugging → Pair device with pairing code**. Enter the code only at the local interactive prompt. Use the separate connection port on the main Wireless debugging screen. Ports can change. Skip pairing if already authorized.

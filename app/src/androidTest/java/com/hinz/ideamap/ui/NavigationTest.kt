@@ -29,7 +29,7 @@ class NavigationTest {
         visit(instrumentation.uiAutomation.rootInActiveWindow)
         return result
     }
-    private fun find(label:String): AccessibilityNodeInfo? = nodes().firstOrNull { it.isVisibleToUser && it.text?.toString()==label }
+    private fun find(label:String): AccessibilityNodeInfo? = nodes().firstOrNull { it.isVisibleToUser && (it.text?.toString() == label || it.contentDescription?.toString() == label) }
     private fun waitFor(label:String) {
         val until=System.currentTimeMillis()+10000
         while(System.currentTimeMillis()<until){if(find(label)!=null)return;Thread.sleep(150)}
@@ -87,9 +87,9 @@ class NavigationTest {
                 assertNull(find("Gemini test lab · synthetic only"))
                 click("Settings");waitFor("Sending limits");screenshot("settings")
                 click("← Back")
-                scrollTo(date);click(date)
+                scrollTo("Recording · $date");click("Recording · $date")
                 waitFor("Transcript")
-                click("Rename");waitFor("Recording name")
+                click("Recording options");click("Rename");waitFor("Recording name")
                 val field = nodes().first { it.className?.toString() == "android.widget.EditText" }
                 assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, android.os.Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"Fictional garden note")

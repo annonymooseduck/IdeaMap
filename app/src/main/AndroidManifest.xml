@@ -14,14 +14,14 @@
         android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="false">
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true" android:theme="@style/Theme.IdeaMap.Midnight">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
         <activity android:name=".render.MindMapActivity" android:exported="false" />
-        <activity android:name=".merge.MergeMapActivity" android:exported="false" />
+        <activity android:name=".merge.MergeMapActivity" android:exported="false" android:theme="@style/Theme.IdeaMap.Midnight" />
         <service android:name=".cleanup.CleanupService" android:exported="false" android:foregroundServiceType="mediaProcessing|dataSync" />
         <service android:name=".models.ModelDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".audio.RecordingService" android:exported="false"

@@ -31,7 +31,7 @@ import com.hinz.ideamap.models.DownloadBus
 import com.hinz.ideamap.models.ModelCatalog
 import com.hinz.ideamap.redaction.SelectedTranscript
 import com.hinz.ideamap.stt.TranscriptionBus
-import com.hinz.ideamap.ui.colors
+import com.hinz.ideamap.ui.midnightAndIce
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -47,7 +47,7 @@ class MergeMapActivity : ComponentActivity() {
         val state = ViewModelProvider(this)[MergeMapModel::class.java]
         state.load(id)
         setContent {
-            MaterialTheme(colorScheme = colors) {
+            MaterialTheme(colorScheme = midnightAndIce) {
                 Surface {
                     MergeMapScreen(app, state, { finish() }) {
                         setResult(RESULT_OK)
