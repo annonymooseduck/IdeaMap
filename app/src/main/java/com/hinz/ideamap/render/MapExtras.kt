@@ -10,6 +10,8 @@ import android.text.TextWatcher
 import android.widget.*
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -32,10 +34,29 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-/** Local UI actions; neither the bridge nor exports can send notes to a server. */
-private data class SourcePlayback(val name: String, val path: String?, val range: AudioRange?, val quote: String)
+internal data class MapSource(val recordingId: String, val quote: String, val startMs: Long?)
 
-class MapExtras(private val host: MindMapActivity, private val web: () -> WebView?) {
+/** Local UI actions; neither the bridge nor exports can send notes to a server. */
+private data class SourcePlayback(
+    val recordingId: String?,
+    val name: String,
+    val path: String?,
+    val range: AudioRange?,
+    val quote: String,
+) {
+    fun source() = recordingId?.let { MapSource(it, quote, range?.startMs) }
+}
+
+internal class MapExtras(
+    private val host: ComponentActivity,
+    private val web: () -> WebView?,
+    private val onDataChanged: () -> Unit,
+    private val onSource: ((MapSource) -> Unit)?,
+    private val onSelection: ((MapSource?) -> Unit)?,
+    private val onSourceMessage: (String?) -> Unit,
+    private val registrationId: String?,
+    restoredState: Bundle?,
+) {
     var json: String? = null
     var transcript: String? = null
     var key = ""
@@ -51,14 +72,26 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
     internal val resolvedMergeQuestions get() = mergeTarget?.map?.resolutions?.keys.orEmpty()
     internal val playableNodes get() = sources.filterValues { clips -> clips.any { it.range != null } }.keys + ranges.keys
     private val prefs get() = host.getSharedPreferences("map-views", 0)
-    private var pending: String? = null
-    private val sourcePlayer = MapSourcePlayer(host, ::playbackAvailable)
-    internal val sourcePlayerView get() = sourcePlayer.view
+    private var pending = restoredState?.getString("mapExport")?.takeIf { safeFile(it)?.isFile == true }
+    private var closed = false
+    private val sourcePlayer = (host as? MindMapActivity)?.takeIf { onSource == null }
+        ?.let { MapSourcePlayer(it, ::playbackAvailable) }
+    internal val sourcePlayerView get() = sourcePlayer?.view
     private fun message(s: String) = Toast.makeText(host, s, Toast.LENGTH_LONG).show()
-    private val merge = host.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) host.recreate()
+
+    private fun registerAction(name: String, callback: (ActivityResult) -> Unit) =
+        if (registrationId != null) host.activityResultRegistry.register(
+            "$registrationId:$name",
+            ActivityResultContracts.StartActivityForResult(),
+            callback,
+        ) else host.registerForActivityResult(ActivityResultContracts.StartActivityForResult(), callback)
+
+    private val merge = registerAction("merge") { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            host.window.decorView.post { if (!closed) onDataChanged() }
+        }
     }
-    private val destination = host.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    private val destination = registerAction("export") { result ->
         val name = pending; pending = null
         val file = name?.let { safeFile(it) }
         val uri = result.data?.data
@@ -75,11 +108,29 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
         } else file?.delete()
     }
     private fun safeFile(name: String): File? = name.takeIf { it.matches(Regex("map-export-[a-f0-9-]+\\.tmp")) }?.let { File(host.cacheDir, it) }
-    fun restore(state: Bundle?) {
-        pending = state?.getString("mapExport")?.takeIf { safeFile(it)?.isFile == true }
+    fun pruneOldExports() {
         host.cacheDir.listFiles()?.filter { it.name.startsWith("map-export-") && it.name != pending && it.lastModified() < System.currentTimeMillis() - 86_400_000 }?.forEach { it.delete() }
     }
     fun save(state: Bundle) { state.putString("mapExport", pending) }
+
+    fun close() {
+        closed = true
+        if (registrationId != null) {
+            merge.unregister()
+            destination.unregister()
+            if (!host.isChangingConfigurations) pending?.let { safeFile(it)?.delete() }
+        }
+    }
+
+    fun clearMap() {
+        json = null
+        transcript = null
+        mergeTarget = null
+        sources = emptyMap()
+        resolutionSources = emptyMap()
+        mergedQuoteNodes = emptySet()
+        groundedMergeQuestions = emptySet()
+    }
     internal suspend fun loadSources(app: IdeaMapApp, target: MergeTarget, nodes: List<JSONObject>) {
         data class AudioIndex(val session: com.hinz.ideamap.data.Session, val sections: List<TimedSection>, val fine: List<TimedSection>, val refined: Boolean)
         val indices = (listOf(target.id) + target.sourceIds).distinct().associateWith { id ->
@@ -95,7 +146,8 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
                 if (it.refined) AudioLinks.excerpt(evidence.quote, it.sections, it.fine, it.session.sampleRate)
                 else AudioLinks.match(evidence.quote, it.sections, it.session.sampleRate)
             }
-            return SourcePlayback(index?.session?.displayName() ?: "Deleted recording", index?.session?.audioPath, range, evidence.quote)
+            return SourcePlayback(index?.session?.id, index?.session?.displayName() ?: "Deleted recording",
+                index?.session?.audioPath, range, evidence.quote)
         }
         val base = JSONObject(target.baseJson)
         val baseNodes = base.getJSONArray("nodes").objects().map { it.getString("id") }.toSet()
@@ -112,10 +164,11 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
         mergeTarget = target
     }
 
-    fun menu() {
+    fun menu(viewActions: List<Pair<String, () -> Unit>> = emptyList()) {
         if (json == null) return
         val target = mergeTarget
         val actions = buildList<Pair<String, () -> Unit>> {
+            addAll(viewActions)
             add("Export map" to { exportMenu() })
             add("Open questions" to { questions() })
             if (target != null) {
@@ -138,7 +191,7 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
                 host.lifecycleScope.launch {
                     try {
                         (host.application as IdeaMapApp).merges.undo(target)
-                        host.recreate()
+                        onDataChanged()
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { message("Could not undo this merge. Reopen the map and try again.") }
                 }
@@ -230,8 +283,16 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
         @JavascriptInterface fun play(nodeId: String) {
             if (nodeId.length <= 200) host.runOnUiThread { if (isCurrentView()) playSource(nodeId) }
         }
+
+        @JavascriptInterface fun select(nodeId: String) {
+            if (nodeId.length <= 200) host.runOnUiThread {
+                if (isCurrentView() && resumed()) {
+                    onSelection?.invoke(sources[nodeId].orEmpty().firstNotNullOfOrNull { it.source() })
+                }
+            }
+        }
     }
-    fun stopPlayback() = sourcePlayer.stop()
+    fun stopPlayback() { sourcePlayer?.stop() }
 
     private fun resumed() = host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
 
@@ -248,19 +309,31 @@ class MapExtras(private val host: MindMapActivity, private val web: () -> WebVie
             }.setNegativeButton("Close", null).show()
             return
         }
-        val fallback = ranges[id]?.let { SourcePlayback("", audioPath, it, "") }
-        (matched.firstOrNull() ?: fallback)?.let { playClip(it) }
+        val fallback = ranges[id]?.let { SourcePlayback(null, "", audioPath, it, "") }
+        val clip = matched.firstOrNull() ?: fallback
+        if (clip == null) onSourceMessage("No matching audio is available for this source.")
+        else playClip(clip)
     }
 
     private fun playClip(clip: SourcePlayback): Boolean {
         val range = clip.range ?: return false
-        val path = clip.path ?: return false
         if (!resumed()) return false
-        if (!playbackAvailable()) {
-            message("Stop recording or local processing before playback.")
+        val path = clip.path
+        if (path == null || !File(path).isFile) {
+            onSourceMessage("The source recording could not be opened.")
             return false
         }
-        sourcePlayer.play(path, range, clip.name)
+        if (!playbackAvailable()) {
+            onSourceMessage("Stop recording or local processing before playback.")
+            return false
+        }
+        onSourceMessage(null)
+        if (onSource != null) {
+            val source = clip.source() ?: return false
+            onSource(source)
+        } else {
+            sourcePlayer?.play(path, range, clip.name) ?: return false
+        }
         return true
     }
 }

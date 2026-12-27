@@ -16,7 +16,7 @@ import com.hinz.ideamap.models.ModelCatalog
 import com.hinz.ideamap.redaction.*
 import com.hinz.ideamap.render.MindMapActivity
 
-@Composable fun RedactionPanel(app:IdeaMapApp,session:Session,cleanup:CleanupResult?,enabled:Boolean,onReview:()->Unit={},onModels:()->Unit={}) {
+@Composable fun RedactionPanel(app:IdeaMapApp,session:Session,cleanup:CleanupResult?,enabled:Boolean,onReview:()->Unit={},onModels:()->Unit={},onOpenMap:(() -> Unit)? = null) {
     val rows by app.redactions.drafts.collectAsStateWithLifecycle(initialValue=emptyList())
     val action by app.redactionActions.state.collectAsStateWithLifecycle()
     val row=rows.firstOrNull{it.sessionId==session.id}
@@ -25,6 +25,7 @@ import com.hinz.ideamap.render.MindMapActivity
     val currentPreview = row?.state == "PREVIEW" && row.attemptedAt == null && !stale
     val actionError = action.message.takeIf { action.id == session.id }
     val model = ModelCatalog.gguf
+    val geminiModel = app.geminiSettings.model()
     var deleteMapDialog by remember(session.id){mutableStateOf(false)}
     var retryDialog by remember(session.id){mutableStateOf(false)}
     val queue=remember(app){com.hinz.ideamap.queue.MapQueue(app)}
@@ -47,12 +48,16 @@ import com.hinz.ideamap.render.MindMapActivity
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(heading, style = MaterialTheme.typography.titleLarge)
+            if (currentPreview || row?.state in setOf("QUEUED", "SENDING", "FAILED", "INTERRUPTED")) {
+                val destinationModel = row?.model?.takeIf { it.isNotBlank() } ?: geminiModel
+                Text("Google Gemini · $destinationModel", style = MaterialTheme.typography.bodyMedium)
+            }
             when (row?.state) {
                 "SUCCEEDED" -> {
                     Text("Saved on this phone · available offline")
                     Button(
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = {
+                        onClick = onOpenMap ?: {
                             context.startActivity(Intent(context, MindMapActivity::class.java)
                                 .putExtra(MindMapActivity.SESSION_ID, session.id))
                         },
@@ -122,7 +127,7 @@ import com.hinz.ideamap.render.MindMapActivity
         if (currentPreview) {
             PrivacyReview(
                 draft = row,
-                model = app.geminiSettings.model(),
+                model = geminiModel,
                 enabled = enabled && !action.busy,
                 error = actionError,
                 onHide = { phrase ->

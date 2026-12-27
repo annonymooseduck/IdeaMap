@@ -16,10 +16,20 @@
     return result;
   }
   function save() { try { window.IdeaMapViewPrefs?.save(JSON.stringify(state)); } catch (_) { el('status').textContent='View preferences could not be saved.'; } }
-  function select(node){api.select('n-'+data.map.nodes.indexOf(node),true);}
+  function token(node) { return 'n-' + data.map.nodes.indexOf(node); }
+  function select(node) { api.select(token(node), true); }
+  function nodeButton(node) {
+    const button = text('button', node.label, 'node-label');
+    button.dataset.nodeToken = token(node);
+    if (api.audioAvailable(node)) {
+      button.classList.add('linked-audio');
+      button.setAttribute('aria-label', node.label + ', source audio available');
+    }
+    return button;
+  }
   function card(node) {
     const box=text('article','','node-card'); box.dataset.nodeId=node.id;
-    const button=text('button',node.label,'node-label');button.onclick=()=>select(node);box.append(button);
+    const button=nodeButton(node);button.onclick=()=>select(node);box.append(button);
     if(node.detail)box.append(text('p',node.detail));
     return box;
   }
@@ -33,7 +43,7 @@
       const items=children.get(n.id)||[];
       if(!items.length)return card(n);
       const d=document.createElement('details');d.open=true;d.className='outline-branch';
-      const summary=document.createElement('summary');const b=text('button',n.label,'node-label');b.onclick=e=>{e.preventDefault();select(n);};summary.append(b);d.append(summary);
+      const summary=document.createElement('summary');const b=nodeButton(n);b.onclick=e=>{e.preventDefault();select(n);};summary.append(b);d.append(summary);
       if(n.detail)d.append(text('p',n.detail));
       for(const child of items)d.append(branch(child));return d;
     }
@@ -69,7 +79,7 @@
   async function diagram(graph,version) {
     info('Arrows show saved parent/child links. Dashed arrows show explicit cross-links with confidence. Pinch to zoom and drag to pan.');
     const canvas=text('div','','diagram');el('alternate').append(canvas);
-    mermaid.initialize({startOnLoad:false,securityLevel:'strict',htmlLabels:false,fontFamily:'system-ui,sans-serif',maxTextSize:250000,maxEdges:400,suppressErrorRendering:true,flowchart:{useMaxWidth:false},theme:'neutral'});
+    mermaid.initialize({startOnLoad:false,securityLevel:'strict',htmlLabels:false,fontFamily:'system-ui,sans-serif',maxTextSize:250000,maxEdges:400,suppressErrorRendering:true,flowchart:{useMaxWidth:false},theme:'dark'});
     const result=await mermaid.render('saved-diagram-'+version,mermaidSource(data.map,graph));
     if(version!==drawing)return;
     canvas.innerHTML=result.svg; // Only strict-mode Mermaid output; never raw note HTML.
@@ -91,6 +101,8 @@
       const match=item.id.match(/-flowchart-m(\d+)-/),label=item.querySelector('text');
       if(match && label){
         const node=data.map.nodes[Number(match[1])];literalRows(label,node.label);
+        item.dataset.nodeToken = token(node);
+        if (api.audioAvailable(node)) item.classList.add('linked-audio');
         item.setAttribute('tabindex','0');item.setAttribute('role','button');item.setAttribute('aria-label',node.label);
         item.addEventListener('keydown',event=>{if(event.key==='Enter' || event.key===' '){event.preventDefault();select(node);}});
       }
@@ -111,8 +123,11 @@
       else if(layout==='pros_cons' || layout==='tiers')grouped(layout==='tiers');
       else if(layout==='timeline') {info('Ideas in saved JSON order. Dates and chronological ordering are not inferred.');const list=text('ol','','sequence');for(const n of data.map.nodes){const item=document.createElement('li');item.append(card(n));list.append(item);}el('alternate').append(list);}
       else if(layout==='flowchart' || layout==='graph')await diagram(layout==='graph',version);
-      else el('fit').click();
-      if(version===drawing)document.documentElement.dataset.ready='true';
+      else await api.showMindMap();
+      if (version === drawing) {
+        api.decorateMapLabels();
+        document.documentElement.dataset.ready = 'true';
+      }
     }catch(_){if(version===drawing){el('alternate').replaceChildren(text('p','This view could not be drawn. Choose Outline or Mind map; the saved JSON is intact.','error'));el('status').textContent='View error · choose another layout';}}
     finally{if(version===drawing)busy=false;}
   }
@@ -124,9 +139,12 @@
     if(event.target.id==='fit'){resetZoom();el('alternate').scrollTo(0,0);el('detail').hidden=true;}
     else if(state.layout==='outline')el('alternate').querySelectorAll('details').forEach(n=>{n.open=event.target.id==='expand';});
   },true);
-  api.loadBase64=async(encoded,preferences)=>{
+  api.loadBase64=async(encoded,preferences,viewport)=>{
+    document.body.classList.remove('alternate-view');
+    el('map').hidden = false;
     await originalLoad.call(api,encoded);
     if(document.documentElement.dataset.ready==='error')return;
+    api.restoreViewport(viewport);
     data=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))));
     state=normalize(preferences?JSON.parse(preferences):(data.view||{}));el('layout').disabled=false;el('suggested').disabled=false;el('suggested').textContent='Suggested: '+String(data.map.suggested_layout).replaceAll('_',' ');await render();
   };

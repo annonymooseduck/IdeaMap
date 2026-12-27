@@ -43,6 +43,12 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 - Stage 5 groups the exact outgoing note, local privacy edits, and approval in the Map tab. The replacement key opens on demand. Review is tied to the current preview and Gemini model, with a final confirmation showing the exact text. Changed or stale previews require a fresh review. This completes the five-stage Midnight & Ice redesign.
 - Stage 5 verification: 237 of 238 unit tests passed, with the Windows symbolic-link fixture skipped. Debug lint, both debug APK builds, and app APK 16 KiB alignment passed. Build 60 was installed in place on SM-S948B with matching signatures. Database/WAL, recordings, managed models, model settings, and linked model identity matched before first launch. The privacy test passed on the phone using a fake confirmation callback. The fictional merged map played its original source, follow-up source, and resolved answer in the same map view with 0–4 s, 1–6 s, and 6–12 s excerpt ranges. The test also undid the merge. Recording and model checks still matched after fixture cleanup.
 
+## Detailed UI plan follow-through
+
+- Recording detail offers adaptive two- and three-pane layouts with width-aware fallback, a narrow transcript option, independent navigation, and the full-width map viewer. Node selection follows verified passages with an explicit Back to source action. Audio jumps use the full recording timeline and identify merged source recordings. The map and transcript use the Midnight & Ice treatments. Naming uses a focused field and Skip. Privacy review shows the destination in the overview and keeps approval beside the scrolling note.
+- Desktop verification passed for both debug APK builds, Android lint, 240 of 241 unit tests, and both offline map suites. Windows skipped the symbolic-link fixture. The new checks cover layout fallback, revealing Audio, unique source highlighting, and viewer selection during resize.
+- The owner deferred phone checks and updates until they ask. Use the recording-detail checklist in TESTING.md.
+
 ## Device testing follow-ups
 
 1. **If near-gate testing resumes, measure repeatability** before considering any lower threshold. Repeat privacy on longer fictional transcripts and run the deferred cleanup test if the phone naturally enters the test window. Record misses, over-redaction, corrections, numbers and negations. Test cancellation and reload.

@@ -30,6 +30,14 @@ NavigationTest.focusedTabsSettingsAndReviewedDraft covers moving between Home, S
 
 For Stage 3, open Transcript for a fictional new recording, a paused transcription and a complete transcription. Check that Transcribe or Resume transcription is reachable when available, errors and partial text are visible, and a long original transcript can expand and collapse. Save a reviewed draft and verify Continue to map appears alongside the saved selection. Compare a changed draft, switch tabs and recreate the activity. On Map, verify Go to transcript before review, Prepare private preview or GGUF setup after review, and Open map first on a saved fixture. Check that viewing the tab never scans, approves or queues automatically. Use fictional fixtures to check retry, queued cancellation and saved-map actions without making a cloud request.
 
+## Adaptive recording detail and shared timeline
+
+On a fictional saved recording, open each Split view arrangement at a width that fits. Rotate or resize the window and verify the selected arrangement returns when it fits. On a narrow screen, use the tabs and try expanding the transcript below the saved map. Repeat with large text. Check independent scrolling, full-width map access, and retained map viewport and audio position.
+
+Select a node, read around the highlight, then use Back to source. Select an ambiguous or ungrounded node and check that the transcript keeps its scroll position. In a merged map, confirm the source recording label and try the original recording and a follow-up. Use Show in Audio for forward and backward jumps while paused and while playing. Exercise visible and hidden Audio, returning to Map, missing audio, and resolved answers. Verify that only one recording plays.
+
+Test naming focus, Skip, rotation, and save failure. Scroll a long privacy preview and check that the review and approval controls remain reachable. Repeat privacy editing and explicit final confirmation from the split Map pane.
+
 ## Privacy review
 
 Use a fictional preview with a name replacement and a second appearance of the first name. Confirm the exact outgoing note is readable and placeholders are highlighted. Open the local replacement key, hide another phrase, and restore a manual replacement. Confirm each edit produces a new preview that requires fresh approval. Before completing review, after changing the selected transcript, and after editing or changing the destination model, check that an old confirmation cannot queue the note. Cancel a confirmation and verify the preview stays available. Check that sent and queued notes are read-only and still offer their relevant actions.

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -21,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,7 +31,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -57,6 +62,8 @@ internal fun PrivacyReview(
     var reviewed by remember(snapshot, editable) { mutableStateOf(false) }
     var confirming by remember(snapshot, editable) { mutableStateOf(false) }
     var phrase by rememberSaveable(draft.sessionId, draft.revision) { mutableStateOf("") }
+    var showManualEdit by rememberSaveable(draft.sessionId, draft.revision) { mutableStateOf(false) }
+    val manualEdit = remember { BringIntoViewRequester() }
     var keptNames by remember(draft.sessionId, draft.revision) { mutableStateOf(emptySet<String>()) }
     val mapping = remember(draft.mappingJson) { RedactionRules.mapping(draft.mappingJson) }
     val suggestions = remember(draft.preview, mapping) { NameSuggestions.find(draft.preview, mapping) }
@@ -64,6 +71,9 @@ internal fun PrivacyReview(
     val canReview = editable && phrase.isBlank()
     val canConfirm = canReview && reviewed
     val uri = LocalUriHandler.current
+    val windowHeight = LocalWindowInfo.current.containerSize.height
+    val previewHeight = with(LocalDensity.current) { windowHeight.toDp() * 0.30f }
+        .coerceIn(96.dp, 300.dp)
 
     fun resetApproval() {
         reviewed = false
@@ -71,7 +81,68 @@ internal fun PrivacyReview(
     }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        OutgoingPreview(draft.preview, "Exact note text to send to Google")
+        ReviewSection("What will be sent") {
+            Text("Exact note text to send to Google", style = MaterialTheme.typography.labelLarge)
+            Text(
+                "The request includes this note, fixed map instructions and a JSON schema. Audio and the replacement key stay on this phone.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = previewHeight).verticalScroll(rememberScrollState()),
+            ) {
+                ExactPreviewText(draft.preview)
+            }
+            TextButton(enabled = editable, onClick = { showManualEdit = !showManualEdit }) {
+                Text(if (showManualEdit) "Close manual redaction" else "Hide more text")
+            }
+            if (showManualEdit) {
+                OutlinedTextField(
+                    value = phrase,
+                    onValueChange = {
+                        phrase = it.take(500)
+                        resetApproval()
+                    },
+                    label = { Text("Additional name or phrase to hide") },
+                    enabled = editable,
+                    modifier = Modifier.fillMaxWidth().bringIntoViewRequester(manualEdit),
+                )
+                OutlinedButton(enabled = editable && phrase.isNotBlank(), onClick = {
+                    resetApproval()
+                    onHide(phrase)
+                }) {
+                    Text("Hide every occurrence")
+                }
+                LaunchedEffect(Unit) { manualEdit.bringIntoView() }
+            }
+            HorizontalDivider()
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(
+                        value = reviewed,
+                        enabled = canReview,
+                        role = Role.Checkbox,
+                        onValueChange = { reviewed = it },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Checkbox(checked = reviewed, onCheckedChange = null, enabled = canReview)
+                Text("I reviewed the entire preview, including names and indirect identifiers, and approve this text for Google.")
+            }
+            if (phrase.isNotBlank()) {
+                Text("Hide the entered phrase or clear the field before approving.", style = MaterialTheme.typography.bodySmall)
+            }
+            Button(
+                enabled = canConfirm,
+                onClick = { confirming = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Approve and queue")
+            }
+        }
 
         ReviewSection("Privacy edits") {
             if (visibleSuggestions.isNotEmpty()) {
@@ -104,19 +175,6 @@ internal fun PrivacyReview(
                 HorizontalDivider()
             }
 
-            OutlinedTextField(
-                value = phrase,
-                onValueChange = { phrase = it.take(500); resetApproval() },
-                label = { Text("Additional name or phrase to hide") },
-                enabled = editable,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedButton(enabled = editable && phrase.isNotBlank(), onClick = {
-                resetApproval()
-                onHide(phrase)
-            }) {
-                Text("Hide every occurrence")
-            }
             ReplacementKey(
                 draft,
                 enabled = editable,
@@ -127,41 +185,8 @@ internal fun PrivacyReview(
             )
         }
 
-        ReviewSection("Review and approve") {
-            Text("Google Gemini · $model", style = MaterialTheme.typography.titleSmall)
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Text(
-                "The approved note queues until online. Temporary failures can use up to 3 attempts. Your API project's billing and quota apply.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            TextButton(onClick = { uri.openUri("https://ai.google.dev/gemini-api/terms") }) {
-                Text("Google API data terms")
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .toggleable(
-                        value = reviewed,
-                        enabled = canReview,
-                        role = Role.Checkbox,
-                        onValueChange = { reviewed = it },
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Checkbox(checked = reviewed, onCheckedChange = null, enabled = canReview)
-                Text("I reviewed the entire preview, including names and indirect identifiers, and approve this text for Google.")
-            }
-            if (phrase.isNotBlank()) {
-                Text("Hide the entered phrase or clear the field before approving.", style = MaterialTheme.typography.bodySmall)
-            }
-            Button(
-                enabled = canConfirm,
-                onClick = { confirming = true },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Approve and queue")
-            }
+        TextButton(onClick = { uri.openUri("https://ai.google.dev/gemini-api/terms") }) {
+            Text("Google API data terms")
         }
     }
 
@@ -175,6 +200,7 @@ internal fun PrivacyReview(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text("Google Gemini · ${snapshot.model}")
+                    Text("The approved note queues until online. Temporary failures can use up to 3 attempts. Your API project's billing and quota apply.")
                     Text("The request includes the text below, fixed map instructions and a JSON schema. Audio and the replacement key stay on this phone.")
                     ExactPreviewText(snapshot.text)
                 }

@@ -19,12 +19,13 @@ import android.content.ClipboardManager
 import android.os.Build
 import android.os.PersistableBundle
 
-@Composable fun CleanupPanel(app:IdeaMapApp,session:Session,canStart:Boolean,onModels:()->Unit,mapOnly:Boolean=false,onMap:()->Unit={},onReview:()->Unit={}){
+@Composable fun CleanupPanel(app:IdeaMapApp,session:Session,canStart:Boolean,onModels:()->Unit,mapOnly:Boolean=false,onMap:()->Unit={},onReview:()->Unit={},onOpenMap:(()->Unit)?=null,openAdvanced:Int=0){
     val results by app.cleanup.observe().collectAsStateWithLifecycle(initialValue=emptyList())
     val reviewSave by app.reviewedDrafts.state.collectAsStateWithLifecycle()
     val result=results.firstOrNull{it.sessionId==session.id}
-    if (mapOnly) { RedactionPanel(app,session,result,canStart,onReview,onModels); return }
+    if (mapOnly) { RedactionPanel(app,session,result,canStart,onReview,onModels,onOpenMap); return }
     var advanced by rememberSaveable(session.id) { mutableStateOf(false) }
+    LaunchedEffect(openAdvanced) { if (openAdvanced > 0) advanced = true }
     var savedExpanded by rememberSaveable(session.id) { mutableStateOf(false) }
     var compare by rememberSaveable(session.id) { mutableStateOf(false) }
     val model = ModelCatalog.gguf

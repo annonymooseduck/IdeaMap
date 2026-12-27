@@ -47,3 +47,7 @@ the live fictional merge on the Samsung.
 0.11.0 adds separate-map batching. The batch keeps the selected recordings and
 their progress. Local preparation is sequential, and each request uses the
 existing per-recording approval, offline queue and retry workflow.
+
+## Planned changes
+
+- [x] **Adaptive recording detail.** Choose Map + Transcript, Map + Audio, Audio + Transcript, or all three. Tabs remain the default. The chosen split returns when width permits, with a collapsible transcript beneath the map available on narrow screens. Selecting a node highlights and scrolls to a verified passage. Readers can scroll independently and use Back to source. Merged maps identify the source recording. An unmatched selection keeps the current scroll position. Phone acceptance is deferred at the owner's request.

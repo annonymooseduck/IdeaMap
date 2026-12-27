@@ -15,7 +15,11 @@ const server=http.createServer((req,res)=>{
  await page.route('**/*',route=>{requests.push(route.request().url());return route.request().url().startsWith(origin+'/')?route.continue():route.abort();});
  page.on('pageerror',e=>errors.push(String(e)));
  await page.goto(origin+'/index.html');
- await page.evaluate(()=>{window.played=[];window.IdeaMapAudio={play:id=>window.played.push(id)};});
+ await page.evaluate(()=>{
+  window.played=[];
+  window.selectedSources=[];
+  window.IdeaMapAudio={play:id=>window.played.push(id),select:id=>window.selectedSources.push(id)};
+ });
  const bad='</script><img src="https://example.com/leak" onerror="window.ideaMapInjected=true"> [PERSON_1] & café 🌱';
  const nodes=[
  {id:'root',label:'Garden & growing',parent_id:null,tier:0},
@@ -29,6 +33,8 @@ const server=http.createServer((req,res)=>{
  await page.evaluate(encoded=>window.ideaMap.loadBase64(encoded),Buffer.from(JSON.stringify(data)).toString('base64'));
  assert.equal(await page.locator('html').getAttribute('data-ready'),'true');
  assert.equal(await page.locator('#detail').isVisible(),false);
+ assert.equal(await page.locator('#map').getAttribute('data-direction'),'vertical');
+ assert.deepEqual(await page.evaluate(()=>window.selectedSources),[]);
  const fullMapHeight=(await page.locator('#map').boundingBox()).height;
  assert.ok(fullMapHeight>500);
  await page.locator('#details-button').click();
@@ -40,6 +46,7 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator('img,iframe').count(),0);assert.equal(await page.evaluate(()=>window.ideaMapInjected),undefined);
  await page.locator('svg a[href="#n-1"]').click();assert.equal(await page.locator('#node-label').textContent(),'Raised beds');
  assert.match(await page.locator('#related').textContent(),/low confidence/);
+ assert.deepEqual(await page.evaluate(()=>window.selectedSources),['beds']);
  await page.locator('#play-source').click();assert.deepEqual(await page.evaluate(()=>window.played),['beds']);
  await page.locator('#toggle').click();await page.waitForTimeout(150);assert.equal(await page.locator('svg a').count(),4);
  await page.locator('#expand').click();await page.waitForTimeout(150);assert.equal(await page.locator('svg a').count(),6);
@@ -48,7 +55,10 @@ const server=http.createServer((req,res)=>{
  await page.locator('svg a[href="#n-5"]').click();assert.equal(await page.locator('#play-source').isVisible(),false);assert.match(await page.locator('#warning').textContent(),/changes words|could not be found/);
  await page.locator('#fit').click();await page.waitForTimeout(150);
  if(process.env.IDEAMAP_SCREENSHOTS_DIR) await page.screenshot({path:path.join(process.env.IDEAMAP_SCREENSHOTS_DIR,'map-portrait.png')});
+ const selectionsBeforeResize=await page.evaluate(()=>window.selectedSources.length);
  await page.setViewportSize({width:740,height:390});await page.waitForTimeout(250);
+ assert.equal(await page.locator('#map').getAttribute('data-direction'),'horizontal');
+ assert.equal(await page.evaluate(()=>window.selectedSources.length),selectionsBeforeResize);
  assert.ok((await page.locator('header').boundingBox()).height<=60);
  assert.ok((await page.locator('#map').boundingBox()).height>=330);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);

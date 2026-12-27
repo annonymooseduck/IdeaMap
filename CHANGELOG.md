@@ -4,6 +4,9 @@ Selected changes and verification notes, newest first.
 
 ## Unreleased
 
+- Recording detail offers adaptive split layouts for Map, Transcript, and Audio. Selecting a map node highlights its verified transcript passage. Show in Audio jumps the shared recording timeline to the matching passage, including sources from merged recordings.
+- The saved-map viewer uses Midnight & Ice with a responsive tree. Transcript adds timestamps where audio links support them and keeps review tools at the top. The naming prompt focuses the field and offers Skip. Privacy review keeps approval next to the independently scrolling outgoing note.
+
 - Privacy review separates the exact outgoing note, controls for hiding more text, and approval. The local replacement key stays collapsed until opened. Changes to the preview or destination model require a fresh review.
 
 - Play source section now opens a player beneath the map. Seek within the matched excerpt, pause, or replay while keeping the selected map node in view.

@@ -11,6 +11,14 @@ class SourceQuoteTest {
         assertFalse(SourceQuote.matches("Choose a model", "Choose the model"))
         assertFalse(SourceQuote.matches("A note", ""))
     }
+    @Test fun highlightsOnlyOneVerifiedPassage() {
+        val transcript = "Earlier context. We’ll bring 12 chairs\nand a table. Later context."
+        val range = checkNotNull(SourceQuote.uniqueRange(transcript, "we'll bring 12 chairs and a table"))
+        assertEquals("We’ll bring 12 chairs\nand a table", transcript.substring(range))
+        assertNull(SourceQuote.uniqueRange(transcript, "bring 20 chairs"))
+        assertNull(SourceQuote.uniqueRange("Bring chairs. We can bring chairs.", "bring chairs"))
+    }
+
     @Test fun recommendationsAreIndependentOfInitialRenderer() {
         val request = GeminiClient.request("garden-v1")
         val prompt = request.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text")
