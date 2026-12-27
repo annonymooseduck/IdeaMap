@@ -38,6 +38,12 @@ Select a node, read around the highlight, then use Back to source. Select an amb
 
 Test naming focus, Skip, rotation, and save failure. Scroll a long privacy preview and check that the review and approval controls remain reachable. Repeat privacy editing and explicit final confirmation from the split Map pane.
 
+The fictional RecordingSplitPhoneTest.followsBaseAndMergedSourcesIntoMainAudio case exercises the recording-detail screen, all two-pane pairings, phone-width fallback, and the shared timeline. It verifies both picker choices and preserves paused or playing intent as applicable. Run it after the in-place update checks.
+
+```powershell
+adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.ui.RecordingSplitPhoneTest#followsBaseAndMergedSourcesIntoMainAudio' com.hinz.ideamap.test/androidx.test.runner.AndroidJUnitRunner
+```
+
 ## Privacy review
 
 Use a fictional preview with a name replacement and a second appearance of the first name. Confirm the exact outgoing note is readable and placeholders are highlighted. Open the local replacement key, hide another phrase, and restore a manual replacement. Confirm each edit produces a new preview that requires fresh approval. Before completing review, after changing the selected transcript, and after editing or changing the destination model, check that an old confirmation cannot queue the note. Cancel a confirmation and verify the preview stays available. Check that sent and queued notes are read-only and still offer their relevant actions.

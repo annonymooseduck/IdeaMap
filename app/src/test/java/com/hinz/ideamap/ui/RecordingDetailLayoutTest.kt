@@ -4,6 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RecordingDetailLayoutTest {
+    @Test fun measuredPhoneLandscapeFitsTwoReadablePanes() {
+        assertEquals(2, detailPaneCapacity(649f, 1.08f))
+        assertEquals(1, detailPaneCapacity(649f, 1.3f))
+        assertEquals(1, detailPaneCapacity(360f, 1f))
+        assertEquals(3, detailPaneCapacity(1000f, 1.08f))
+    }
+
     @Test fun preferredArrangementsReturnWhenTheyFit() {
         for (arrangement in DetailArrangement.entries) {
             val narrow = arrangement.fittedPanes(1)

@@ -52,6 +52,15 @@ internal enum class DetailArrangement(val label: String, val panes: List<DetailP
     ALL("Map + Transcript + Audio", listOf(DetailPane.MAP, DetailPane.TRANSCRIPT, DetailPane.AUDIO)),
 }
 
+private const val MINIMUM_PANE_WIDTH_DP = 292f
+private const val PANE_DIVIDER_AND_GAPS_DP = 17f
+
+internal fun detailPaneCapacity(widthDp: Float, fontScale: Float): Int {
+    val paneWidth = MINIMUM_PANE_WIDTH_DP * fontScale.coerceAtLeast(1f)
+    val total = widthDp + PANE_DIVIDER_AND_GAPS_DP
+    return (total / (paneWidth + PANE_DIVIDER_AND_GAPS_DP)).toInt().coerceIn(1, 3)
+}
+
 internal fun DetailArrangement.fittedPanes(capacity: Int): List<DetailPane> = when {
     capacity < 2 -> emptyList()
     this == DetailArrangement.ALL && capacity == 2 -> DetailArrangement.MAP_TRANSCRIPT.panes
@@ -113,8 +122,7 @@ internal fun RecordingDetailContent(
     val followSource by rememberUpdatedState<(MapSource?) -> Unit>(::follow)
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val paneWidth = 310.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val capacity = (maxWidth / paneWidth).toInt().coerceIn(1, 3)
+        val capacity = detailPaneCapacity(maxWidth.value, LocalDensity.current.fontScale)
         val chosen = DetailArrangement.valueOf(arrangement)
         val fitted = chosen.fittedPanes(capacity)
         val requested = requestedPane?.let(DetailPane::valueOf)
