@@ -56,6 +56,18 @@ RecordingSplitPhoneTest.followsPlaybackAndResumesAfterManualScroll verifies the 
 adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.ui.RecordingSplitPhoneTest#followsBaseAndMergedSourcesIntoMainAudio' com.hinz.ideamap.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
+### Sentence-level playback
+
+Run the sentence alignment, audio index and transcript playback timing unit tests. They use fictional text and PCM, with a deterministic decoder to verify measured boundaries, text matching, legacy rows, gaps, cancellations and a fine passage that crosses the end of a sentence-timed section.
+
+On an authorized Android device, run the saved-index fixture first.
+
+~~~powershell
+adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.ui.RecordingSplitPhoneTest#followsSentencesInsideOneSectionAndResumesAfterManualScroll' com.hinz.ideamap.test/androidx.test.runner.AndroidJUnitRunner
+~~~
+
+For local Whisper verification, use a short fictional recording with two clearly spoken sentences of different lengths and a deliberate pause between them. Transcribe it and play or seek in the Transcript and Audio split. Check that the correct sentence is highlighted, the pause has no highlight, a swipe suspends automatic scrolling, and Resume following audio returns to the active sentence. Repeat with a continuous passage where sentence checking fails and confirm passage following still works. Open an older recording with short links and use **Audio → Improve transcript timing locally**. Cancel once, then retry. Confirm the saved transcript and map remain available. The seeded instrumentation fixture verifies playback and does not measure recognition accuracy or alignment coverage.
+
 ## Privacy review
 
 Use a fictional preview with a name replacement and a second appearance of the first name. Confirm the exact outgoing note is readable and placeholders are highlighted. Open the local replacement key, hide another phrase, and restore a manual replacement. Confirm each edit produces a new preview that requires fresh approval. Before completing review, after changing the selected transcript, and after editing or changing the destination model, check that an old confirmation cannot queue the note. Cancel a confirmation and verify the preview stays available. Check that sent and queued notes are read-only and still offer their relevant actions.

@@ -432,9 +432,12 @@ private fun AudioTimeline(
         if (enabled && base.transcriptionStatus == TranscriptionStatus.DONE) {
             linkStatus = withContext(Dispatchers.IO) {
                 val file = File(base.audioPath)
+                val sections = AudioLinks.read(file, base.sampleRate)
+                val short = AudioLinks.read(file, base.sampleRate, fine = true)
                 when {
-                    AudioLinks.complete(file, AudioLinks.read(file, base.sampleRate, fine = true)) -> 2
-                    AudioLinks.complete(file, AudioLinks.read(file, base.sampleRate)) -> 1
+                    AudioLinks.complete(file, short) && AudioLinks.sentenceScanComplete(file, sections) -> 3
+                    AudioLinks.complete(file, short) -> 2
+                    AudioLinks.complete(file, sections) -> 1
                     else -> 0
                 }
             }
@@ -450,12 +453,17 @@ private fun AudioTimeline(
         if (!enabled) Text("Playback is available after local processing stops.")
         if (recording.id == base.id && base.transcriptionStatus == TranscriptionStatus.DONE) {
             Text(when (linkStatus) {
+                3 -> "Local audio links ready."
                 2 -> "Short audio links ready."
                 1 -> "Section audio links ready."
                 else -> "Build local audio links to find passages from map nodes."
             })
-            if (linkStatus < 2) OutlinedButton(onClick = onImprove, enabled = enabled && base.durationMs > 0) {
-                Text(if (linkStatus == 1) "Improve audio links locally" else "Build audio links locally")
+            if (linkStatus < 3 && !base.rawTranscript.isNullOrBlank()) OutlinedButton(onClick = onImprove, enabled = enabled && base.durationMs > 0) {
+                Text(when (linkStatus) {
+                    2 -> "Improve transcript timing locally"
+                    1 -> "Improve audio links locally"
+                    else -> "Build audio links locally"
+                })
             }
         }
         OutlinedButton(onClick = onTranscript) { Text("Review transcript") }

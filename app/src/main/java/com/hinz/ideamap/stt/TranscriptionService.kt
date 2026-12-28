@@ -60,19 +60,30 @@ class TranscriptionService : Service() {
     }
     private fun battery(): Int? = getSystemService(BatteryManager::class.java)
         .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
-    private fun notification(progress: Int, preparing: Boolean = false): Notification {
+    private fun notification(
+        progress: Int,
+        preparing: Boolean = false,
+        sentenceTiming: Boolean = false,
+    ): Notification {
         val open = PendingIntent.getActivity(this, 10, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this, 11, Intent(this, TranscriptionService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mic)
             .setContentTitle(if (linksOnly) "Building audio links locally" else "Transcribing on this phone")
-            .setContentText(if (preparing) "Loading Whisper base…" else "$progress% complete")
+            .setContentText(when {
+                preparing -> "Loading Whisper base…"
+                sentenceTiming -> "Checking sentence timing · $progress%"
+                else -> "$progress% complete"
+            })
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
             .setProgress(100, progress, preparing).addAction(0, "Stop", stop).build()
     }
     private suspend fun refineLinks(engine: SpeechEngine, audio: File, rate: Int, id: String, lock: PowerManager.WakeLock) {
         val rows = AudioLinks.read(audio, rate, fine = true).toMutableList()
         if (AudioLinks.complete(audio, rows)) return
-        if (rows.firstOrNull()?.start != 0L) rows.clear()
+        val gap = rows.indices.firstOrNull { index ->
+            rows[index].start != if (index == 0) 0L else rows[index - 1].end
+        }
+        if (gap != null) rows.subList(gap, rows.size).clear()
         var previousText = rows.map { it.text }.filter { it.isNotBlank() }.joinToString("\n\n")
         var previousFrame = rows.lastOrNull()?.end ?: 0L
         PcmChunkReader(audio, rate, sectionSeconds = 8).use { reader ->
@@ -82,12 +93,49 @@ class TranscriptionService : Service() {
                 AudioLinks.save(audio, rate, rows, fine = true)
                 previousText = text
                 previousFrame = frames
-                val progress = (frames * 100 / reader.totalFrames).toInt()
-                TranscriptionBus.state.value = TranscriptionUiState(id,
-                    if (cancelled) TranscriptionPhase.STOPPING else TranscriptionPhase.RUNNING, progress)
-                if (!destroyed) getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(progress))
-                lock.acquire(10 * 60_000L)
+                reportProgress(id, frames, reader.totalFrames, lock)
             }
+        }
+    }
+
+    private fun reportProgress(
+        id: String,
+        frames: Long,
+        totalFrames: Long,
+        lock: PowerManager.WakeLock,
+        sentenceTiming: Boolean = false,
+    ) {
+        val progress = (frames * 100 / totalFrames).toInt()
+        TranscriptionBus.state.value = TranscriptionUiState(id,
+            if (cancelled) TranscriptionPhase.STOPPING else TranscriptionPhase.RUNNING, progress)
+        if (!destroyed) {
+            getSystemService(NotificationManager::class.java)
+                .notify(NOTIFICATION, notification(progress, sentenceTiming = sentenceTiming))
+        }
+        lock.acquire(10 * 60_000L)
+    }
+
+    private fun refineSentenceLinks(
+        engine: SpeechEngine,
+        reader: PcmChunkReader,
+        audio: File,
+        sections: MutableList<TimedSection>,
+        id: String,
+        lock: PowerManager.WakeLock,
+    ) {
+        if (!AudioLinks.complete(audio, sections)) return
+        for ((index, section) in sections.withIndex()) {
+            if (cancelled) return
+            if (section.text.isBlank() || section.sentences != null) continue
+            reportProgress(id, section.start, reader.totalFrames, lock, sentenceTiming = true)
+            val spans = if (section.end - section.start > reader.maximumSectionFrames) emptyList() else {
+                val samples = reader.readFrames(section.start, section.end)
+                alignChunkSentences(samples, reader.sampleRate, section.text, section.start, engine) { cancelled }
+                    ?: return
+            }
+            if (cancelled) return
+            sections[index] = section.copy(sentences = spans)
+            AudioLinks.save(audio, reader.sampleRate, sections)
         }
     }
 
@@ -107,8 +155,9 @@ class TranscriptionService : Service() {
             claimed = !linksOnly
             val audio = File(session.audioPath)
             val sections = AudioLinks.read(audio, session.sampleRate).filter { linksOnly || it.end <= session.transcribedFrames }.toMutableList()
-            // Legacy/partial indexes without the beginning are rebuilt without touching saved text.
-            if (linksOnly && sections.firstOrNull()?.start != 0L) sections.clear()
+            // A broken or missing prefix can be rebuilt without touching the saved text.
+            if (linksOnly && (sections.firstOrNull()?.start != 0L ||
+                    sections.zipWithNext().any { (a, b) -> a.end != b.start })) sections.clear()
             val initialFrames = if (linksOnly) sections.lastOrNull()?.end ?: 0L else session.transcribedFrames
             val initialText = if (linksOnly) sections.map { it.text }.filter { it.isNotBlank() }.joinToString("\n\n") else session.rawTranscript.orEmpty()
             var previousText = initialText
@@ -130,10 +179,7 @@ class TranscriptionService : Service() {
                             AudioLinks.save(audio, session.sampleRate, sections)
                             if (!linksOnly) app.repository.saveTranscript(id, text, frames, session.transcriptionMs + SystemClock.elapsedRealtime() - started, peakMemory, battery())
                             previousText = text; previousFrame = frames
-                            val progress = (frames * 100 / reader.totalFrames).toInt()
-                            TranscriptionBus.state.value = TranscriptionUiState(id, if (cancelled) TranscriptionPhase.STOPPING else TranscriptionPhase.RUNNING, progress)
-                            if (!destroyed) getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(progress))
-                            lock.acquire(10 * 60_000L)
+                            reportProgress(id, frames, reader.totalFrames, lock)
                         })
                     terminal = if (result.cancelled) TranscriptionStatus.CANCELLED else TranscriptionStatus.DONE
                     if (result.cancelled) failure = "Stopped after the current section. Resume to continue from the saved point."
@@ -141,6 +187,12 @@ class TranscriptionService : Service() {
                         try { refineLinks(engine, audio, session.sampleRate, id, lock) }
                         catch (e: Exception) {
                             failure = "Transcript saved. Short audio indexing failed; use Improve audio links to retry."
+                        }
+                        try { refineSentenceLinks(engine, reader, audio, sections, id, lock) }
+                        catch (e: Exception) {
+                            failure = failure ?: "Transcript saved. Sentence timing failed; improve audio links to retry."
+                        } catch (_: OutOfMemoryError) {
+                            failure = failure ?: "Transcript saved. Sentence timing ran out of memory; improve audio links to retry."
                         }
                     }
                 }
@@ -182,6 +234,6 @@ class TranscriptionService : Service() {
             TranscriptionBus.state.value = TranscriptionBus.state.value.copy(phase = TranscriptionPhase.STOPPING)
         }
         super.onDestroy()
-        // Native decode finishes the current section before releasing its model and stream.
+        // Native decode finishes the current window before releasing its model and stream.
     }
 }

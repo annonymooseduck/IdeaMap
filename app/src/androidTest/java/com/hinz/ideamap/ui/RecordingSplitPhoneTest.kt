@@ -26,6 +26,7 @@ import com.hinz.ideamap.data.TranscriptionStatus
 import com.hinz.ideamap.merge.MapMerge
 import com.hinz.ideamap.redaction.RedactionDraft
 import com.hinz.ideamap.stt.AudioLinks
+import com.hinz.ideamap.stt.SentenceSpan
 import com.hinz.ideamap.stt.TimedSection
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -48,7 +49,11 @@ class RecordingSplitPhoneTest {
     @Test
     fun followsPlaybackAndResumesAfterManualScroll() = verifyRecordingDetail(checkPlaybackFollow = true)
 
-    private fun verifyRecordingDetail(checkPlaybackFollow: Boolean): Unit = runBlocking {
+    @Test
+    fun followsSentencesInsideOneSectionAndResumesAfterManualScroll() =
+        verifyRecordingDetail(checkPlaybackFollow = true, sentenceFollow = true)
+
+    private fun verifyRecordingDetail(checkPlaybackFollow: Boolean, sentenceFollow: Boolean = false): Unit = runBlocking {
         val context = instrumentation.targetContext
         val app = context.applicationContext as IdeaMapApp
         app.ready.await()
@@ -67,7 +72,11 @@ class RecordingSplitPhoneTest {
         suspend fun seed(id: String, name: String, passages: List<Pair<Int, String>>, newest: Boolean = false): String {
             var startSeconds = 0
             val sections = passages.map { (endSeconds, text) ->
-                TimedSection(text, startSeconds * rate.toLong(), endSeconds * rate.toLong())
+                val sentences = if (sentenceFollow && text == "$advancingQuote $resumeQuote") listOf(
+                    SentenceSpan(9L * rate, 12L * rate, 0, advancingQuote.length),
+                    SentenceSpan(12L * rate + rate / 2, endSeconds * rate.toLong(), advancingQuote.length + 1, text.length),
+                ) else null
+                TimedSection(text, startSeconds * rate.toLong(), endSeconds * rate.toLong(), sentences)
                     .also { startSeconds = endSeconds }
             }
             val audio = File(context.filesDir, "recordings/" + id + ".wav")
@@ -81,7 +90,13 @@ class RecordingSplitPhoneTest {
             check(audio.parentFile!!.isDirectory || audio.parentFile!!.mkdirs())
             audio.writeBytes(WavFile.header(rate, frames * 2) + ByteArray((frames * 2).toInt()))
             AudioLinks.save(audio, rate, sections)
-            AudioLinks.save(audio, rate, sections, fine = true)
+            val fine = sections.flatMap { section ->
+                if (section.sentences == null) listOf(section) else listOf(
+                    TimedSection(advancingQuote, section.start, 16L * rate),
+                    TimedSection(resumeQuote, 16L * rate, section.end),
+                )
+            }
+            AudioLinks.save(audio, rate, fine, fine = true)
             database.cleanup().save(CleanupResult(id, status = "DONE", input = transcript, cleanText = transcript))
             return transcript
         }
@@ -92,7 +107,12 @@ class RecordingSplitPhoneTest {
                 "Fictional rehearsal instruction $index. Check the equipment by the door, leave the main aisle clear, and keep the lantern beside the marked stool."
             }
             val baseDuration = if (checkPlaybackFollow) 29_000 else 17_000
-            val baseSections = if (checkPlaybackFollow) listOf(
+            val baseSections = if (sentenceFollow) listOf(
+                3 to "$baseOpening\n\n$extraParagraphs",
+                9 to baseQuote,
+                23 to "$advancingQuote $resumeQuote",
+                29 to "Leave the lantern by the window afterwards.\n\n$extraParagraphs",
+            ) else if (checkPlaybackFollow) listOf(
                 3 to "$baseOpening\n\n$extraParagraphs",
                 9 to baseQuote,
                 12 to advancingQuote,
@@ -146,7 +166,7 @@ class RecordingSplitPhoneTest {
                     awaitTimeline(baseDuration, 9_000..11_999)
                     assertTranscriptFollow(scenario, "00:09", advancingQuote)
                     await("the advanced passage is marked as current audio") {
-                        currentAudioPassage(advancingQuote) != null
+                        currentAudioPassage(advancingQuote, sentenceFollow) != null
                     }
                     assertEquals("Programmatic audio-follow does not pause itself", null, find("Resume following audio"))
                     swipeTranscript(advancingQuote)
@@ -154,10 +174,10 @@ class RecordingSplitPhoneTest {
                     // Let playback cross 00:12 without scrolling the transcript to reveal the seek bar.
                     SystemClock.sleep(3_200)
                     awaitLabel("Resume following audio")
-                    assertEquals("Auto-scroll stayed paused as audio reached the next passage", null, currentAudioPassage(resumeQuote))
+                    assertEquals("Auto-scroll stayed paused as audio reached the next passage", null, currentAudioPassage(resumeQuote, sentenceFollow))
                     click("Resume following audio")
                     await("resuming scrolls the current audio passage into view") {
-                        find("Resume following audio") == null && currentAudioPassage(resumeQuote) != null
+                        find("Resume following audio") == null && currentAudioPassage(resumeQuote, sentenceFollow) != null
                     }
                     Log.i("IdeaMapPhoneCheck", "Audio followed the next passage, paused on a transcript swipe, and resumed to the current passage")
                     return@use
@@ -403,7 +423,8 @@ class RecordingSplitPhoneTest {
         return matches
     }
 
-    private fun currentAudioPassage(label: String): AccessibilityNodeInfo? {
+    private fun currentAudioPassage(label: String, sentence: Boolean): AccessibilityNodeInfo? {
+        val marker = if (sentence) "Current audio sentence" else "Current audio passage"
         val automation = instrumentation.uiAutomation
         if (Build.VERSION.SDK_INT >= 33) automation.clearCache()
         fun visit(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
@@ -411,7 +432,7 @@ class RecordingSplitPhoneTest {
             if (node.isVisibleToUser && node.text?.toString() == label) {
                 var ancestor: AccessibilityNodeInfo? = node
                 repeat(6) {
-                    if (ancestor?.stateDescription?.toString() == "Current audio passage") return node
+                    if (ancestor?.stateDescription?.toString() == marker) return node
                     ancestor = ancestor?.parent
                 }
             }

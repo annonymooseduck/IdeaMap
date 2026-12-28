@@ -140,9 +140,9 @@ internal fun RecordingTranscript(
     val sameRecording = recording.id == session.id
     val showReviewShortcuts = canReview && sameRecording && !hasSelection
     val activePassage by remember(playingText?.timing, playbackPosition) {
-        derivedStateOf { playingText?.timing?.rangeAt(playbackPosition.longValue) }
+        derivedStateOf { playingText?.timing?.passageAt(playbackPosition.longValue) }
     }
-    val playingRow = activePassage?.let { range ->
+    val playingRow = activePassage?.textRange?.let { range ->
         shown.paragraphs.indexOfFirst { it.range.last >= range.first && it.range.first <= range.last }
             .takeIf { it >= 0 }?.plus(1)
     }
@@ -275,7 +275,7 @@ internal fun RecordingTranscript(
                 if (shown.paragraphs.isNotEmpty()) {
                     itemsIndexed(shown.paragraphs) { index, paragraph ->
                         val text = shown.text
-                        val sourceRange = activePassage ?: shown.highlight
+                        val sourceRange = activePassage?.textRange ?: shown.highlight
                         val marked = sourceRange != null && sourceRange.first <= paragraph.range.last &&
                             sourceRange.last >= paragraph.range.first
                         val paragraphText = remember(text, paragraph, sourceRange, highlightColor) {
@@ -296,7 +296,9 @@ internal fun RecordingTranscript(
                             }
                         }
                         val audioMarker = if (marked && activePassage != null) {
-                            Modifier.semantics { stateDescription = "Current audio passage" }
+                            Modifier.semantics {
+                                stateDescription = if (activePassage?.isSentence == true) "Current audio sentence" else "Current audio passage"
+                            }
                         } else Modifier
                         Row(Modifier.fillMaxWidth().then(audioMarker), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val sourceTimestamp = shown.sourceTime.takeIf { marked && sourceRow == index + 1 }
@@ -357,8 +359,10 @@ private fun transcriptReading(
     val sections = AudioLinks.read(file, recording.sampleRate)
     val spokenSections = sections.filter { it.text.isNotBlank() }
     val timing = if (forPlayback) {
-        transcriptPlaybackTiming(text, AudioLinks.read(file, recording.sampleRate, fine = true), recording.sampleRate)
-            ?: transcriptPlaybackTiming(text, sections, recording.sampleRate)
+        transcriptPlaybackTiming(
+            text, sections, recording.sampleRate,
+            fineSections = AudioLinks.read(file, recording.sampleRate, fine = true),
+        )
     } else null
     // Section offsets are exact when the transcript is the original checkpoint concatenation.
     // A rebuilt index can contain different wording, so it must not label unverified paragraph times.
