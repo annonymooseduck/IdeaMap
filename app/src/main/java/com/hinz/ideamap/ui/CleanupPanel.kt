@@ -82,8 +82,13 @@ import android.os.PersistableBundle
             }
         }
 
-        if(session.transcriptionStatus==TranscriptionStatus.DONE && !session.rawTranscript.isNullOrBlank()) {
-            Text("Recommended: review repetition suggestions. No model needed; unclear speech stays unchanged.",style=MaterialTheme.typography.bodySmall)
+        if ((selectedDraft == null || advanced) &&
+            session.transcriptionStatus == TranscriptionStatus.DONE && !session.rawTranscript.isNullOrBlank()
+        ) {
+            if (selectedDraft == null) {
+                Text("Recommended: review repetition suggestions. No model needed; unclear speech stays unchanged.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
             RepetitionReviewPanel(session.id, session.rawTranscript, canStart && !saving,
                 saving = reviewSave.sessionId == session.id && reviewSave.saving,
                 saveError = reviewSave.error.takeIf { reviewSave.sessionId == session.id },

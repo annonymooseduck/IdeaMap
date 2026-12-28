@@ -10,7 +10,7 @@ const server=http.createServer((req,res)=>{const name=req.url.slice(1);if(!allow
   const page=await browser.newPage({viewport:{width:390,height:740},hasTouch:true});const requests=[],errors=[];
   await page.addInitScript(()=>{window.savedViews=[];window.IdeaMapViewPrefs={save:json=>window.savedViews.push(JSON.parse(json))};});
   await page.route('**/*',route=>{requests.push(route.request().url());return route.request().url().startsWith(origin+'/')?route.continue():route.abort();});page.on('pageerror',e=>errors.push(String(e)));page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
-  await page.goto(origin+'/index.html');assert.equal(await page.locator('#layout').isDisabled(),true);assert.equal(await page.locator('#suggested').isDisabled(),true);
+  await page.goto(origin+'/index.html');assert.equal(await page.locator('#layout').isDisabled(),true);assert.equal(await page.locator('#suggested').count(),0);
   const bad='</script><img src="https://example.com/leak" onerror="window.ideaMapInjected=true"> Café 🌱 [PERSON_1]';
   const nodes=[{id:'constructor',label:'Garden',tier:0,parent_id:null},{id:'pros',label:'Reused wood',tier:1,parent_id:'constructor'},{id:'cons',label:'Maintenance',tier:1,parent_id:'constructor'},{id:'__proto__',label:bad,tier:2,parent_id:'pros'}].map(n=>({...n,detail:'Detail '+n.label,tags:[],source_quote:n.label}));
   const data={source:nodes.map(n=>n.label).join('\n'),map:{title:'Local layouts',summary:'A fictional comparison',nodes,cross_links:[{from:'pros',to:'cons',relation:'requires care',confidence:'low'}],gaps:[{about_node:'cons',question:'Who maintains it?'}],suggested_layout:'outline'}};
@@ -34,10 +34,10 @@ const server=http.createServer((req,res)=>{const name=req.url.slice(1);if(!allow
   await page.locator('#layout').selectOption('tiers');await page.locator('#tier-editor summary').click();await page.locator('#tier-names').fill('Problem\nCauses\nSolutions');await page.locator('#apply-tiers').click();await page.locator('[data-node-id="cons"] select').selectOption('2');
   const saved=await page.evaluate(()=>window.ideaMap.viewState());assert.deepEqual(saved.tiers,['Problem','Causes','Solutions']);assert.equal(saved.groups.pros,'pro');assert.equal(saved.assignments.cons,2);
   await page.evaluate(([s,p])=>window.ideaMap.loadBase64(s,JSON.stringify(p)),[encoded,saved]);assert.equal(await page.locator('#layout').inputValue(),'tiers');assert.equal(await page.locator('[data-group="2"] [data-node-id="cons"]').count(),1);
-  await page.locator('#suggested').click();assert.equal(await page.locator('#layout').inputValue(),'outline');await page.locator('#collapse').click();assert.equal(await page.locator('#alternate details[open]').count(),0);await page.locator('#expand').click();assert.ok(await page.locator('#alternate details[open]').count()>0);
+  await page.locator('#layout').selectOption('outline');assert.equal(await page.locator('#layout').inputValue(),'outline');await page.locator('#collapse').click();assert.equal(await page.locator('#alternate details[open]').count(),0);await page.locator('#expand').click();assert.ok(await page.locator('#alternate details[open]').count()>0);
   await page.setViewportSize({width:740,height:330});assert.ok((await page.locator('main').boundingBox()).height>=240);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.locator('#layout').selectOption('flowchart');await page.waitForFunction(()=>document.querySelectorAll('#alternate svg g.node').length===4);assert.ok((await page.locator('main').boundingBox()).height>=240);
   assert.deepEqual(errors,[]);assert.ok(requests.every(url=>url.startsWith(origin+'/')));assert.equal(JSON.stringify(data.map),original);
-  console.log(JSON.stringify({allSevenViews:true,mermaidOffline:true,hostileLabelsAndIdsSafe:true,localAssignmentsAndReload:true,nodeDetails:true,suggestedLayout:true,smallLandscape:true,externalRequests:0}));
+  console.log(JSON.stringify({allSevenViews:true,mermaidOffline:true,hostileLabelsAndIdsSafe:true,localAssignmentsAndReload:true,nodeDetails:true,layoutDropdown:true,smallLandscape:true,externalRequests:0}));
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});

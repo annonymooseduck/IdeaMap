@@ -229,6 +229,23 @@ class RecordingSplitPhoneTest {
                 assertPaneSelection(setOf("Map", "Transcript", "Audio"))
                 assertAllThreePaneOrder(scenario, Configuration.ORIENTATION_PORTRAIT)
                 Log.i("IdeaMapPhoneCheck", "All three selected panes and fitted map survived rotation to portrait")
+
+                repeat(3) {
+                    choosePanes(setOf("Map"))
+                    awaitMap(scenario)
+                    scenario.onActivity { activity ->
+                        val web = checkNotNull(activity.findViewById<WebView>(R.id.map_web))
+                        assertTrue("The WebView is focused before removing Map", web.requestFocus() && web.hasFocus())
+                    }
+                    choosePanes(setOf("Transcript", "Audio"))
+                    awaitLabel("Transcript")
+                    bringIntoView("Play recording")
+                    awaitLabel("Play recording")
+                    scenario.onActivity { activity ->
+                        assertEquals("Map was removed after applying the layout", null, activity.findViewById<WebView>(R.id.map_web))
+                    }
+                }
+                Log.i("IdeaMapPhoneCheck", "Focused Map switched to Transcript and Audio three times")
             }
         } finally {
             try {

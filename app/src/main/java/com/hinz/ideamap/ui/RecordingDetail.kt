@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -136,12 +137,21 @@ internal fun RecordingDetailContent(
             if (split) splitViewport.bringIntoView()
         }
 
+        val focus = LocalFocusManager.current
+        var panel by remember(host, session.id) { mutableStateOf<MindMapPanel?>(null) }
+
+        fun clearMapFocus() {
+            panel?.releaseEmbeddedFocus()
+            focus.clearFocus(force = true)
+        }
+
         BackHandler(returnToMap && !split && tab == DetailPane.AUDIO.ordinal) {
             returnToMap = false
             onTab(DetailPane.MAP.ordinal)
         }
 
         fun showPane(pane: DetailPane) {
+            if (!split && tab == DetailPane.MAP.ordinal && pane != DetailPane.MAP) clearMapFocus()
             if (pane != DetailPane.AUDIO) returnToMap = false
             onTab(pane.ordinal)
             requestedPane = pane.name.takeIf { split && pane !in preferred }
@@ -185,7 +195,6 @@ internal fun RecordingDetailContent(
 
         var mapVisited by rememberSaveable(session.id) { mutableStateOf(false) }
         LaunchedEffect(panes) { if (DetailPane.MAP in panes) mapVisited = true }
-        var panel by remember(host, session.id) { mutableStateOf<MindMapPanel?>(null) }
         DisposableEffect(host, lifecycle, session.id, saved?.revision, mapVisited) {
             val current = saved?.takeIf { mapVisited }?.let { row ->
                 MindMapPanel(
@@ -251,6 +260,9 @@ internal fun RecordingDetailContent(
             },
             confirmButton = {
                 TextButton(enabled = draftNames.isNotEmpty(), onClick = {
+                    val mapStays = DetailPane.MAP.name in draftNames
+                    val nextSplit = draftNames.size > 1
+                    if (DetailPane.MAP in panes && (!mapStays || split != nextSplit)) clearMapFocus()
                     preferredNames = ArrayList(draftNames)
                     requestedPane = null
                     returnToMap = false
@@ -278,12 +290,15 @@ internal fun RecordingDetailContent(
                 )
             }
             if (split && requested != null && requested !in preferred) {
-                TextButton(onClick = { requestedPane = null }) { Text("Restore split arrangement") }
+                TextButton(onClick = {
+                    if (requested == DetailPane.MAP) clearMapFocus()
+                    requestedPane = null
+                }) { Text("Restore split arrangement") }
             }
             if (!split) {
                 PrimaryTabRow(selectedTabIndex = tab) {
                     DetailPane.entries.forEach { pane ->
-                        Tab(selected = tab == pane.ordinal, onClick = { onTab(pane.ordinal) }, text = { Text(pane.label) })
+                        Tab(selected = tab == pane.ordinal, onClick = { showPane(pane) }, text = { Text(pane.label) })
                     }
                 }
             }
@@ -332,7 +347,7 @@ internal fun RecordingDetailContent(
                                             )
                                             DetailPane.MAP -> {
                                                 val viewer = panel
-                                                if (viewer != null && !showMapDetails) {
+                                                if (viewer != null && (split || !showMapDetails)) {
                                                     key(viewer) {
                                                         AndroidView(
                                                             factory = {
@@ -340,9 +355,15 @@ internal fun RecordingDetailContent(
                                                                 viewer.view
                                                             },
                                                             modifier = Modifier.fillMaxWidth().weight(1f),
+                                                            update = { viewer.showEmbedded(split) },
                                                         )
                                                     }
-                                                    TextButton(onClick = { showMapDetails = true }) { Text("Map details") }
+                                                    if (!split) {
+                                                        TextButton(onClick = {
+                                                            clearMapFocus()
+                                                            showMapDetails = true
+                                                        }) { Text("Map details") }
+                                                    }
                                                 } else {
                                                     if (viewer != null) {
                                                         TextButton(onClick = { showMapDetails = false }) { Text("Back to map view") }

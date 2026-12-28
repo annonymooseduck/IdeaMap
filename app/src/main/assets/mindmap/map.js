@@ -3,6 +3,8 @@
   'use strict';
   let mm, model, selected, viewport, lookup = new Map(), controlsBusy = false;
   let loading = false, resize, viewportCheckPending = false;
+  let needsMeasure = false, lastCanvasSize = '';
+  const compact = () => document.documentElement.classList.contains('split-map');
   const el = id => document.getElementById(id);
   const words = text => (String(text).match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) || [])
     .map(word => word.toLowerCase().replaceAll('’', "'"));
@@ -111,6 +113,7 @@
   }
   function select(token, open = false) {
     const node = lookup.get(token); if (!node) return;
+    if (open && selected !== token) el('detail').scrollTop = 0;
     selected = token;
     if (open) {
       showDetails(true);
@@ -208,8 +211,13 @@
     if (!mm || map.clientWidth <= 0 || map.clientHeight <= 0) return;
     const direction = map.clientWidth < 600 ? 'vertical' : 'horizontal';
     const {x1, y1, x2, y2} = mm.state.rect;
-    if (map.dataset.direction !== direction || x2 <= x1 || y2 <= y1) await mm.setData();
-    if (!applyViewport(viewport)) await fitMap();
+    const size = [map.clientWidth, map.clientHeight].join('x');
+    const changed = size !== lastCanvasSize;
+    lastCanvasSize = size;
+    const measure = needsMeasure;
+    needsMeasure = false;
+    if (measure || map.dataset.direction !== direction || x2 <= x1 || y2 <= y1) await mm.setData();
+    if (measure || (compact() && changed) || !applyViewport(viewport)) await fitMap();
   }
 
   async function action(fn) {
@@ -266,6 +274,7 @@
   });
   el('details-button').onclick = () => showDetails(el('detail').hidden);
   el('hide-details').onclick = () => showDetails(false);
+  el('full-width').onclick = () => window.IdeaMapEmbedded?.openFullWidth();
   el('fit').onclick = () => { showDetails(false); action(async () => { await fitMap(); saveViewport(); }); };
   el('expand').onclick = () => action(async () => { showDetails(false); walk(mm.state.data, n => { n.payload = {...n.payload,fold:0}; }); await mm.setData(); await fitMap(); });
   el('collapse').onclick = () => action(async () => { showDetails(false); walk(mm.state.data, (n,d) => { n.payload = {...n.payload,fold:d === 0 ? 0 : 1}; }); await mm.setData(); await fitMap(); });
@@ -282,7 +291,14 @@
 
   new ResizeObserver(requestViewportCheck).observe(el('map'));
   window.ideaMap = {
-    setEmbeddedMode() { document.documentElement.classList.add('embedded-map'); },
+    setEmbeddedMode(inSplit = false) {
+      document.documentElement.classList.add('embedded-map');
+      if (compact() === inSplit) return;
+      document.documentElement.classList.toggle('split-map', inSplit);
+      el('full-width').hidden = !inSplit;
+      needsMeasure = true;
+      requestViewportCheck();
+    },
     requestViewportCheck,
     loadBase64(encoded) { return load(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded), c => c.charCodeAt(0))))); },
     // Pure conversion is also exercised by browser regression tests.

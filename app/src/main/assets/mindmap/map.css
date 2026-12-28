@@ -26,8 +26,20 @@ html.embedded-map nav{margin-top:0;gap:6px}
 html.embedded-map nav button,html.embedded-map nav select{min-height:36px;padding:4px 8px}
 html.embedded-map h1,html.embedded-map[data-ready="true"] #status:not(.error){display:none}
 
+html.split-map nav > :not(#layout):not(#full-width){display:none}
+html.split-map #layout{width:auto;min-width:0;flex:1}
+html.split-map #full-width{white-space:nowrap}
+html.split-map .markmap{font-size:13px}
+html.split-map .markmap-node>circle{r:5}
+html.split-map #detail{position:relative;left:auto;right:auto;bottom:auto;flex:0 0 auto;max-height:min(66%,calc(100% - 78px));padding:5px 8px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;font-size:13px;box-shadow:none}
+html.split-map #detail h2{font-size:15px;overflow-wrap:anywhere}
+html.split-map #detail button,html.split-map #detail summary{min-height:32px;padding:4px 8px}
+html.split-map #hide-details{position:static;float:right;margin:0 0 4px 8px}
+html.split-map .diagram{height:100%;min-height:0}
+
+
 /* Layout controls keep the map's flexible height and scroll within their own view. */
-nav{overflow-x:auto;align-items:center;max-width:100%;padding:2px 0}nav>*{flex-shrink:0}select,textarea{font:inherit;color:#e5f2fe;background:#111e33;border:1px solid #486582;border-radius:8px;padding:8px;min-height:44px;max-width:100%}#layout{width:132px}#suggested{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav{overflow-x:auto;align-items:center;max-width:100%;padding:2px 0}nav>*{flex-shrink:0}select,textarea{font:inherit;color:#e5f2fe;background:#111e33;border:1px solid #486582;border-radius:8px;padding:8px;min-height:44px;max-width:100%}#layout{width:132px}
 #alternate{position:absolute;inset:0;overflow:auto;padding:12px}#alternate .view-note{font-size:13px;color:#a5b6ca;margin:0 0 12px}.node-card{padding:10px;background:#111e33;border:1px solid #304562;border-radius:10px;margin:8px 0;overflow-wrap:anywhere}.node-card p{font-size:14px}.node-label{text-align:left;white-space:normal;overflow-wrap:anywhere;max-width:100%}.outline-branch{padding:0 0 0 14px;border-left:2px solid #304562;margin:8px 0}.outline-branch summary{padding:4px 0}.outline-branch>p{font-size:14px}.board{display:flex;align-items:flex-start;gap:12px}.column{background:#112038;border-radius:12px;padding:10px;flex:1 0 240px;min-width:0}.column select{width:100%;font-size:13px}.empty-column{font-size:13px;color:#a5b6ca}#tier-editor{margin-bottom:12px}#tier-editor label,#tier-names{display:block;width:100%;margin-bottom:8px}.sequence{padding-left:26px}.diagram{height:calc(100% - 65px);min-height:200px;width:100%;touch-action:none}.diagram svg{display:block;max-width:none!important;width:100%;height:100%}.alternate-view #toggle{display:none!important}
 @media (max-width:550px){.board{flex-direction:column}.column{width:100%;flex-basis:auto}}@media (orientation:landscape) and (min-width:600px) and (max-height:500px){header{grid-template-columns:minmax(60px,1fr) minmax(0,auto)}nav{max-width:80vw}#alternate{padding:8px}.diagram{min-height:100px}#suggested{max-width:150px}}
 

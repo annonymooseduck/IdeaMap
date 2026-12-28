@@ -8,7 +8,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Base64
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.*
 import android.widget.*
 import androidx.activity.ComponentActivity
@@ -26,7 +28,7 @@ internal class MindMapPanel(
     private val host: ComponentActivity,
     private val sessionId: String?,
     private val testId: String? = null,
-    onOpenFull: (() -> Unit)? = null,
+    private val onOpenFull: (() -> Unit)? = null,
     private val onSource: ((MapSource) -> Unit)? = null,
     onSelection: ((MapSource?) -> Unit)? = null,
     onBack: (() -> Unit)? = null,
@@ -38,6 +40,8 @@ internal class MindMapPanel(
     private val frame: FrameLayout
     private val status: TextView
     private val reload: Button
+    private val toolbar: LinearLayout
+    private var split = false
     private val jsonButton: Button
     private var web: WebView? = null
     private var payload: String? = null
@@ -99,6 +103,14 @@ internal class MindMapPanel(
         }
     }
 
+    private inner class EmbeddedActions(private val owner: WebView) {
+        @JavascriptInterface fun openFullWidth() {
+            host.runOnUiThread {
+                if (!closed && split && loaded && web === owner && owner.isAttachedToWindow) onOpenFull?.invoke()
+            }
+        }
+    }
+
     private fun requestViewportCheck() {
         if (!embedded || !loaded) return
         handler.removeCallbacks(checkViewport)
@@ -114,7 +126,7 @@ internal class MindMapPanel(
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(11, 19, 36))
         }
-        val toolbar = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
+        toolbar = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
         val height = LinearLayout.LayoutParams.WRAP_CONTENT
         if (onBack != null) {
             toolbar.addView(toolbarButton().apply {
@@ -146,14 +158,15 @@ internal class MindMapPanel(
             setOnClickListener { openMap() }
         }
         if (onBack != null) toolbar.addView(reload, LinearLayout.LayoutParams(height, height))
-        toolbar.addView(toolbarButton().apply {
+        val more = toolbarButton().apply {
             text = "More"
             isAllCaps = false
             setOnClickListener {
                 if (onBack != null) extras.menu()
                 else extras.menu(listOf("View JSON" to ::showJson, "Reload" to ::openMap))
             }
-        }, LinearLayout.LayoutParams(height, height))
+        }
+        toolbar.addView(more, LinearLayout.LayoutParams(height, height))
         root.addView(toolbar, LinearLayout.LayoutParams(-1, height))
         status = TextView(host).apply {
             id = R.id.map_status; text = "Preparing saved map…"; textSize = 14f
@@ -168,6 +181,26 @@ internal class MindMapPanel(
         loadMap()
     }
 
+    fun showEmbedded(inSplit: Boolean) {
+        if (!embedded) return
+        (view as ViewGroup).descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        if (split == inSplit) return
+        split = inSplit
+        updateToolbarVisibility()
+        web?.evaluateJavascript("window.ideaMap?.setEmbeddedMode($split);", null)
+    }
+
+    fun releaseEmbeddedFocus() {
+        if (!embedded) return
+        (view as ViewGroup).descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        // Clear native focus while the holder is still attached, before Compose applies pane removal.
+        view.findFocus()?.clearFocus()
+    }
+
+    private fun updateToolbarVisibility() {
+        toolbar.visibility = if (split && loaded && !failed) View.GONE else View.VISIBLE
+    }
+
     fun refresh() = loadMap()
 
     private fun loadMap() {
@@ -176,6 +209,7 @@ internal class MindMapPanel(
         releaseWeb()
         frame.removeAllViews()
         failed = false
+        updateToolbarVisibility()
         loaded = false
         status.setTextColor(Color.rgb(141, 216, 255))
         status.text = "Preparing saved map…"
@@ -224,6 +258,7 @@ internal class MindMapPanel(
     private fun fail(code: String, message: String) {
         if (closed || failed) return
         failed = true
+        updateToolbarVisibility()
         status.setTextColor(Color.rgb(255, 180, 170))
         status.visibility = View.VISIBLE
         status.text = "$code: $message"
@@ -236,7 +271,8 @@ internal class MindMapPanel(
     }
     private fun showJson() {
         val text = savedJson ?: return
-        releaseWeb(); frame.removeAllViews(); failed = false
+        releaseWeb(); frame.removeAllViews(); loaded = false; failed = false
+        updateToolbarVisibility()
         status.setTextColor(Color.rgb(141, 216, 255)); status.visibility = View.VISIBLE; status.text = "Saved JSON · offline · tap Reload for the map"
         val scroll = ScrollView(host)
         scroll.addView(TextView(host).apply {
@@ -250,12 +286,14 @@ internal class MindMapPanel(
     private fun openMap() {
         val data = payload ?: return
         releaseWeb(); frame.removeAllViews(); loaded = false; failed = false
+        updateToolbarVisibility()
         status.setTextColor(Color.rgb(141, 216, 255)); status.visibility = View.VISIBLE; status.text = "Loading offline map…"
         try {
             val view = WebView(host)
             web = view
             view.id = R.id.map_web
             view.addJavascriptInterface(ViewPreferences(view), "IdeaMapViewPrefs")
+            if (embedded) view.addJavascriptInterface(EmbeddedActions(view), "IdeaMapEmbedded")
             view.addJavascriptInterface(extras.AudioBridge { web === view }, "IdeaMapAudio")
             view.setBackgroundColor(Color.rgb(11, 19, 36))
             view.settings.apply {
@@ -293,7 +331,7 @@ internal class MindMapPanel(
                     val viewport = preferences.getString("$preferenceKey:viewport", null)?.let(::cleanViewport)
                     val viewportJson = JSONObject.quote(viewport ?: "null")
                     if (embedded) {
-                        view.evaluateJavascript("window.ideaMap?.setEmbeddedMode();", null)
+                        view.evaluateJavascript("window.ideaMap?.setEmbeddedMode($split);", null)
                     }
                     val script = "window.ideaMap ? (window.ideaMap.loadBase64(${JSONObject.quote(data)}, ${JSONObject.quote(currentView)}, JSON.parse($viewportJson)), 'started') : 'missing';"
                     view.evaluateJavascript(script) { result ->
@@ -316,6 +354,16 @@ internal class MindMapPanel(
                 }
             }
             if (embedded) {
+                view.setOnTouchListener { target, event ->
+                    if (split) {
+                        when (event.actionMasked) {
+                            MotionEvent.ACTION_DOWN -> target.parent?.requestDisallowInterceptTouchEvent(true)
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                                target.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    }
+                    false
+                }
                 view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                     override fun onViewAttachedToWindow(v: View) = requestViewportCheck()
                     override fun onViewDetachedFromWindow(v: View) {
@@ -339,6 +387,7 @@ internal class MindMapPanel(
                         if (result == "\"true\"") {
                             loaded = true; status.text = "Offline map · screenshots enabled"
                             status.visibility = View.GONE
+                            updateToolbarVisibility()
                             requestViewportCheck()
                         } else if (result == "\"error\"") fail("MAP_RENDER", "This map could not be drawn. View JSON or try Reload.")
                     }

@@ -132,7 +132,7 @@
     finally{if(version===drawing)busy=false;}
   }
   el('layout').onchange=()=>{if(!state)return;state.layout=el('layout').value;save();render();};
-  el('suggested').onclick=()=>{if(!data)return;state.layout=layouts.has(data.map.suggested_layout)?data.map.suggested_layout:'mind_map';save();render();};
+
   document.querySelector('nav').addEventListener('click',event=>{
     if(!data || state.layout==='mind_map' || !['fit','expand','collapse'].includes(event.target.id))return;
     event.preventDefault();event.stopImmediatePropagation();
@@ -146,7 +146,7 @@
     if(document.documentElement.dataset.ready==='error')return;
     api.restoreViewport(viewport);
     data=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))));
-    state=normalize(preferences?JSON.parse(preferences):(data.view||{}));el('layout').disabled=false;el('suggested').disabled=false;el('suggested').textContent='Suggested: '+String(data.map.suggested_layout).replaceAll('_',' ');await render();
+    state=normalize(preferences?JSON.parse(preferences):(data.view||{}));el('layout').disabled=false;await render();
   };
   api.mermaidSource=mermaidSource;
   api.viewState=()=>JSON.parse(JSON.stringify(state));

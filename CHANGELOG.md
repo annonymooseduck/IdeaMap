@@ -4,6 +4,9 @@ Selected changes and verification notes, newest first.
 
 ## Unreleased
 
+- Switching away from Map releases the embedded viewer's focus before applying the pane layout. In a split, Map type and Full-width map share a row, and selected-node notes scroll separately. The map fits the smaller canvas automatically. The redundant Suggested control has been removed from the viewer.
+- After the transcript has a saved selection, repetition review and local cleanup move under Advanced tools. The saved draft and Continue to map stay available.
+
 - Home and Library have bottom navigation. Recording detail lets you check which panes to show. On phones, all three can stay open with a compact audio player. On narrower screens the map and transcript stack, and turning the phone manually puts them side by side when there is room. The embedded map fits itself again if its saved position would leave the pane blank.
 
 - Home shows the five newest recordings and opens a dedicated Library. Find folders and recordings by name, filter and sort the list, and move recordings into folders. Use Select on Home or Library to delete several recordings with one confirmation. Deleting a folder returns its recordings to the Library root.

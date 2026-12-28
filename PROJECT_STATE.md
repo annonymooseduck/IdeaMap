@@ -62,6 +62,12 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 - The embedded map checks whether a node is visible when restoring its saved position and when the pane resizes. If the saved position would leave a blank map, the viewer fits the map to the pane. Both offline browser suites passed, including recovery from an offscreen saved position and retention of a usable zoom and selected node.
 - Debug lint passed, the app and instrumentation APKs built, and 245 of 246 unit tests passed. Windows skipped the symbolic-link fixture. Build 60 from 6cece89 was installed in place on the Samsung SM-S948B with matching signatures. The database, WAL, recordings, managed models, model settings and linked model identity matched before first launch. Two focused fictional phone tests passed. Home and Library switched via the bottom tabs. The pane checkboxes retained all three selections when rotating from landscape to portrait. The embedded map showed readable nodes without opening the full-width viewer, and the compact timeline sought the original and merged sources. After cleanup the existing recording and model fingerprints still matched.
 
+## Split map readability and transcript tools
+
+- The Samsung crash buffer recorded two Compose runtime failures as the focused native map view was removed. The pane selection, tab switch and restore actions now clear that focus before changing the layout. The Android fixture repeats the focused Map to Transcript and Audio transition.
+- In split view, the map type and full-width actions share one row. A selected node has a dedicated scroll area, and the map automatically fits around it. The Suggested button is gone for both embedded and full-width maps. After a transcript selection is saved, cleanup and repetition review are available in Advanced tools.
+- Both offline browser suites passed, including a short split viewport, scrollable node text, access to source playback, and the compact full-width action. Both debug APKs built and passed lint. The app APK passed the 16 KiB alignment check. The unit suite passed 245 of 246 tests with the Windows symbolic-link fixture skipped. Phone verification is deferred at the owner's request.
+
 ## Device testing follow-ups
 
 1. **If near-gate testing resumes, measure repeatability** before considering any lower threshold. Repeat privacy on longer fictional transcripts and run the deferred cleanup test if the phone naturally enters the test window. Record misses, over-redaction, corrections, numbers and negations. Test cancellation and reload.

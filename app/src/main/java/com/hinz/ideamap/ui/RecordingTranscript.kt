@@ -17,12 +17,14 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hinz.ideamap.IdeaMapApp
 import com.hinz.ideamap.data.RecordingStatus
 import com.hinz.ideamap.data.Session
 import com.hinz.ideamap.data.TranscriptionStatus
 import com.hinz.ideamap.gemini.SourceQuote
 import com.hinz.ideamap.merge.displayName
+import com.hinz.ideamap.redaction.SelectedTranscript
 import com.hinz.ideamap.render.MapSource
 import com.hinz.ideamap.stt.AudioLinks
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +109,9 @@ internal fun RecordingTranscript(
     }
     val recording = shown.recording
     val canReview = session.transcriptionStatus == TranscriptionStatus.DONE && !session.rawTranscript.isNullOrBlank()
+    val cleanupResults by remember(app) { app.cleanup.observe() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val cleanupResult = cleanupResults.firstOrNull { it.sessionId == session.id }
+    val hasSelection = runCatching { SelectedTranscript.text(session.rawTranscript, cleanupResult) }.isSuccess
     val sameRecording = recording.id == session.id
     val cleanupRow = 1 + shown.paragraphs.size
     val sourceRow = shown.sourceRow
@@ -131,7 +136,13 @@ internal fun RecordingTranscript(
                             list.requestScrollToItem(0)
                         }) { Text("Return to original transcript") }
                     }
-                    if (canReview && sameRecording) {
+                    if (canReview && sameRecording && hasSelection) {
+                        TextButton(onClick = {
+                            advancedRequests++
+                            scope.launch { list.animateScrollToItem(cleanupRow) }
+                        }) { Text("Advanced tools") }
+                    }
+                    if (canReview && sameRecording && !hasSelection) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             TextButton(
                                 enabled = enabled,
