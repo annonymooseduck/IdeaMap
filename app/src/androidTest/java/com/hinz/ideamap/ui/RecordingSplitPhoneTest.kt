@@ -80,8 +80,9 @@ class RecordingSplitPhoneTest {
         }
 
         try {
+            val baseOpening = "Arrange three stools before the fictional rehearsal."
             val base = seed(baseId, baseName, listOf(
-                3 to "Arrange three stools before the fictional rehearsal.",
+                3 to baseOpening,
                 9 to baseQuote,
                 17 to "Leave the lantern by the window afterwards.",
             ), newest = true)
@@ -262,21 +263,29 @@ class RecordingSplitPhoneTest {
                 choosePanes(setOf("Transcript"))
                 bringIntoView("Transcript", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
                 awaitLabel("Transcript")
-                await("transcript has original content after merged-source review") {
-                    find("Return to original transcript") != null || find("Original transcript") != null
+                await("base transcript text or its return action is visible") {
+                    find(baseOpening) != null || find("Return to original transcript") != null
                 }
                 if (find("Return to original transcript") != null) click("Return to original transcript")
-                awaitLabel("Original transcript")
-                assertEquals("Return removed the merged source banner", null, find("Source recording · " + mergedName))
-                assertEquals("No pinned advanced tools button remains", null, find("Show advanced tools"))
+                await("base transcript replaces the merged recording") {
+                    find(baseOpening) != null && find("Source recording · " + mergedName) == null
+                }
+                assertEquals("No pinned advanced tools shortcut remains", null, find("Advanced tools"))
                 bringIntoView("Saved draft · available after restart")
                 awaitLabel("Saved draft · available after restart")
                 bringIntoView("Show advanced tools")
-                awaitLabel("Show advanced tools")
+                val advanced = awaitLabel("Show advanced tools")
+                find("Saved draft · available after restart")?.let { draft ->
+                    val draftBounds = Rect().also(draft::getBoundsInScreen)
+                    val advancedBounds = Rect().also(advanced::getBoundsInScreen)
+                    assertTrue("The advanced tools button is below the saved draft", advancedBounds.top >= draftBounds.bottom)
+                }
                 click("Show advanced tools")
-                awaitLabel("Hide advanced tools")
+                bringIntoView("Review repetitions", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
                 bringIntoView("Review repetitions")
                 awaitLabel("Review repetitions")
+                bringIntoView("Hide advanced tools")
+                awaitLabel("Hide advanced tools")
                 bringIntoView("Copy debug report")
                 awaitLabel("Copy debug report")
                 Log.i("IdeaMapPhoneCheck", "Advanced cleanup tools are at the bottom after the saved selection")

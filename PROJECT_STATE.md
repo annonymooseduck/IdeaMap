@@ -70,7 +70,7 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 
 ## Transcript reading space
 
-- Transcript uses inline source timestamps and automatic map selection highlighting without a dedicated source toolbar. After a selection is saved, Show advanced tools appears only below the transcript and saved draft. Debug reporting is inside it. Debug lint, the app and instrumentation APK builds, and 245 of 246 unit tests passed. Windows skipped the symbolic-link fixture. The updated layout has not yet been installed or checked on the phone.
+- Transcript uses inline source timestamps and automatic map selection highlighting without a dedicated source toolbar. After a selection is saved, Show advanced tools appears only below the transcript and saved draft. Debug reporting is inside it. Debug lint, the app and instrumentation APK builds, and 245 of 246 unit tests passed. Windows skipped the symbolic-link fixture. Build 60 from 3f787ca was installed in place on the Samsung SM-S948B with a matching signer. Database and WAL, recordings, models, settings and linked model identity matched before first launch. The fictional phone test passed automatic following to the original and merged passages with their inline timestamps, without the pinned source controls. Show advanced tools appeared below the saved draft and revealed repetition review and debug reporting. Rotation and the focused pane switch also passed. The existing recording and model fingerprints matched after fixture cleanup.
 
 ## Device testing follow-ups
 
