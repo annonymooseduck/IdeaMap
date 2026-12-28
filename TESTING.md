@@ -50,7 +50,7 @@ Select a node, read around the highlight, then use Back to source. Select an amb
 
 Test naming focus, Skip, rotation, and save failure. Scroll a long privacy preview and check that the review and approval controls remain reachable. Repeat privacy editing and explicit final confirmation from the split Map pane.
 
-The fictional RecordingSplitPhoneTest.followsBaseAndMergedSourcesIntoMainAudio case exercises the recording-detail screen, all two-pane pairings, the compact three-pane phone layout, and the shared timeline. It verifies both picker choices and preserves paused or playing intent as applicable. Run it after the in-place update checks.
+The fictional RecordingSplitPhoneTest.followsBaseAndMergedSourcesIntoMainAudio case exercises the recording-detail screen, all two-pane pairings, the compact three-pane phone layout in portrait and landscape, visible embedded map nodes in both orientations, checkbox persistence, and the shared timeline. It verifies both picker choices and preserves paused or playing intent as applicable. Run it after the in-place update checks.
 
 ```powershell
 adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.ui.RecordingSplitPhoneTest#followsBaseAndMergedSourcesIntoMainAudio' com.hinz.ideamap.test/androidx.test.runner.AndroidJUnitRunner

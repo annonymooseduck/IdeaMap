@@ -113,8 +113,8 @@ class RecordingLibraryPhoneTest {
                 click("Filter & sort")
                 click("Items · All items")
                 click("Folders only")
-                awaitLabel(seedFolder)
-                assertNull(find(one))
+                awaitLabel("Options for $seedFolder")
+                waitFor("folders-only results") { find("Options for $seedFolder") != null && find(one) == null }
                 click("Items · Folders only")
                 click("Recordings only")
                 awaitLabel(one)
@@ -146,7 +146,7 @@ class RecordingLibraryPhoneTest {
                 awaitLabel("Search this folder")
                 setText("Search this folder", two.removePrefix("A0 Fictional "))
                 awaitLabel(two)
-                assertNull(find(one))
+                waitFor("folder search results") { find(two) != null && find(one) == null }
                 click("Search all of Library")
                 awaitLabel("Search Library")
                 awaitLabel(two)
@@ -161,11 +161,11 @@ class RecordingLibraryPhoneTest {
                 click("Status · All statuses")
                 click("Map ready")
                 awaitLabel(one)
-                assertNull(find(two))
+                waitFor("map-ready results") { find(one) != null && find(two) == null }
                 click("Status · Map ready")
                 click("No map yet")
                 awaitLabel(two)
-                assertNull(find(one))
+                waitFor("no-map results") { find(two) != null && find(one) == null }
                 click("Status · No map yet")
                 click("All statuses")
                 assertAbove(one, two)
@@ -213,8 +213,11 @@ class RecordingLibraryPhoneTest {
                 Log.i("IdeaMapLibraryCheck", "Home bulk delete canceled and Library bulk delete removed exactly two fixtures")
 
                 click("Home")
+                awaitLabel("Recent recordings")
                 click("Select")
+                awaitLabel("0 selected")
                 click(one)
+                awaitLabel("1 selected")
                 click(two)
                 awaitLabel("2 selected")
                 click("Delete")

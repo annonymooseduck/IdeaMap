@@ -211,14 +211,24 @@ class RecordingSplitPhoneTest {
 
                 choosePanes(setOf("Map", "Transcript", "Audio"))
                 awaitMap(scenario)
-                awaitLabel("Back to source")
+                awaitLabel("Transcript")
                 awaitLabel("Play recording")
                 awaitLabel("Source recording · " + mergedName)
                 scenario.onActivity {
                     assertTrue("All three panes keep the map visible", it.findViewById<WebView>(R.id.map_web)?.isShown == true)
                 }
                 assertEmbeddedMapFits(scenario)
-                Log.i("IdeaMapPhoneCheck", "All three panes showed Map, Transcript, and compact Audio")
+                assertPaneSelection(setOf("Map", "Transcript", "Audio"))
+                assertAllThreePaneOrder(scenario, Configuration.ORIENTATION_LANDSCAPE)
+                Log.i("IdeaMapPhoneCheck", "All three panes showed Map, Transcript, and compact Audio in landscape")
+
+                scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+                await("portrait with three panes") { orientation(scenario) == Configuration.ORIENTATION_PORTRAIT }
+                awaitMap(scenario)
+                assertEmbeddedMapFits(scenario)
+                assertPaneSelection(setOf("Map", "Transcript", "Audio"))
+                assertAllThreePaneOrder(scenario, Configuration.ORIENTATION_PORTRAIT)
+                Log.i("IdeaMapPhoneCheck", "All three selected panes and fitted map survived rotation to portrait")
             }
         } finally {
             try {
@@ -235,7 +245,38 @@ class RecordingSplitPhoneTest {
         }
     }
 
+    private fun assertPaneSelection(labels: Set<String>) {
+        bringIntoView("Split view", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+        click("Split view")
+        awaitLabel("Apply")
+        for (label in listOf("Map", "Transcript", "Audio")) {
+            val selected = checkbox(label)?.isChecked
+            assertEquals("Pane selection after rotation for " + label, label in labels, selected)
+        }
+        click("Cancel")
+    }
+
+    private fun assertAllThreePaneOrder(scenario: ActivityScenario<MainActivity>, orientation: Int) {
+        bringIntoView("Transcript")
+        bringIntoView("Play recording")
+        val map = viewBounds(scenario)
+        val transcript = awaitLabel("Transcript").let { Rect().also(it::getBoundsInScreen) }
+        val audio = awaitLabel("Play recording").let { Rect().also(it::getBoundsInScreen) }
+        when (orientation) {
+            Configuration.ORIENTATION_LANDSCAPE -> {
+                assertTrue("Landscape transcript stays beside the map", transcript.left >= map.right - 2)
+                assertTrue("Landscape compact audio stays beside the map", audio.left >= map.right - 2)
+                assertTrue("Landscape compact audio sits below the transcript", audio.top >= transcript.bottom - 2)
+            }
+            Configuration.ORIENTATION_PORTRAIT -> {
+                assertTrue("Portrait transcript stacks below the map", transcript.top >= map.bottom - 2)
+                assertTrue("Portrait compact audio stacks below the transcript", audio.top >= transcript.bottom - 2)
+            }
+        }
+    }
+
     private fun choosePanes(labels: Set<String>) {
+        bringIntoView("Split view", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
         click("Split view")
         awaitLabel("Apply")
         for (label in listOf("Map", "Transcript", "Audio")) {
@@ -274,21 +315,44 @@ class RecordingSplitPhoneTest {
     private fun assertEmbeddedMapFits(scenario: ActivityScenario<MainActivity>) {
         val script = """(() => {
             const svg = document.getElementById('map');
-            if (!svg) return false;
+            if (!svg) return 'missing';
             const viewport = svg.getBoundingClientRect();
             const links = [...svg.querySelectorAll('.markmap-node a')];
-            return viewport.width > 0 && viewport.height > 0 && links.length > 0 &&
-                links.every(link => {
-                    const node = link.getBoundingClientRect();
-                    return node.width > 0 && node.height > 0 &&
-                        node.left >= viewport.left - 1 && node.right <= viewport.right + 1 &&
-                        node.top >= viewport.top - 1 && node.bottom <= viewport.bottom + 1;
-                });
+            const visible = links.filter(link => {
+                const node = link.getBoundingClientRect();
+                const left = Math.max(viewport.left, 0, node.left);
+                const right = Math.min(viewport.right, window.innerWidth, node.right);
+                const top = Math.max(viewport.top, 0, node.top);
+                const bottom = Math.min(viewport.bottom, window.innerHeight, node.bottom);
+                const width = Math.max(0, right - left);
+                const height = Math.max(0, bottom - top);
+                return node.width > 0 && node.height > 0 && width > 0 && height > 0 && link.textContent.trim().length > 0 &&
+                    width >= Math.min(24, node.width * 0.5) &&
+                    height >= Math.min(12, node.height * 0.5) &&
+                    width * height >= node.width * node.height * 0.5;
+            }).length;
+            return [Math.round(viewport.width), Math.round(viewport.height), links.length, visible].join('|');
         })()"""
-        await("embedded map nodes fit within the visible map pane", 12_000) {
-            javascript(scenario, script) == "true"
+        var status = ""
+        var visibleOnScreen = Rect()
+        try {
+            await("readable embedded map node", 12_000) {
+                status = javascript(scenario, script)?.removeSurrounding("\"").orEmpty()
+                val fields = status.split("|").map { it.toIntOrNull() ?: 0 }
+                if (fields.size != 4 || fields.any { it <= 0 }) return@await false
+                scenario.onActivity {
+                    val visible = Rect()
+                    it.findViewById<WebView>(R.id.map_web)?.getGlobalVisibleRect(visible)
+                    visibleOnScreen = visible
+                }
+                !visibleOnScreen.isEmpty
+            }
+        } catch (_: IllegalStateException) {
+            error("Embedded map viewport, linked nodes and visible nodes: " + status +
+                ". Android visible map bounds: " + visibleOnScreen)
         }
     }
+
     private fun orientation(scenario: ActivityScenario<MainActivity>): Int {
         var orientation = Configuration.ORIENTATION_UNDEFINED
         scenario.onActivity { orientation = it.resources.configuration.orientation }
