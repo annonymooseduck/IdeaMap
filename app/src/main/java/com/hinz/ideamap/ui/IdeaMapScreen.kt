@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -203,9 +204,16 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                 Text(if (pendingDeletes.size == 1) "Delete recording?" else "Delete " + pendingDeletes.size + " recordings?")
             },
             text = {
+                val scrollState = rememberScrollState()
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("The selected recordings and their audio will be permanently deleted from this phone. Other maps keep any merged content, but its original audio will be unavailable.")
-                    Column(Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState())) {
+                    if (scrollState.canScrollForward || scrollState.canScrollBackward) {
+                        Text("Scroll to review recordings", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(scrollState),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("This permanently deletes these recordings and their audio. Merged maps keep their content. Links to deleted audio stop working.")
                         pendingDeletes.forEach { session ->
                             Text(listOfNotNull(session.name, date(session.createdAt), duration(session.durationMs)).joinToString(" · "))
                         }
@@ -264,15 +272,12 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                 item {
                     Spacer(Modifier.height(12.dp))
                     if (selected == null) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("IdeaMap", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (sessions.any { it.durationMs > 0 && it.status != RecordingStatus.RECORDING }) {
-                                TextButton(enabled = initialized && !deleting, onClick = { clearRecentSelection(); showBatch = true }) { Text("Batch maps") }
-                            }
-                            IconButton(enabled = initialized && !deleting, onClick = { clearRecentSelection(); showSettings = true }) {
-                                Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
-                            }
-                        }
+                        HomeHeader(
+                            hasBatchMaps = sessions.any { it.durationMs > 0 && it.status != RecordingStatus.RECORDING },
+                            enabled = initialized && !deleting,
+                            onBatchMaps = { clearRecentSelection(); showBatch = true },
+                            onSettings = { clearRecentSelection(); showSettings = true },
+                        )
                     } else {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             TextButton(onClick = { closeRecording() }, enabled = !deleting, modifier = Modifier.weight(1f, fill = false)) {
@@ -450,6 +455,26 @@ private fun CaptureControl(capture: CaptureState, enabled: Boolean, transcriptio
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HomeHeader(hasBatchMaps: Boolean, enabled: Boolean, onBatchMaps: () -> Unit, onSettings: () -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("IdeaMap", style = MaterialTheme.typography.headlineLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (hasBatchMaps) {
+                TextButton(enabled = enabled, onClick = onBatchMaps) { Text("Batch maps") }
+            }
+            IconButton(enabled = enabled, onClick = onSettings) {
+                Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
+            }
+        }
+    }
+}
+
 internal fun recordingTitle(session: Session) = session.name ?: "Recording · " + date(session.createdAt)
 
 @Composable
@@ -461,6 +486,7 @@ internal fun RecordingRow(
     checked: Boolean? = null,
     contextLabel: String? = null,
 ) {
+    val largeText = LocalDensity.current.fontScale >= 1.3f
     val status = when {
         session.errorMessage != null || session.status == RecordingStatus.INTERRUPTED -> "Recording interrupted"
         session.status == RecordingStatus.RECORDING -> "Recording"
@@ -481,8 +507,8 @@ internal fun RecordingRow(
             Text(
                 recordingTitle(session),
                 style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = if (largeText) Int.MAX_VALUE else 2,
+                overflow = if (largeText) TextOverflow.Clip else TextOverflow.Ellipsis,
             )
             if (contextLabel != null) Text(contextLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (status != null) Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -54,7 +54,7 @@ existing per-recording approval, offline queue and retry workflow.
 
 ## Home and Recording Library
 
-**Status:** Implemented and merged into local main. The focused phone acceptance test passed with fictional recordings. Large display text still needs a separate check.
+**Status:** Implemented and merged into local main. The focused phone acceptance test passed with fictional recordings. The Home and Library layout passed a separate Samsung check at 200% and a regression run at 108% on the large-text fix branch.
 
 - **Home.** Keep Record and the five newest recordings, regardless of folder. Put Home and Library in the bottom navigation and keep a small Select action beside Recent recordings.
 - **Library.** Open to one list with folders alongside unfiled recordings. Give folders a folder icon and put them first by default. Tap a folder to open it and use Back to return to the Library. Search from the Library root matches both folder and recording names across the Library. A recording result shows its folder name when filed. Searching inside a folder starts with that folder, with an option to search the whole Library.

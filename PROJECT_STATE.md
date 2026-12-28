@@ -2,7 +2,10 @@
 
 ## Start here
 
-- Branch the next feature from main. The transcript-following app code is at af8d958 and the two passing phone regressions are recorded at 755f50a. The Samsung is running that tested app as build 60. Use the phone for installs or device checks when the owner requests them.
+- The large-text fix is on fix/max-text-layout. Build 60 on the Samsung shows the full Home title, keeps Record visible, wraps long Library queries and names, and adds a scroll hint to overflowing bulk-delete confirmations. The fictional Home and Library tests passed at 200% and 108%. The original 108% setting was restored.
+- Both debug APKs built. Lint and 16 KiB APK alignment passed. The unit suite passed 249 of 250 tests, with the Windows symbolic-link fixture skipped. The in-place update used the installed signer. Database and WAL, recordings, managed models, model settings, and the linked GGUF identity matched before first launch. After fixture cleanup, recording and model fingerprints and the linked GGUF identity still matched.
+
+- Branch the next feature from main. The transcript-following app code is at af8d958 and the two passing phone regressions are recorded at 755f50a. Use the phone for installs or device checks when the owner requests them.
 - The transcript scrolls to and highlights the current verified passage during playback. A manual swipe suspends automatic movement while the highlight continues to track the audio. Resume following audio jumps to the active passage. Timing is local and falls back from verified short sections to verified regular sections. Sentence-level alignment remains a separate feature idea.
 - Both debug APKs built, lint passed, and 249 of 250 unit tests passed. Windows skipped the symbolic-link fixture. The dedicated phone fixture confirmed playback following, a real swipe across a passage change, and resume. The separate split-view test confirmed rotation, merged-source seeking, and map and transcript tools. Build 60 was installed in place with a matching signer. The database, recordings and models matched before first launch, and the recordings and models still matched after fictional fixture cleanup.
 

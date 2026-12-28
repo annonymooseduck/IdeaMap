@@ -6,14 +6,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -102,6 +105,7 @@ internal fun RecordingLibraryScreen(
     val loaded = sessions != null && folders != null && members != null && drafts != null
     val canEdit = loaded && actionsEnabled && !saving && !deleting
     val root = folderId == null
+    val largeText = LocalDensity.current.fontScale >= 1.3f
     val results = remember(sessions, folders, members, folderId, search, itemType, status, sort, ready) {
         libraryResults(sessions.orEmpty(), folders.orEmpty(), membership, folderId, search, itemType, status, sort, ready, ::recordingTitle)
     }
@@ -269,7 +273,11 @@ internal fun RecordingLibraryScreen(
                     value = search,
                     onValueChange = { search = it; clearSelection() },
                     label = { Text(if (root) "Search Library" else "Search this folder") },
-                    singleLine = true, enabled = !deleting && !saving, modifier = Modifier.fillMaxWidth(),
+                    singleLine = !largeText,
+                    maxLines = 3,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    enabled = !deleting && !saving,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 if (!root && search.isNotBlank()) {
                     TextButton(enabled = !deleting && !saving, onClick = {
@@ -313,7 +321,12 @@ internal fun RecordingLibraryScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(painterResource(R.drawable.ic_recording_folder), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text(folder.name, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            folder.name,
+                            modifier = Modifier.weight(1f),
+                            maxLines = if (largeText) Int.MAX_VALUE else 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     Box {
                         IconButton(enabled = canEdit && !selecting, onClick = { folderMenu = folder.id }) {

@@ -4,6 +4,8 @@ Selected changes and verification notes, newest first.
 
 ## Unreleased
 
+- Home keeps the full IdeaMap title when header actions wrap. At larger text sizes, Library queries, folder names and recording titles can wrap. Bulk delete shows a scroll hint when its confirmation content exceeds the available space.
+
 - Transcript follows recorded audio. It scrolls to and highlights the timed passage during playback and after seeking. Scrolling manually pauses the movement, and Resume following audio returns to the playing passage.
 
 - Transcript gives the text more vertical space. Map selection still scrolls to and highlights the source, with the time beside the passage. Advanced tools opens from the bottom of the transcript.
