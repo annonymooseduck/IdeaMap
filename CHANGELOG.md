@@ -4,6 +4,8 @@ Selected changes and verification notes, newest first.
 
 ## Unreleased
 
+- Transcript gives the text more vertical space. Map selection still scrolls to and highlights the source, with the time beside the passage. Advanced tools opens from the bottom of the transcript.
+
 - Switching away from Map releases the embedded viewer's focus before applying the pane layout. In a split, Map type and Full-width map share a row, and selected-node notes scroll separately. The map fits the smaller canvas automatically. The redundant Suggested control has been removed from the viewer.
 - After the transcript has a saved selection, repetition review and local cleanup move under Advanced tools. The saved draft and Continue to map stay available.
 

@@ -102,7 +102,7 @@ import android.os.PersistableBundle
         }
 
         result?.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-        TextButton(onClick={advanced=!advanced}){Text(if(advanced)"Hide advanced tools" else "Advanced tools & debug report")}
+        TextButton(onClick={advanced=!advanced}){Text(if(advanced)"Hide advanced tools" else "Show advanced tools")}
         if(advanced) {
         OutlinedButton(enabled=!reviewSave.saving,onClick={
             scope.launch { try{

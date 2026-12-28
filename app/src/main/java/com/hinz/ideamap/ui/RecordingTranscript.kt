@@ -113,6 +113,7 @@ internal fun RecordingTranscript(
     val cleanupResult = cleanupResults.firstOrNull { it.sessionId == session.id }
     val hasSelection = runCatching { SelectedTranscript.text(session.rawTranscript, cleanupResult) }.isSuccess
     val sameRecording = recording.id == session.id
+    val showReviewShortcuts = canReview && sameRecording && !hasSelection
     val cleanupRow = 1 + shown.paragraphs.size
     val sourceRow = shown.sourceRow
     val accent = MaterialTheme.colorScheme.primary
@@ -120,7 +121,7 @@ internal fun RecordingTranscript(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (canReview || sourceRow != null || noPassage || !sameRecording) {
+        if (showReviewShortcuts || noPassage || !sameRecording) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                     if (!sameRecording) {
@@ -136,13 +137,7 @@ internal fun RecordingTranscript(
                             list.requestScrollToItem(0)
                         }) { Text("Return to original transcript") }
                     }
-                    if (canReview && sameRecording && hasSelection) {
-                        TextButton(onClick = {
-                            advancedRequests++
-                            scope.launch { list.animateScrollToItem(cleanupRow) }
-                        }) { Text("Advanced tools") }
-                    }
-                    if (canReview && sameRecording && !hasSelection) {
+                    if (showReviewShortcuts) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             TextButton(
                                 enabled = enabled,
@@ -159,19 +154,7 @@ internal fun RecordingTranscript(
                             ) { Text("Clean up") }
                         }
                     }
-                    if (sourceRow != null) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                shown.sourceTime?.let { "Source at " + duration(it) } ?: "Source passage",
-                                modifier = Modifier.weight(1f).padding(start = 8.dp),
-                                color = muted,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                            TextButton(onClick = { scope.launch { list.animateScrollToItem(sourceRow) } }) {
-                                Text("Back to source")
-                            }
-                        }
-                    } else if (noPassage) {
+                    if (noPassage) {
                         Text(
                             "No verified source passage for this node.",
                             Modifier.padding(8.dp),
@@ -252,7 +235,7 @@ internal fun RecordingTranscript(
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val sourceTimestamp = shown.sourceTime.takeIf { marked && shown.sourceRow == index + 1 }
+                            val sourceTimestamp = shown.sourceTime.takeIf { marked && sourceRow == index + 1 }
                             val timestamp = sourceTimestamp ?: paragraph.startMs
                             Text(
                                 timestamp?.let(::duration).orEmpty(),

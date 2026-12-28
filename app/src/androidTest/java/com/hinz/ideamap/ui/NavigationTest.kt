@@ -117,7 +117,7 @@ class NavigationTest {
                 click("Audio");waitFor("Play recording");screenshot("audio")
                 click("Transcript");scrollTo("Saved draft · available after restart")
                 scenario.recreate();scrollTo("Saved draft · available after restart")
-                scrollTo("Advanced tools & debug report");click("Advanced tools & debug report")
+                scrollTo("Show advanced tools");click("Show advanced tools")
                 scrollTo("Copy debug report");waitFor("Copy debug report")
                 assertEquals("DONE",app.cleanup.get(id)?.status)
                 assertNull(app.redactions.dao.get(id)) // Navigation must not scan, approve or send.

@@ -114,9 +114,8 @@ class RecordingSplitPhoneTest {
                 awaitMap(scenario)
                 assertEmbeddedMapFits(scenario)
                 selectNode(scenario, "Cedar box")
-                awaitLabel("Source at 00:03")
-                awaitLabel(baseQuote)
-                awaitLabel("Back to source")
+                assertTranscriptFollow(scenario, "00:03", baseQuote)
+                assertEquals("No pinned source banner remains", null, find("Back to source"))
                 assertCompactMapAndScroll(scenario)
                 Log.i("IdeaMapPhoneCheck", "Checkbox split showed a fitted embedded map and independently scrollable note in portrait")
 
@@ -138,8 +137,7 @@ class RecordingSplitPhoneTest {
                         portraitBounds.height() != mapAfterRotation.height(),
                 )
                 selectNode(scenario, "Cedar box")
-                bringIntoView("Back to source")
-                val transcriptBounds = awaitLabel("Back to source").let { Rect().also(it::getBoundsInScreen) }
+                val transcriptBounds = awaitLabel("Transcript").let { Rect().also(it::getBoundsInScreen) }
                 val mapBounds = viewBounds(scenario)
                 assertTrue("The landscape panes should be side by side", transcriptBounds.left >= mapBounds.right - 2)
                 Log.i("IdeaMapPhoneCheck", "Checkbox split showed the embedded map fitted and side by side in landscape")
@@ -165,11 +163,9 @@ class RecordingSplitPhoneTest {
                 click("Restore split arrangement")
                 awaitMap(scenario)
                 selectNode(scenario, "Brass bell")
-                bringIntoView("Back to source")
                 awaitLabel("Source recording · " + mergedName)
-                awaitLabel("Source at 00:08")
-                awaitLabel(mergedQuote)
-                awaitLabel("Back to source")
+                assertTranscriptFollow(scenario, "00:08", mergedQuote)
+                assertEquals("No pinned merged-source banner remains", null, find("Back to source"))
                 showInAudio(scenario, "Brass bell")
                 awaitLabel("Source recording · " + mergedName)
                 click("Original")
@@ -265,20 +261,25 @@ class RecordingSplitPhoneTest {
 
                 choosePanes(setOf("Transcript"))
                 bringIntoView("Transcript", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-                await("transcript controls after leaving the split") {
-                    find("Advanced tools") != null || find("Return to original transcript") != null
+                awaitLabel("Transcript")
+                await("transcript has original content after merged-source review") {
+                    find("Return to original transcript") != null || find("Original transcript") != null
                 }
                 if (find("Return to original transcript") != null) click("Return to original transcript")
-                bringIntoView("Advanced tools", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-                awaitLabel("Advanced tools")
-                assertEquals(null, find("Review repetitions"))
-                assertEquals(null, find("Clean up"))
-                click("Advanced tools")
+                awaitLabel("Original transcript")
+                assertEquals("Return removed the merged source banner", null, find("Source recording · " + mergedName))
+                assertEquals("No pinned advanced tools button remains", null, find("Show advanced tools"))
+                bringIntoView("Saved draft · available after restart")
+                awaitLabel("Saved draft · available after restart")
+                bringIntoView("Show advanced tools")
+                awaitLabel("Show advanced tools")
+                click("Show advanced tools")
+                awaitLabel("Hide advanced tools")
                 bringIntoView("Review repetitions")
                 awaitLabel("Review repetitions")
-                bringIntoView("Hide advanced tools")
-                awaitLabel("Hide advanced tools")
-                Log.i("IdeaMapPhoneCheck", "Completed cleanup controls were accessible through Advanced tools")
+                bringIntoView("Copy debug report")
+                awaitLabel("Copy debug report")
+                Log.i("IdeaMapPhoneCheck", "Advanced cleanup tools are at the bottom after the saved selection")
 
                 choosePanes(setOf("Map", "Transcript"))
                 awaitMap(scenario)
@@ -308,6 +309,44 @@ class RecordingSplitPhoneTest {
                 }
             }
         }
+    }
+
+    private fun assertTranscriptFollow(
+        scenario: ActivityScenario<MainActivity>,
+        timestamp: String,
+        quote: String,
+    ) {
+        val title = awaitLabel("Transcript").let { Rect().also(it::getBoundsInScreen) }
+        val portrait = orientation(scenario) == Configuration.ORIENTATION_PORTRAIT
+        fun isInTranscript(bounds: Rect) = if (portrait) bounds.top >= title.bottom - 2 else bounds.left >= title.left
+        val time = awaitTranscriptText(timestamp, ::isInTranscript)
+        val passage = awaitTranscriptText(quote, ::isInTranscript)
+        assertTrue("Inline source timestamp is visible under Transcript", time.top >= title.bottom - 2)
+        assertTrue("The selected source passage is visible under Transcript", passage.top >= title.bottom - 2)
+    }
+
+    private fun awaitTranscriptText(label: String, inTranscript: (Rect) -> Boolean): Rect {
+        var bounds = Rect()
+        await("visible transcript text " + label) {
+            bounds = matchingTextBounds(label).firstOrNull(inTranscript) ?: return@await false
+            true
+        }
+        return bounds
+    }
+
+    private fun matchingTextBounds(label: String): List<Rect> {
+        val automation = instrumentation.uiAutomation
+        if (Build.VERSION.SDK_INT >= 33) automation.clearCache()
+        val matches = mutableListOf<Rect>()
+        fun visit(node: AccessibilityNodeInfo?) {
+            if (node == null) return
+            if (node.isVisibleToUser && node.text?.toString() == label) {
+                matches += Rect().also(node::getBoundsInScreen)
+            }
+            for (index in 0 until node.childCount) visit(node.getChild(index))
+        }
+        visit(automation.rootInActiveWindow)
+        return matches
     }
 
     private fun assertPaneSelection(labels: Set<String>) {
@@ -350,7 +389,7 @@ class RecordingSplitPhoneTest {
             const visible = element => element.getClientRects().length > 0;
             const controls = [...document.querySelectorAll('nav > *')].filter(visible).map(element => element.id);
             const detail = document.getElementById('detail');
-            if (controls.join(',') !== 'layout,full-width' || document.getElementById('suggested') ||
+            if (controls.join(',') !== 'layout,full-width' || document.getElementById('layout').getAttribute('aria-label') !== 'Map type' || document.getElementById('suggested') ||
                 !visible(detail) || detail.scrollHeight <= detail.clientHeight ||
                 document.getElementById('map').getBoundingClientRect().height <= 0) return '';
             const {left, top, right, bottom} = detail.getBoundingClientRect();
