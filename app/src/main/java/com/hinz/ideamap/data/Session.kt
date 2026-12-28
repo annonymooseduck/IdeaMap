@@ -55,6 +55,6 @@ interface SessionDao {
     @Query("UPDATE sessions SET transcriptionStatus = 'INTERRUPTED', transcriptionError = 'Transcription was interrupted. Resume to continue from the saved section.' WHERE transcriptionStatus = 'RUNNING'")
     suspend fun recoverTranscriptions(): Int
 }
-@Database(entities = [Session::class, SyntheticTest::class, com.hinz.ideamap.cleanup.CleanupResult::class, com.hinz.ideamap.redaction.RedactionDraft::class, com.hinz.ideamap.merge.MapMergeRevision::class], version = 10, exportSchema = true)
+@Database(entities = [Session::class, SyntheticTest::class, com.hinz.ideamap.cleanup.CleanupResult::class, com.hinz.ideamap.redaction.RedactionDraft::class, com.hinz.ideamap.merge.MapMergeRevision::class, RecordingFolder::class, RecordingFolderMembership::class], version = 11, exportSchema = true)
 @TypeConverters(Converters::class)
-abstract class IdeaMapDatabase : RoomDatabase() { abstract fun merges(): com.hinz.ideamap.merge.MapMergeDao; abstract fun redactions(): com.hinz.ideamap.redaction.RedactionDao; abstract fun cleanup(): com.hinz.ideamap.cleanup.CleanupDao; abstract fun sessions(): SessionDao; abstract fun syntheticTests(): SyntheticTestDao }
+abstract class IdeaMapDatabase : RoomDatabase() { abstract fun merges(): com.hinz.ideamap.merge.MapMergeDao; abstract fun redactions(): com.hinz.ideamap.redaction.RedactionDao; abstract fun cleanup(): com.hinz.ideamap.cleanup.CleanupDao; abstract fun sessions(): SessionDao; abstract fun folders(): RecordingFolderDao; abstract fun syntheticTests(): SyntheticTestDao }

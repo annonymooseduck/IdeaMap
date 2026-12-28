@@ -74,3 +74,18 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_map_merges_sessionId_baseRevision_sourceId ON map_merges (sessionId, baseRevision, sourceId)")
     }
 }
+
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS recording_folders (id TEXT NOT NULL, name TEXT NOT NULL, nameKey TEXT NOT NULL, PRIMARY KEY(id))")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_recording_folders_nameKey ON recording_folders (nameKey)")
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS recording_folder_memberships (
+                sessionId TEXT NOT NULL, folderId TEXT NOT NULL, PRIMARY KEY(sessionId),
+                FOREIGN KEY(sessionId) REFERENCES sessions(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(folderId) REFERENCES recording_folders(id) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_recording_folder_memberships_folderId ON recording_folder_memberships (folderId)")
+    }
+}

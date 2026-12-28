@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,9 +65,17 @@ fun IdeaMapScreen(app: IdeaMapApp) {
     val tabStates = rememberSaveableStateHolder()
     var showModels by rememberSaveable { mutableStateOf(false) }
     val capture by recorder.state.collectAsStateWithLifecycle()
-    val sessions by app.repository.sessions.collectAsStateWithLifecycle(initialValue = emptyList())
+    val loadedSessions by app.repository.sessions.collectAsStateWithLifecycle(initialValue = null)
+    val sessions = loadedSessions.orEmpty()
     var showGemini by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showLibrary by rememberSaveable { mutableStateOf(false) }
+    var selectingRecent by rememberSaveable { mutableStateOf(false) }
+    var selectedRecent by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    fun clearRecentSelection() {
+        selectingRecent = false
+        selectedRecent = arrayListOf()
+    }
     var showBatch by rememberSaveable { mutableStateOf(false) }
     var batchDetailTab by rememberSaveable { mutableStateOf<Int?>(null) }
 
@@ -76,8 +87,24 @@ fun IdeaMapScreen(app: IdeaMapApp) {
         }
     }
     val scope = rememberCoroutineScope()
-    var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleting by remember { mutableStateOf(false) }
+    var pendingDeleteIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val deletion by app.recordingDeletion.state.collectAsStateWithLifecycle()
+    val deleting = deletion.busy
+    var deletionMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var failedDeletionIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    LaunchedEffect(deletion.result, loadedSessions != null) {
+        if (loadedSessions == null) return@LaunchedEffect
+        val result = deletion.result ?: return@LaunchedEffect
+        if (selectedId?.let { it in result.removed } == true) closeRecording()
+        selectedRecent = ArrayList(selectedRecent.filterNot { it in result.removed })
+        if (result.failures.isEmpty()) clearRecentSelection()
+        failedDeletionIds = ArrayList(result.failures.keys)
+        val titles = sessions.associate { it.id to recordingTitle(it) }
+        deletionMessage = result.failures.entries.takeIf { it.isNotEmpty() }?.joinToString(
+            separator = "\n", prefix = "Could not delete:\n",
+        ) { (id, reason) -> (titles[id] ?: "Recording") + " · " + reason }
+        app.recordingDeletion.acknowledge(result)
+    }
     var renameId by rememberSaveable { mutableStateOf<String?>(null) }
     var namingNew by rememberSaveable { mutableStateOf(false) }
     val nameFocus = remember { FocusRequester() }
@@ -112,9 +139,17 @@ fun IdeaMapScreen(app: IdeaMapApp) {
     var recordingMenuOpen by remember(selectedId) { mutableStateOf(false) }
     val listState = rememberLazyListState()
     LaunchedEffect(selectedId) { listState.scrollToItem(0) }
-    val pendingDelete = sessions.firstOrNull { it.id == pendingDeleteId }
+    val pendingDeletes = sessions.filter { it.id in pendingDeleteIds }
+    val recent = sessions.filter { it.status != RecordingStatus.RECORDING }.take(5)
+    LaunchedEffect(recent, deleting, loadedSessions != null) {
+        val shown = recent.mapTo(mutableSetOf()) { it.id }
+        if (!deleting && loadedSessions != null) {
+            val retained = selectedRecent.filter { it in shown }
+            if (retained.size != selectedRecent.size) selectedRecent = ArrayList(retained)
+        }
+    }
     val canShowNamingPrompt = !showModels && !showGemini && !showSettings && !showBatch &&
-        renameId == null && pendingDeleteId == null && !deleting
+        renameId == null && pendingDeleteIds.isEmpty() && !deleting
     val savedSessionId = capture.savedSessionId
     LaunchedEffect(savedSessionId, canShowNamingPrompt) {
         if (savedSessionId != null && canShowNamingPrompt && CaptureBus.acknowledgeSavedSession(savedSessionId)) {
@@ -125,6 +160,8 @@ fun IdeaMapScreen(app: IdeaMapApp) {
         }
     }
     BackHandler(selectedId != null && !deleting) { closeRecording() }
+    BackHandler(selectingRecent && selectedId == null && !showLibrary && !showBatch &&
+        !showSettings && !showModels && !showGemini && !deleting) { clearRecentSelection() }
     MaterialTheme(colorScheme = midnightAndIce) {
         if (showModels) { LocalModelsScreen(app, onBack = { showModels = false }); return@MaterialTheme }
         if (showGemini) { GeminiTestScreen(app, onBack = { showGemini = false }); return@MaterialTheme }
@@ -160,29 +197,59 @@ fun IdeaMapScreen(app: IdeaMapApp) {
             }) { Text(if (renaming) "Saving…" else "Save name") } },
             dismissButton = { TextButton(enabled = !renaming, onClick = { renameId = null }) { Text(if (namingNew) "Skip" else "Cancel") } },
         )
-        if (pendingDelete != null) AlertDialog(
-            onDismissRequest = { pendingDeleteId = null },
-            title = { Text("Delete recording?") },
-            text = { Text("Permanently delete the recording from ${date(pendingDelete.createdAt)} (${duration(pendingDelete.durationMs)}) and its audio from this phone? This cannot be undone.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingDeleteId = null
-                    deleting = true
-                    scope.launch {
-                        try {
-                            app.repository.delete(pendingDelete.id)
-                            app.clearMapViews(pendingDelete.id)
-                            if (selectedId == pendingDelete.id) closeRecording()
-                            message = null
-                        } catch (e: CancellationException) { throw e }
-                        catch (e: Exception) { message = e.message ?: "Could not delete this recording. Try again." }
-                        finally { deleting = false }
-                    }
-                }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Delete") }
+        if (pendingDeletes.isNotEmpty()) AlertDialog(
+            onDismissRequest = { pendingDeleteIds = arrayListOf() },
+            title = {
+                Text(if (pendingDeletes.size == 1) "Delete recording?" else "Delete " + pendingDeletes.size + " recordings?")
             },
-            dismissButton = { TextButton(onClick = { pendingDeleteId = null }) { Text("Cancel") } },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("The selected recordings and their audio will be permanently deleted from this phone. Other maps keep any merged content, but its original audio will be unavailable.")
+                    Column(Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState())) {
+                        pendingDeletes.forEach { session ->
+                            Text(listOfNotNull(session.name, date(session.createdAt), duration(session.durationMs)).joinToString(" · "))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy && !deleting,
+                    onClick = {
+                        if (app.recordingDeletion.start(pendingDeletes.map { it.id })) {
+                            pendingDeleteIds = arrayListOf()
+                            deletionMessage = null
+                            failedDeletionIds = arrayListOf()
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDeleteIds = arrayListOf() }) { Text("Cancel") } },
         )
-        Scaffold { padding ->
+        if (showLibrary && selectedId == null) {
+            tabStates.SaveableStateProvider("recording-library") {
+                RecordingLibraryScreen(
+                    app = app,
+                    sessions = loadedSessions,
+                    actionsEnabled = initialized && !busy,
+                    deleting = deleting,
+                    onBack = { showLibrary = false },
+                    onOpen = { selectedId = it.id },
+                    onDelete = { pendingDeleteIds = ArrayList(it) },
+                    failedDeletionIds = failedDeletionIds.toSet(),
+                    deleteMessage = deletionMessage,
+                )
+            }
+            return@MaterialTheme
+        }
+        Scaffold(bottomBar = {
+            if (selectedId == null && selectingRecent) SelectionActions(
+                selectedCount = selectedRecent.size,
+                enabled = initialized && !busy && !deleting,
+                onDelete = { pendingDeleteIds = ArrayList(selectedRecent) },
+            )
+        }) { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(if (selected == null) 0.dp else 16.dp), state = listState) {
                 item {
                     Spacer(Modifier.height(12.dp))
@@ -190,16 +257,16 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("IdeaMap", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (sessions.any { it.durationMs > 0 && it.status != RecordingStatus.RECORDING }) {
-                                TextButton(enabled = initialized && !deleting, onClick = { showBatch = true }) { Text("Batch maps") }
+                                TextButton(enabled = initialized && !deleting, onClick = { clearRecentSelection(); showBatch = true }) { Text("Batch maps") }
                             }
-                            IconButton(enabled = initialized && !deleting, onClick = { showSettings = true }) {
+                            IconButton(enabled = initialized && !deleting, onClick = { clearRecentSelection(); showSettings = true }) {
                                 Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
                             }
                         }
                     } else {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             TextButton(onClick = { closeRecording() }, enabled = !deleting, modifier = Modifier.weight(1f, fill = false)) {
-                                Text(if (batchDetailTab != null) "← Batch maps" else "← All recordings")
+                                Text(when { batchDetailTab != null -> "← Batch maps"; showLibrary -> "← Library"; else -> "← All recordings" })
                             }
                             Box {
                                 IconButton(onClick = { recordingMenuOpen = true }, enabled = initialized && !deleting) {
@@ -214,14 +281,14 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                                     DropdownMenuItem(
                                         text = { Text("Delete recording", color = if (busy) Color.Unspecified else MaterialTheme.colorScheme.error) },
                                         enabled = !busy && selected.status != RecordingStatus.RECORDING,
-                                        onClick = { recordingMenuOpen = false; pendingDeleteId = selected.id },
+                                        onClick = { recordingMenuOpen = false; pendingDeleteIds = arrayListOf(selected.id) },
                                     )
                                 }
                             }
                         }
                     }
                 }
-                val error = initializationError ?: message ?: cleanup.message?.takeIf { !cleanup.busy } ?: transcription.error ?: capture.error
+                val error = initializationError ?: message ?: deletionMessage ?: cleanup.message?.takeIf { !cleanup.busy } ?: transcription.error ?: capture.error
                 if (error != null) item {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                         Column(Modifier.padding(16.dp)) {
@@ -273,7 +340,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                             sessions = sessions,
                             tab = detailTab,
                             onTab = { detailTab = it },
-                            enabled = initialized && !busy && !deleting && pendingDeleteId != selected.id,
+                            enabled = initialized && !busy && !deleting && selected.id !in pendingDeleteIds,
                             onTranscribe = { message = null; transcriber.start(selected.id) },
                             onImproveAudio = { transcriber.start(selected.id, linksOnly = true) },
                             onModels = { showModels = true },
@@ -287,6 +354,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                             transcriptionBusy = transcription.busy,
                             onCapture = {
                                 message = null
+                                clearRecentSelection()
                                 if (recordingBusy) recorder.stop()
                                 else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) recorder.start()
                                 else permission.launch(Manifest.permission.RECORD_AUDIO)
@@ -294,13 +362,36 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                         )
                     }
                     item {
-                        Text("Recordings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Recent recordings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                            if (selectingRecent || recent.any { it.deletableFromLibrary() }) {
+                                TextButton(enabled = !deleting && (selectingRecent || initialized && !busy), onClick = {
+                                    if (selectingRecent) clearRecentSelection() else selectingRecent = true
+                                }) { Text(if (selectingRecent) "Done" else "Select") }
+                            }
+                        }
+                        if (!selectingRecent) OutlinedButton(
+                            enabled = initialized && !deleting,
+                            onClick = { showLibrary = true },
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        ) { Text("Library") }
                     }
-                    if (sessions.isEmpty()) item {
+                    if (recent.isEmpty()) item {
                         Text("Your recordings will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    items(sessions, key = { it.id }) { session ->
-                        RecordingRow(session, capture.elapsedMs, enabled = !deleting, onOpen = { selectedId = session.id })
+                    items(recent, key = { it.id }) { session ->
+                        RecordingRow(
+                            session, capture.elapsedMs,
+                            enabled = !deleting && (!selectingRecent || !busy && session.deletableFromLibrary()),
+                            checked = if (selectingRecent) session.id in selectedRecent else null,
+                            contextLabel = if (session.id in failedDeletionIds) "Deletion needs attention" else null,
+                            onOpen = {
+                                if (selectingRecent) {
+                                    val id = session.id
+                                    selectedRecent = ArrayList(if (id in selectedRecent) selectedRecent - id else selectedRecent + id)
+                                } else selectedId = session.id
+                            },
+                        )
                     }
                 }
                 item { Spacer(Modifier.height(24.dp)) }
@@ -354,8 +445,17 @@ private fun CaptureControl(capture: CaptureState, enabled: Boolean, transcriptio
     }
 }
 
+internal fun recordingTitle(session: Session) = session.name ?: "Recording · " + date(session.createdAt)
+
 @Composable
-private fun RecordingRow(session: Session, elapsedMs: Long, enabled: Boolean, onOpen: () -> Unit) {
+internal fun RecordingRow(
+    session: Session,
+    elapsedMs: Long,
+    enabled: Boolean,
+    onOpen: () -> Unit,
+    checked: Boolean? = null,
+    contextLabel: String? = null,
+) {
     val status = when {
         session.errorMessage != null || session.status == RecordingStatus.INTERRUPTED -> "Recording interrupted"
         session.status == RecordingStatus.RECORDING -> "Recording"
@@ -364,19 +464,22 @@ private fun RecordingRow(session: Session, elapsedMs: Long, enabled: Boolean, on
         session.transcriptionStatus == TranscriptionStatus.FAILED -> "Transcription failed"
         else -> null
     }
+    val interactive = if (checked == null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onOpen)
+        else Modifier.toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = { onOpen() })
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onOpen)
-            .heightIn(min = 56.dp).padding(vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().then(interactive).heightIn(min = 56.dp).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (checked != null) Checkbox(checked, onCheckedChange = null, enabled = enabled)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                session.name ?: "Recording · ${date(session.createdAt)}",
+                recordingTitle(session),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (contextLabel != null) Text(contextLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (status != null) Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(
@@ -384,7 +487,7 @@ private fun RecordingRow(session: Session, elapsedMs: Long, enabled: Boolean, on
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (checked == null) Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }

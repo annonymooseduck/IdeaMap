@@ -4,6 +4,8 @@ Selected changes and verification notes, newest first.
 
 ## Unreleased
 
+- Home shows the five newest recordings and opens a dedicated Library. Find folders and recordings by name, filter and sort the list, and move recordings into folders. Use Select on Home or Library to delete several recordings with one confirmation. Deleting a folder returns its recordings to the Library root.
+
 - Recording detail offers adaptive split layouts for Map, Transcript, and Audio. Selecting a map node highlights its verified transcript passage. Show in Audio jumps the shared recording timeline to the matching passage, including sources from merged recordings.
 - The saved-map viewer uses Midnight & Ice with a responsive tree. Transcript adds timestamps where audio links support them and keeps review tools at the top. The naming prompt focuses the field and offers Skip. Privacy review keeps approval next to the independently scrolling outgoing note.
 

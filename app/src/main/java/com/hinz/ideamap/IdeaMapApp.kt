@@ -2,6 +2,7 @@ package com.hinz.ideamap
 
 import android.app.Application
 import androidx.room.Room
+import androidx.room.withTransaction
 import com.hinz.ideamap.data.*
 import com.hinz.ideamap.gemini.*
 import kotlinx.coroutines.*
@@ -10,6 +11,8 @@ import java.io.File
 class IdeaMapApp : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     lateinit var repository: SessionRepository; private set
+    lateinit var folders: RecordingFolders; private set
+    internal lateinit var recordingDeletion: RecordingDeletion; private set
     lateinit var ready: Deferred<Unit>; private set
     lateinit var geminiSettings: GeminiSettings; private set
     lateinit var syntheticRepository: SyntheticRepository; private set
@@ -40,7 +43,8 @@ class IdeaMapApp : Application() {
         models = com.hinz.ideamap.models.ModelStore(File(noBackupFilesDir,"models"), cacheDir) {
             com.hinz.ideamap.redaction.GgufPrivacy.hasAccess(this)
         }
-        val database = Room.databaseBuilder(this, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
+        val database = Room.databaseBuilder(this, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build()
+        folders = RecordingFolders(database)
         cleanup = database.cleanup()
         repository = SessionRepository(database.sessions(), File(filesDir, "recordings"))
         geminiSettings = GeminiSettings(this)
@@ -49,6 +53,16 @@ class IdeaMapApp : Application() {
             source = { id -> com.hinz.ideamap.redaction.SelectedTranscript.text(repository.get(id)?.rawTranscript, cleanup.get(id)) },
             settings = geminiSettings, gateway = GeminiClient())
         merges = com.hinz.ideamap.merge.MapMergeRepository(this, database)
+        recordingDeletion = RecordingDeletion(scope) { id ->
+            database.withTransaction {
+                when (redactions.dao.get(id)?.state) {
+                    "QUEUED", "SENDING" -> error("Cancel the queued map or wait for the request to finish.")
+                    "SCANNING" -> error("Wait for the privacy scan to finish.")
+                }
+                repository.delete(id)
+            }
+            clearMapViews(id)
+        }
         ready = scope.async { repository.recoverInterrupted(); syntheticRepository.recover(); cleanup.recover(); database.redactions().recoverSends(); database.redactions().recoverScans(); com.hinz.ideamap.queue.MapQueue(this@IdeaMapApp).recover(); Unit }
         geminiController = GeminiController(syntheticRepository, scope, ready)
     }

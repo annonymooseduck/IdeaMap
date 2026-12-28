@@ -40,7 +40,7 @@ class MapExtrasDeviceTest {
     @Test fun legacyAudioIndexDoesNotReplaceSavedTranscript() = runBlocking {
         val context = instrumentation.targetContext; val app = context.applicationContext as IdeaMapApp
         app.ready.await()
-        val db = Room.databaseBuilder(context, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
+        val db = Room.databaseBuilder(context, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build()
         val id = UUID.randomUUID().toString()
         val audio = File(context.filesDir, "recordings/$id.wav")
         audio.parentFile!!.mkdirs(); audio.writeBytes(WavFile.header(16000,32000) + ByteArray(32000))
@@ -63,7 +63,7 @@ class MapExtrasDeviceTest {
     @Test fun localQuestionsExportsAndPlayback() = runBlocking {
         val context = instrumentation.targetContext; val app = context.applicationContext as IdeaMapApp
         app.ready.await()
-        val db = Room.databaseBuilder(context, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
+        val db = Room.databaseBuilder(context, IdeaMapDatabase::class.java, "ideamap.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build()
         val id = "extras-test-" + UUID.randomUUID()
         val json = """{"title":"Fictional garden","summary":"A garden plan.","nodes":[{"id":"n1","label":"Garden","detail":"Bring chairs","tier":0,"parent_id":null,"tags":[],"source_quote":"garden"}],"cross_links":[],"gaps":[{"about_node":"n1","question":"Who waters the garden?"}],"suggested_layout":"mind_map"}"""
         val audio = File(context.cacheDir, "$id.wav")

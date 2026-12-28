@@ -3,6 +3,7 @@ package com.hinz.ideamap.data
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -18,7 +19,7 @@ class MigrationTest {
             old.execSQL("INSERT INTO sessions VALUES ('existing', 123, '/existing.wav', 16000, 1000, 'RECORDED', NULL, 1, 16)")
             old.version = 1
         }
-        val database = Room.databaseBuilder(context, IdeaMapDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
+        val database = Room.databaseBuilder(context, IdeaMapDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build()
         try {
             val kept = database.sessions().get("existing")!!
             assertNull(kept.name)
@@ -53,7 +54,33 @@ class MigrationTest {
             database.redactions().recoverSends()
             assertEquals("INTERRUPTED",database.redactions().get("existing")!!.state)
             assertEquals(0,database.redactions().restart("existing","new","x","x","{}","local"))
+            val library = RecordingFolders(database)
+            assertTrue(library.folders.first().isEmpty())
+            assertTrue(library.memberships.first().isEmpty())
+            library.create(" Garden ")
+            val folder = library.folders.first().single()
+            assertEquals("Garden", folder.name)
+            try {
+                library.move(listOf("existing", "missing"), folder.id)
+                fail("An invalid recording should roll back the move")
+            } catch (_: IllegalStateException) {
+                assertTrue(library.memberships.first().isEmpty())
+            }
+            library.move(listOf("existing"), folder.id)
+            database.sessions().update(database.sessions().get("existing")!!.copy(name = "Garden plans revised"))
+            assertEquals(RecordingFolderMembership("existing", folder.id), library.memberships.first().single())
+            library.rename(folder.id, "Filed")
+            assertEquals("Filed", library.folders.first().single().name)
+            library.delete(folder.id)
+            assertTrue(library.memberships.first().isEmpty())
+            assertEquals("/existing.wav", database.sessions().get("existing")!!.audioPath)
+            assertEquals("Retained words", database.sessions().get("existing")!!.rawTranscript)
+            assertNotNull(database.redactions().get("existing"))
+            library.create("Archive")
+            library.move(listOf("existing"), library.folders.first().single().id)
             assertEquals(1, database.sessions().delete("existing"))
+            assertTrue(library.memberships.first().isEmpty())
+            assertEquals("Archive", library.folders.first().single().name)
             assertNull(database.redactions().get("existing"))
             assertNull(database.cleanup().get("existing"))
         } finally { database.close(); context.deleteDatabase(name) }

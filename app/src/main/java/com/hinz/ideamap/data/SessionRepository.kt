@@ -55,18 +55,18 @@ class SessionRepository(private val dao: SessionDao, private val audioDirectory:
         check(file.parentFile == audioDirectory.canonicalFile && file.name == "${session.id}.wav") {
             "The recording has an unexpected file location. Nothing was deleted."
         }
-        // Keep the row if removal fails so the user can see the error and retry.
-        // Missing audio is allowed: interrupted sessions can have no file.
-        check(!file.exists() || (file.isFile && file.delete())) {
-            "Could not delete the audio file. The recording is still listed; try again."
-        }
+        // Keep the recording when a derived index cannot be removed.
+        check(!file.exists() || file.isFile) { "The recording audio is unavailable for deletion." }
         val index = com.hinz.ideamap.stt.AudioLinks.file(file)
         check(!index.exists() || index.delete()) { "Could not delete audio links. Try again." }
         File(index.path + ".tmp").delete()
         val fineIndex = com.hinz.ideamap.stt.AudioLinks.file(file, fine = true)
         check(!fineIndex.exists() || fineIndex.delete()) { "Could not delete short audio links. Try again." }
         File(fineIndex.path + ".tmp").delete()
-        dao.delete(id)
+        check(!file.exists() || file.delete()) {
+            "Could not delete the audio file. The recording is still listed."
+        }
+        check(dao.delete(id) == 1) { "The recording changed before deletion could finish." }
         Unit
     }
     suspend fun recoverInterrupted() {

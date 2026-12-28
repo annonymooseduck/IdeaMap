@@ -50,6 +50,12 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 - The owner authorized phone checks. Build 60 was updated in place on SM-S948B with the installed signer. The measured 649.3 dp landscape pane area now fits two panes at the phone's 1.08 font scale. Database/WAL, recordings, managed models, model settings and linked model identity matched before first launch. Recording and model checks still matched after the fictional fixtures were removed.
 - The recording-detail fixture passed all three two-pane arrangements, portrait and three-pane fallback on the phone, automatic source following, a paused 00:03 base seek, a source switch to the merged recording while playback continued from 00:08, and a paused 00:15 seek through the merged picker. The full-width fictional merge test also passed both source choices and resolved-answer playback. A physical three-pane layout remains a larger-screen check. The updated production build passed debug lint and 241 of 242 unit tests, with the Windows symbolic-link fixture skipped.
 
+## Home and Recording Library
+
+- On midnight-ice-home, Home shows the five newest saved recordings and links to a dedicated Library. Library combines folders and unfiled recordings, searches both by name, and offers item and map-status filters and recording sort. Select supports confirmed bulk deletion on both screens and moving recordings within Library.
+- Room version 11 adds folders and memberships. Deleting a folder unfiles its recordings. A failed recording deletion is reported per recording and can be retried.
+- Debug lint and both debug APK builds passed. The unit suite passed 244 of 245 tests, with the Windows symbolic-link fixture skipped. The host SQLite check upgraded a populated version 10 schema, verified the exported tables and indexes, and tested that each parent deletion only cascades to memberships. Phone installation and interactive Library acceptance checks are pending.
+
 ## Device testing follow-ups
 
 1. **If near-gate testing resumes, measure repeatability** before considering any lower threshold. Repeat privacy on longer fictional transcripts and run the deferred cleanup test if the phone naturally enters the test window. Record misses, over-redaction, corrections, numbers and negations. Test cancellation and reload.

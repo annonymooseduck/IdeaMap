@@ -30,6 +30,12 @@ NavigationTest.focusedTabsSettingsAndReviewedDraft covers moving between Home, S
 
 For Stage 3, open Transcript for a fictional new recording, a paused transcription and a complete transcription. Check that Transcribe or Resume transcription is reachable when available, errors and partial text are visible, and a long original transcript can expand and collapse. Save a reviewed draft and verify Continue to map appears alongside the saved selection. Compare a changed draft, switch tabs and recreate the activity. On Map, verify Go to transcript before review, Prepare private preview or GGUF setup after review, and Open map first on a saved fixture. Check that viewing the tab never scans, approves or queues automatically. Use fictional fixtures to check retry, queued cancellation and saved-map actions without making a cloud request.
 
+## Home and Recording Library
+
+- Run the debug unit suite for Library search, item and status filters, sort order, and partial failure with a retry in confirmed bulk deletion. The Android MigrationTest opens a populated version 1 database, upgrades to the current schema, checks transactional folder moves and verifies that deleting a folder preserves the recording, transcript and privacy draft.
+- On an authorized phone, use at least six fictional recordings and several folders. Verify that Home shows five newest across folders and Library shows folders beside unfiled recordings. Check Library-wide and folder-scoped search, Folders only, Recordings only, and sorting with a map-status filter.
+- Move a fictional recording with a saved map into a folder and open it from Home and Library. Rename and delete the folder and reopen the same recording from Library root. Check recording and folder paths in search results. From Home and Library, cancel a bulk delete, then confirm a deletion of fictional recordings and check the count and remaining rows. Repeat the navigation and selection checks with large Android display text.
+
 ## Adaptive recording detail and shared timeline
 
 On a fictional saved recording, open each Split view arrangement at a width that fits. Rotate or resize the window and verify the selected arrangement returns when it fits. On a narrow screen, use the tabs and try expanding the transcript below the saved map. Repeat with large text. Check independent scrolling, full-width map access, and retained map viewport and audio position.
