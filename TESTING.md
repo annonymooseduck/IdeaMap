@@ -32,6 +32,12 @@ For Stage 3, open Transcript for a fictional new recording, a paused transcripti
 
 ## Home and Recording Library
 
+Once a matching test APK is installed on an authorized idle phone, run the focused Library test. It creates six silent WAV fixtures and removes its own recordings and folders at the end.
+
+~~~powershell
+adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.ui.RecordingLibraryPhoneTest#organizesAndDeletesFictionalRecordings' com.hinz.ideamap.test/androidx.test.runner.AndroidJUnitRunner
+~~~
+
 - Run the debug unit suite for Library search, item and status filters, sort order, and partial failure with a retry in confirmed bulk deletion. The Android MigrationTest opens a populated version 1 database, upgrades to the current schema, checks transactional folder moves and verifies that deleting a folder preserves the recording, transcript and privacy draft.
 - On an authorized phone, use at least six fictional recordings and several folders. Verify that Home shows five newest across folders and Library shows folders beside unfiled recordings. Check Library-wide and folder-scoped search, Folders only, Recordings only, and sorting with a map-status filter.
 - Move a fictional recording with a saved map into a folder and open it from Home and Library. Rename and delete the folder and reopen the same recording from Library root. Check recording and folder paths in search results. From Home and Library, cancel a bulk delete, then confirm a deletion of fictional recordings and check the count and remaining rows. Repeat the navigation and selection checks with large Android display text.
