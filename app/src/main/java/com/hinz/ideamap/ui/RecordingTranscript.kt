@@ -12,6 +12,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -41,6 +46,7 @@ private data class TranscriptReading(
     val reviewed: Boolean = false,
     val highlight: IntRange? = null,
     val sourceTime: Long? = null,
+    val timing: TranscriptPlaybackTiming? = null,
 ) {
     val sourceRow get() = highlight?.let { range ->
         paragraphs.indexOfFirst { range.first <= it.range.last && range.last >= it.range.first }
@@ -58,6 +64,12 @@ internal fun RecordingTranscript(
     enabled: Boolean,
     onTranscribe: () -> Unit,
     onModels: () -> Unit,
+    playbackRecording: Session?,
+    playbackPosition: LongState,
+    followAudio: Boolean,
+    audioPlaying: Boolean,
+    onFollowAudio: () -> Unit,
+    onReturnToOriginal: () -> Unit,
     onMap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -69,6 +81,18 @@ internal fun RecordingTranscript(
     var advancedRequests by rememberSaveable(session.id) { mutableIntStateOf(0) }
     var dismissedSelection by rememberSaveable(session.id) { mutableIntStateOf(-1) }
     val readingOriginal = dismissedSelection == selectionCount
+    val currentlyFollowingAudio by rememberUpdatedState(followAudio)
+    var autoScrollPaused by rememberSaveable(session.id) { mutableStateOf(false) }
+    var playbackReading by remember(playbackRecording?.id, followAudio) { mutableStateOf<TranscriptReading?>(null) }
+    LaunchedEffect(playbackRecording, followAudio, enabled) {
+        if (followAudio) {
+            playbackReading = playbackRecording?.let { recording ->
+                withContext(Dispatchers.IO) {
+                    transcriptReading(recording, recording.rawTranscript.orEmpty(), forPlayback = true)
+                }
+            }
+        }
+    }
 
     LaunchedEffect(session, source, selectionCount, enabled, readingOriginal) {
         if (readingOriginal) {
@@ -94,7 +118,7 @@ internal fun RecordingTranscript(
                     ?: withContext(Dispatchers.IO) { transcriptReading(session, session.rawTranscript.orEmpty()) }
             } else {
                 reading = verified
-                if (lastFollowed != selectionCount) {
+                if (!currentlyFollowingAudio && lastFollowed != selectionCount) {
                     verified.sourceRow?.let { list.requestScrollToItem(it) }
                     lastFollowed = selectionCount
                 }
@@ -102,7 +126,8 @@ internal fun RecordingTranscript(
         }
     }
 
-    val shown = reading
+    val playingText = playbackReading.takeIf { followAudio }
+    val shown = playingText ?: reading
     if (shown == null) {
         Box(modifier, contentAlignment = Alignment.Center) { Text("Opening transcript…") }
         return
@@ -114,6 +139,31 @@ internal fun RecordingTranscript(
     val hasSelection = runCatching { SelectedTranscript.text(session.rawTranscript, cleanupResult) }.isSuccess
     val sameRecording = recording.id == session.id
     val showReviewShortcuts = canReview && sameRecording && !hasSelection
+    val activePassage by remember(playingText?.timing, playbackPosition) {
+        derivedStateOf { playingText?.timing?.rangeAt(playbackPosition.longValue) }
+    }
+    val playingRow = activePassage?.let { range ->
+        shown.paragraphs.indexOfFirst { it.range.last >= range.first && it.range.first <= range.last }
+            .takeIf { it >= 0 }?.plus(1)
+    }
+    val canFollowAudio = playingText?.timing != null
+    val showResume = (canFollowAudio && autoScrollPaused) ||
+        (audioPlaying && !followAudio && playbackRecording?.rawTranscript?.isNotBlank() == true)
+    val showMissingSource = noPassage && playingText == null
+    val trackingScroll by rememberUpdatedState(canFollowAudio)
+    val scrollObserver = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (trackingScroll && source == NestedScrollSource.UserInput && available.y != 0f) {
+                    autoScrollPaused = true
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    LaunchedEffect(playingText?.recording?.id, playingRow, autoScrollPaused) {
+        if (!autoScrollPaused && playingRow != null) list.requestScrollToItem(playingRow)
+    }
     val cleanupRow = 1 + shown.paragraphs.size
     val sourceRow = shown.sourceRow
     val accent = MaterialTheme.colorScheme.primary
@@ -121,7 +171,7 @@ internal fun RecordingTranscript(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (showReviewShortcuts || noPassage || !sameRecording) {
+        if (showReviewShortcuts || showMissingSource || !sameRecording || showResume) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                     if (!sameRecording) {
@@ -133,6 +183,7 @@ internal fun RecordingTranscript(
                     }
                     if (!sameRecording) {
                         TextButton(onClick = {
+                            onReturnToOriginal()
                             dismissedSelection = selectionCount
                             list.requestScrollToItem(0)
                         }) { Text("Return to original transcript") }
@@ -154,7 +205,13 @@ internal fun RecordingTranscript(
                             ) { Text("Clean up") }
                         }
                     }
-                    if (noPassage) {
+                    if (showResume) {
+                        TextButton(onClick = {
+                            autoScrollPaused = false
+                            onFollowAudio()
+                        }) { Text("Resume following audio") }
+                    }
+                    if (showMissingSource) {
                         Text(
                             "No verified source passage for this node.",
                             Modifier.padding(8.dp),
@@ -167,6 +224,7 @@ internal fun RecordingTranscript(
         }
         SelectionContainer(Modifier.weight(1f)) {
             LazyColumn(
+                modifier = Modifier.nestedScroll(scrollObserver),
                 state = list,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -209,12 +267,15 @@ internal fun RecordingTranscript(
                         } else if (complete) {
                             Text("No speech was recognized.", style = MaterialTheme.typography.bodyLarge)
                         }
+                        if (playingText != null && !canFollowAudio && shown.text.isNotBlank()) {
+                            Text("Audio timing is unavailable for this transcript.", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
                 if (shown.paragraphs.isNotEmpty()) {
                     itemsIndexed(shown.paragraphs) { index, paragraph ->
                         val text = shown.text
-                        val sourceRange = shown.highlight
+                        val sourceRange = activePassage ?: shown.highlight
                         val marked = sourceRange != null && sourceRange.first <= paragraph.range.last &&
                             sourceRange.last >= paragraph.range.first
                         val paragraphText = remember(text, paragraph, sourceRange, highlightColor) {
@@ -234,7 +295,10 @@ internal fun RecordingTranscript(
                                 }
                             }
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val audioMarker = if (marked && activePassage != null) {
+                            Modifier.semantics { stateDescription = "Current audio passage" }
+                        } else Modifier
+                        Row(Modifier.fillMaxWidth().then(audioMarker), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val sourceTimestamp = shown.sourceTime.takeIf { marked && sourceRow == index + 1 }
                             val timestamp = sourceTimestamp ?: paragraph.startMs
                             Text(
@@ -287,13 +351,20 @@ private fun transcriptReading(
     reviewed: Boolean = false,
     highlight: IntRange? = null,
     sourceTime: Long? = null,
+    forPlayback: Boolean = false,
 ): TranscriptReading {
-    val sections = AudioLinks.read(File(recording.audioPath), recording.sampleRate).filter { it.text.isNotBlank() }
+    val file = File(recording.audioPath)
+    val sections = AudioLinks.read(file, recording.sampleRate)
+    val spokenSections = sections.filter { it.text.isNotBlank() }
+    val timing = if (forPlayback) {
+        transcriptPlaybackTiming(text, AudioLinks.read(file, recording.sampleRate, fine = true), recording.sampleRate)
+            ?: transcriptPlaybackTiming(text, sections, recording.sampleRate)
+    } else null
     // Section offsets are exact when the transcript is the original checkpoint concatenation.
     // A rebuilt index can contain different wording, so it must not label unverified paragraph times.
-    val starts = if (sections.isNotEmpty() && sections.joinToString("\n\n") { it.text } == text) {
+    val starts = timing?.startTimesMs ?: if (spokenSections.isNotEmpty() && spokenSections.joinToString("\n\n") { it.text } == text) {
         var offset = 0
-        sections.associate { section ->
+        spokenSections.associate { section ->
             val start = offset
             offset += section.text.length + 2
             start to section.start * 1000 / recording.sampleRate
@@ -318,5 +389,5 @@ private fun transcriptReading(
             }
         }
     }
-    return TranscriptReading(recording, text, paragraphs, reviewed, highlight, sourceTime)
+    return TranscriptReading(recording, text, paragraphs, reviewed, highlight, sourceTime, timing)
 }

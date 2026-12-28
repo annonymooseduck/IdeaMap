@@ -108,7 +108,9 @@ internal fun RecordingDetailContent(
     val source = sourceId?.let { id -> sourceQuote?.let { MapSource(id, it, sourceTime) } }
     val audioId = rememberSaveable(session.id) { mutableStateOf(session.id) }
     val audioPosition = rememberSaveable(session.id) { mutableLongStateOf(0) }
-    val audio = remember(session.id) { DetailAudio(audioId, audioPosition) }
+    val followAudio = rememberSaveable(session.id) { mutableStateOf(false) }
+    val transcriptPosition = rememberSaveable(session.id) { mutableLongStateOf(audioPosition.longValue) }
+    val audio = remember(session.id) { DetailAudio(audioId, audioPosition, transcriptPosition, followAudio) }
     val recordings by rememberUpdatedState(sessions)
     val canPlay by rememberUpdatedState(enabled)
     var returnPlaying by rememberSaveable(session.id) { mutableStateOf(false) }
@@ -116,6 +118,7 @@ internal fun RecordingDetailContent(
     val saved = drafts.firstOrNull { it.sessionId == session.id && it.state == "SUCCEEDED" }
 
     fun follow(match: MapSource?) {
+        followAudio.value = false
         sourceId = match?.recordingId
         sourceQuote = match?.quote
         sourceTime = match?.startMs
@@ -166,7 +169,7 @@ internal fun RecordingDetailContent(
             if (recording == null || start == null) {
                 audio.report("Source audio is unavailable for this passage.")
             } else if (canPlay) {
-                audio.seekSource(recording, start, resume)
+                audio.seekSource(recording, start, resume, followTranscript = resume)
             } else {
                 audio.report("Stop recording or local processing before seeking.")
             }
@@ -342,6 +345,12 @@ internal fun RecordingDetailContent(
                                             }
                                             DetailPane.TRANSCRIPT -> RecordingTranscript(
                                                 app, session, source, selectionCount, enabled, onTranscribe, onModels,
+                                                playbackRecording = recordings.firstOrNull { it.id == audioId.value },
+                                                playbackPosition = transcriptPosition,
+                                                followAudio = followAudio.value,
+                                                audioPlaying = audio.wantsPlayback,
+                                                onFollowAudio = { followAudio.value = true },
+                                                onReturnToOriginal = { followAudio.value = false },
                                                 onMap = { showPane(DetailPane.MAP) },
                                                 modifier = Modifier.fillMaxSize(),
                                             )
@@ -479,7 +488,12 @@ private fun PlaybackControls(recording: Session, audio: DetailAudio, enabled: Bo
 }
 
 /** One full recording timeline for every pane in a recording detail. */
-private class DetailAudio(private val id: MutableState<String>, private val cursor: MutableLongState) {
+private class DetailAudio(
+    private val id: MutableState<String>,
+    private val cursor: MutableLongState,
+    private val transcriptCursor: MutableLongState,
+    private val followAudio: MutableState<Boolean>,
+) {
     private var player: MediaPlayer? = null
     private var prepared = false
     private var seeking = false
@@ -498,7 +512,7 @@ private class DetailAudio(private val id: MutableState<String>, private val curs
         if (wantsPlayback) pause() else seekSource(recording, position, true)
     }
 
-    fun seekSource(recording: Session, offset: Long, resume: Boolean) {
+    fun seekSource(recording: Session, offset: Long, resume: Boolean, followTranscript: Boolean = true) {
         if (recording.durationMs <= 0 || !File(recording.audioPath).isFile) {
             report("The source audio file is missing or unavailable.")
             return
@@ -508,7 +522,9 @@ private class DetailAudio(private val id: MutableState<String>, private val curs
             id.value = recording.id
         }
         error = null
+        followAudio.value = followTranscript
         cursor.longValue = offset.coerceIn(0, (recording.durationMs - 1).coerceAtLeast(0))
+        transcriptCursor.longValue = cursor.longValue
         wantsPlayback = resume
         if (player == null) {
             if (resume) prepare(recording.audioPath)
@@ -566,7 +582,10 @@ private class DetailAudio(private val id: MutableState<String>, private val curs
     }
 
     fun updatePosition() {
-        if (playing) withPlayer { cursor.longValue = it.currentPosition.toLong() }
+        if (playing) withPlayer {
+            cursor.longValue = it.currentPosition.toLong()
+            transcriptCursor.longValue = cursor.longValue
+        }
     }
 
     fun pause() {

@@ -53,6 +53,7 @@ class RecordingSplitPhoneTest {
         val baseName = "Fixture Cedar " + baseId.take(8)
         val mergedName = "Fixture Juniper " + mergedId.take(8)
         val baseQuote = "Put a cedar box beside the workshop door."
+        val advancingQuote = "The team checks the lantern and marks the rehearsal path before the next group arrives."
         val mergedQuote = "Put a brass bell on the juniper shelf."
         val supportQuote = "The cedar box should remain by the workshop door."
         val rate = 16_000
@@ -84,6 +85,8 @@ class RecordingSplitPhoneTest {
             val base = seed(baseId, baseName, listOf(
                 3 to baseOpening,
                 9 to baseQuote,
+                12 to advancingQuote,
+                15 to "Write the next fictional rehearsal steps on the blue card beside the door.",
                 17 to "Leave the lantern by the window afterwards.",
             ), newest = true)
             val merged = seed(mergedId, mergedName, listOf(
@@ -117,6 +120,31 @@ class RecordingSplitPhoneTest {
                 selectNode(scenario, "Cedar box")
                 assertTranscriptFollow(scenario, "00:03", baseQuote)
                 assertEquals("No pinned source banner remains", null, find("Back to source"))
+                showInAudio(scenario, "Cedar box")
+                awaitLabel("Choose source audio")
+                click(baseName + "\n" + baseQuote)
+                awaitTimeline(17_000, 3_000..3_000)
+                choosePanes(setOf("Transcript", "Audio"))
+                click("Play recording")
+                awaitLabel("Pause")
+                awaitTimeline(17_000, 9_000..11_999)
+                assertTranscriptFollow(scenario, "00:09", advancingQuote)
+                await("the advanced passage is marked as current audio") {
+                    currentAudioPassage(advancingQuote) != null
+                }
+                assertEquals("Programmatic audio-follow does not pause itself", null, find("Resume following audio"))
+                swipeTranscript(advancingQuote)
+                awaitLabel("Resume following audio")
+                awaitLabel("Pause")
+                awaitTimeline(17_000, 10_000..16_999)
+                awaitLabel("Resume following audio")
+                click("Pause")
+                click("Resume following audio")
+                await("resume control disappears after following is restored") {
+                    find("Resume following audio") == null
+                }
+                choosePanes(setOf("Map", "Transcript"))
+                selectNode(scenario, "Cedar box")
                 assertCompactMapAndScroll(scenario)
                 Log.i("IdeaMapPhoneCheck", "Checkbox split showed a fitted embedded map and independently scrollable note in portrait")
 
@@ -356,6 +384,49 @@ class RecordingSplitPhoneTest {
         }
         visit(automation.rootInActiveWindow)
         return matches
+    }
+
+    private fun currentAudioPassage(label: String): AccessibilityNodeInfo? {
+        val automation = instrumentation.uiAutomation
+        if (Build.VERSION.SDK_INT >= 33) automation.clearCache()
+        fun visit(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null) return null
+            if (node.isVisibleToUser && node.text?.toString() == label) {
+                var ancestor: AccessibilityNodeInfo? = node
+                repeat(6) {
+                    if (ancestor?.stateDescription?.toString() == "Current audio passage") return node
+                    ancestor = ancestor?.parent
+                }
+            }
+            for (index in 0 until node.childCount) visit(node.getChild(index))?.let { return it }
+            return null
+        }
+        return visit(automation.rootInActiveWindow)
+    }
+
+    private fun swipeTranscript(visiblePassage: String) {
+        val heading = awaitLabel("Transcript").let { Rect().also(it::getBoundsInScreen) }
+        val player = awaitLabel("Pause").let { Rect().also(it::getBoundsInScreen) }
+        val passage = awaitLabel(visiblePassage).let { Rect().also(it::getBoundsInScreen) }
+        val viewport = Rect(passage.left, heading.bottom + 4, passage.right, player.top - 4)
+        assertTrue("The transcript pane has room for a real scroll gesture: $viewport", viewport.height() >= 100 && viewport.width() >= 30)
+        val x = viewport.centerX().toFloat()
+        val startY = (viewport.bottom - 18).toFloat()
+        val endY = (viewport.top + 18).toFloat()
+        val downAt = SystemClock.uptimeMillis()
+        fun touch(action: Int, y: Float) {
+            val event = MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action, x, y, 0)
+            try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
+        }
+        touch(MotionEvent.ACTION_DOWN, startY)
+        for (step in 1..6) {
+            SystemClock.sleep(24)
+            touch(MotionEvent.ACTION_MOVE, startY + (endY - startY) * step / 6)
+        }
+        touch(MotionEvent.ACTION_UP, endY)
+        await("a user swipe pauses transcript audio-follow") {
+            find("Resume following audio") != null && find("Pause") != null
+        }
     }
 
     private fun assertPaneSelection(labels: Set<String>) {

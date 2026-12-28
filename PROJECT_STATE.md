@@ -2,9 +2,9 @@
 
 ## Start here
 
-- Start the next feature branch from local main. Midnight & Ice was fast-forwarded into it at 520d8df, the tested feature tip. The remote main was verified at 654c7ba when the local merge was made. Publishing the merge remains a separate step.
+- Midnight & Ice was fast-forwarded into local main at 520d8df. Local and remote main were synced at 0fc0edc before the transcript-follow-audio feature branch was created.
 - The Samsung is running build 60 from 3f787ca, the app revision verified by 520d8df. Home and Library navigation, folder organization, manual-rotation split panes, map source and merged playback, the focused pane switch, and the streamlined transcript passed focused checks with fictional fixtures. Recording and model fingerprints matched after cleanup. Ask before another phone install or device test.
-- The next feature idea is transcript following during playback. The player already has a live cursor and the transcript has section timing. A first version could highlight and scroll to the current timed passage, follow audio seeks across original and merged recordings, and yield when the reader scrolls manually. Reliable sentence-level highlighting needs finer alignment than the saved section boundaries. This is a design note for future work.
+- The transcript-follow-audio feature highlights the current timed passage from the recording being played. Manual scrolling pauses automatic movement while highlighting continues. Resume following audio jumps to the current passage. The feature prefers verified short sections and falls back to verified regular sections. Both debug APKs and lint passed, along with 249 of 250 unit tests. Windows skipped the symbolic-link fixture. The fictional phone test for following, manual scrolling and resuming compiled. Phone installation and verification are pending.
 
 ## Baseline
 
