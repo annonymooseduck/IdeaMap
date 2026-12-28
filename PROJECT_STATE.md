@@ -1,5 +1,11 @@
 # IdeaMap handover
 
+## Start here
+
+- Start the next feature branch from local main. Midnight & Ice was fast-forwarded into it at 520d8df, the tested feature tip. The remote main was verified at 654c7ba when the local merge was made. Publishing the merge remains a separate step.
+- The Samsung is running build 60 from 3f787ca, the app revision verified by 520d8df. Home and Library navigation, folder organization, manual-rotation split panes, map source and merged playback, the focused pane switch, and the streamlined transcript passed focused checks with fictional fixtures. Recording and model fingerprints matched after cleanup. Ask before another phone install or device test.
+- The next feature idea is transcript following during playback. The player already has a live cursor and the transcript has section timing. A first version could highlight and scroll to the current timed passage, follow audio seeks across original and merged recordings, and yield when the reader scrolls manually. Reliable sentence-level highlighting needs finer alignment than the saved section boundaries. This is a design note for future work.
+
 ## Baseline
 
 - [Private repository](https://github.com/annonymooseduck/IdeaMap) · Android project at the checkout root (`.`), module `app/`. Use `git rev-parse --show-toplevel` to resolve its local path. See [project instructions](AGENTS.md).
