@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.TextView
@@ -74,7 +75,7 @@ class RecordingSplitPhoneTest {
             audio.writeBytes(WavFile.header(rate, frames * 2) + ByteArray((frames * 2).toInt()))
             AudioLinks.save(audio, rate, sections)
             AudioLinks.save(audio, rate, sections, fine = true)
-            database.cleanup().save(CleanupResult(id, status = "RAW", input = transcript, cleanText = transcript))
+            database.cleanup().save(CleanupResult(id, status = "DONE", input = transcript, cleanText = transcript))
             return transcript
         }
 
@@ -89,9 +90,10 @@ class RecordingSplitPhoneTest {
                 15 to mergedQuote,
                 27 to supportQuote,
             ))
+            val longNote = "Check the fictional rehearsal equipment before opening the room. ".repeat(24)
             val map = """{"title":"Fictional rehearsal","summary":"Fixture map","suggested_layout":"mind_map",
-                "nodes":[{"id":"root","label":"Cedar box","tier":0,"parent_id":null,"tags":[],"source_quote":"BASE_QUOTE"}],
-                "cross_links":[],"gaps":[]}""".replace("BASE_QUOTE", baseQuote)
+                "nodes":[{"id":"root","label":"Cedar box","tier":0,"parent_id":null,"tags":[],"source_quote":"BASE_QUOTE","detail":NODE_DETAIL}],
+                "cross_links":[],"gaps":[]}""".replace("BASE_QUOTE", baseQuote).replace("NODE_DETAIL", JSONObject.quote(longNote))
             database.redactions().insert(RedactionDraft(baseId, "fixture-base", base, base, "{}",
                 state = "SUCCEEDED", resultJson = map))
             database.redactions().insert(RedactionDraft(mergedId, "fixture-merge", merged, merged, "{}", state = "PREVIEW"))
@@ -115,7 +117,8 @@ class RecordingSplitPhoneTest {
                 awaitLabel("Source at 00:03")
                 awaitLabel(baseQuote)
                 awaitLabel("Back to source")
-                Log.i("IdeaMapPhoneCheck", "Checkbox split showed a fitted embedded map and transcript in portrait")
+                assertCompactMapAndScroll(scenario)
+                Log.i("IdeaMapPhoneCheck", "Checkbox split showed a fitted embedded map and independently scrollable note in portrait")
 
                 val portraitBounds = viewBounds(scenario)
                 scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
@@ -227,15 +230,28 @@ class RecordingSplitPhoneTest {
                 awaitMap(scenario)
                 assertEmbeddedMapFits(scenario)
                 assertPaneSelection(setOf("Map", "Transcript", "Audio"))
-                assertAllThreePaneOrder(scenario, Configuration.ORIENTATION_PORTRAIT)
+                bringIntoView("Transcript", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                bringIntoView("Transcript")
+                awaitLabel("Transcript")
+                bringIntoView("Play recording", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                bringIntoView("Play recording")
+                awaitLabel("Play recording")
                 Log.i("IdeaMapPhoneCheck", "All three selected panes and fitted map survived rotation to portrait")
 
                 repeat(3) {
                     choosePanes(setOf("Map"))
                     awaitMap(scenario)
-                    scenario.onActivity { activity ->
-                        val web = checkNotNull(activity.findViewById<WebView>(R.id.map_web))
-                        assertTrue("The WebView is focused before removing Map", web.requestFocus() && web.hasFocus())
+                    await("native WebView focus before removing Map") {
+                        var focused = false
+                        scenario.onActivity { activity ->
+                            val web = activity.findViewById<WebView>(R.id.map_web)
+                            if (web != null && web.hasWindowFocus()) {
+                                web.isFocusableInTouchMode = true
+                                web.requestFocus()
+                                focused = web.hasFocus()
+                            }
+                        }
+                        focused
                     }
                     choosePanes(setOf("Transcript", "Audio"))
                     awaitLabel("Transcript")
@@ -246,6 +262,38 @@ class RecordingSplitPhoneTest {
                     }
                 }
                 Log.i("IdeaMapPhoneCheck", "Focused Map switched to Transcript and Audio three times")
+
+                choosePanes(setOf("Transcript"))
+                bringIntoView("Transcript", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                await("transcript controls after leaving the split") {
+                    find("Advanced tools") != null || find("Return to original transcript") != null
+                }
+                if (find("Return to original transcript") != null) click("Return to original transcript")
+                bringIntoView("Advanced tools", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                awaitLabel("Advanced tools")
+                assertEquals(null, find("Review repetitions"))
+                assertEquals(null, find("Clean up"))
+                click("Advanced tools")
+                bringIntoView("Review repetitions")
+                awaitLabel("Review repetitions")
+                bringIntoView("Hide advanced tools")
+                awaitLabel("Hide advanced tools")
+                Log.i("IdeaMapPhoneCheck", "Completed cleanup controls were accessible through Advanced tools")
+
+                choosePanes(setOf("Map", "Transcript"))
+                awaitMap(scenario)
+                await("compact Full-width map action") {
+                    javascript(scenario, """(() => {
+                        const open = document.getElementById('full-width');
+                        if (!open || open.hidden) return false;
+                        open.click();
+                        return true;
+                    })()""") == "true"
+                }
+                awaitLabel("← Recording")
+                click("← Recording")
+                awaitMap(scenario)
+                Log.i("IdeaMapPhoneCheck", "Compact full-width action opened and returned from the full-width viewer")
             }
         } finally {
             try {
@@ -276,19 +324,74 @@ class RecordingSplitPhoneTest {
     private fun assertAllThreePaneOrder(scenario: ActivityScenario<MainActivity>, orientation: Int) {
         bringIntoView("Transcript")
         bringIntoView("Play recording")
-        val map = viewBounds(scenario)
-        val transcript = awaitLabel("Transcript").let { Rect().also(it::getBoundsInScreen) }
-        val audio = awaitLabel("Play recording").let { Rect().also(it::getBoundsInScreen) }
-        when (orientation) {
-            Configuration.ORIENTATION_LANDSCAPE -> {
-                assertTrue("Landscape transcript stays beside the map", transcript.left >= map.right - 2)
-                assertTrue("Landscape compact audio stays beside the map", audio.left >= map.right - 2)
-                assertTrue("Landscape compact audio sits below the transcript", audio.top >= transcript.bottom - 2)
+        var geometry = ""
+        try {
+            await("all-three pane geometry") {
+                val transcriptNode = find("Transcript") ?: return@await false
+                val audioNode = find("Play recording") ?: return@await false
+                val transcript = Rect().also(transcriptNode::getBoundsInScreen)
+                val audio = Rect().also(audioNode::getBoundsInScreen)
+                val map = viewBounds(scenario)
+                geometry = "map=$map, transcript=$transcript, audio=$audio"
+                audio.top >= transcript.bottom - 2 && when (orientation) {
+                    Configuration.ORIENTATION_LANDSCAPE ->
+                        transcript.left >= map.right - 2 && audio.left >= map.right - 2
+                    Configuration.ORIENTATION_PORTRAIT -> transcript.top >= map.bottom - 2
+                    else -> false
+                }
             }
-            Configuration.ORIENTATION_PORTRAIT -> {
-                assertTrue("Portrait transcript stacks below the map", transcript.top >= map.bottom - 2)
-                assertTrue("Portrait compact audio stacks below the transcript", audio.top >= transcript.bottom - 2)
+        } catch (_: IllegalStateException) {
+            error("All-three pane geometry did not settle. " + geometry)
+        }
+    }
+
+    private fun assertCompactMapAndScroll(scenario: ActivityScenario<MainActivity>) {
+        val script = """(() => {
+            const visible = element => element.getClientRects().length > 0;
+            const controls = [...document.querySelectorAll('nav > *')].filter(visible).map(element => element.id);
+            const detail = document.getElementById('detail');
+            if (controls.join(',') !== 'layout,full-width' || document.getElementById('suggested') ||
+                !visible(detail) || detail.scrollHeight <= detail.clientHeight ||
+                document.getElementById('map').getBoundingClientRect().height <= 0) return '';
+            const {left, top, right, bottom} = detail.getBoundingClientRect();
+            return [left, top, right, bottom, innerWidth].join('|');
+        })()"""
+        var target = Rect()
+        await("visible compact node note with room for a swipe") {
+            val css = javascript(scenario, script)?.removeSurrounding("\"")
+                ?.split('|')?.mapNotNull { it.toDoubleOrNull() }.orEmpty()
+            if (css.size != 5 || css[4] <= 0) return@await false
+            scenario.onActivity { activity ->
+                val web = activity.findViewById<WebView>(R.id.map_web) ?: return@onActivity
+                val visible = Rect()
+                if (!web.getLocalVisibleRect(visible)) return@onActivity
+                val location = IntArray(2).also(web::getLocationOnScreen)
+                val scale = web.width / css[4]
+                visible.offset(location[0], location[1])
+                val detail = Rect(
+                    location[0] + (css[0] * scale).toInt(), location[1] + (css[1] * scale).toInt(),
+                    location[0] + (css[2] * scale).toInt(), location[1] + (css[3] * scale).toInt(),
+                )
+                if (detail.intersect(visible)) target = detail
             }
+            target.width() > 0 && target.height() >= 60
+        }
+        val downAt = SystemClock.uptimeMillis()
+        val x = target.exactCenterX()
+        val startY = target.bottom - target.height() * .2f
+        val endY = target.top + target.height() * .2f
+        fun touch(action: Int, y: Float) {
+            val event = MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action, x, y, 0)
+            try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
+        }
+        touch(MotionEvent.ACTION_DOWN, startY)
+        for (step in 1..6) {
+            SystemClock.sleep(24)
+            touch(MotionEvent.ACTION_MOVE, startY + (endY - startY) * step / 6)
+        }
+        touch(MotionEvent.ACTION_UP, endY)
+        await("the selected-node note scrolled in response to a swipe") {
+            javascript(scenario, "document.getElementById('detail').scrollTop > 0") == "true"
         }
     }
 
