@@ -72,6 +72,8 @@ class RecordingLibraryPhoneTest {
 
             ActivityScenario.launch(MainActivity::class.java).use {
                 awaitLabel("Recent recordings")
+                awaitLabel("Home")
+                awaitLabel("Library")
                 awaitLabel(one)
                 val recent = mutableSetOf<String>()
                 repeat(6) {
@@ -85,6 +87,8 @@ class RecordingLibraryPhoneTest {
                 click(one)
                 click(two)
                 awaitLabel("2 selected")
+                assertNull("Home tab is replaced by the selection actions", find("Home"))
+                assertNull("Library tab is replaced by the selection actions", find("Library"))
                 click("Delete")
                 awaitLabel("Delete 2 recordings?")
                 click("Cancel")
@@ -97,6 +101,12 @@ class RecordingLibraryPhoneTest {
                 setText("Search Library", prefix)
                 awaitLabel(seedFolder)
                 awaitLabel(one)
+                click("Home")
+                awaitLabel("Recent recordings")
+                click("Library")
+                waitFor("Library search persists across destination tabs") {
+                    descendants(root()).any { it.isEditable && it.text?.toString() == prefix }
+                }
                 bringIntoView(five)
                 assertTrue("Global search shows the folder on a filed recording row", containsLabelOnRow(five, seedFolder))
 
@@ -202,7 +212,7 @@ class RecordingLibraryPhoneTest {
                 assertNotNull(app.repository.get(recordings[4].id))
                 Log.i("IdeaMapLibraryCheck", "Home bulk delete canceled and Library bulk delete removed exactly two fixtures")
 
-                click("← Home")
+                click("Home")
                 click("Select")
                 click(one)
                 click(two)

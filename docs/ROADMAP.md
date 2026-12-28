@@ -50,13 +50,13 @@ existing per-recording approval, offline queue and retry workflow.
 
 ## Planned changes
 
-- [x] **Adaptive recording detail.** Choose Map + Transcript, Map + Audio, Audio + Transcript, or all three. Tabs remain the default. The chosen split returns when width permits, with a collapsible transcript beneath the map available on narrow screens. Selecting a node highlights and scrolls to a verified passage. Readers can scroll independently and use Back to source. Merged maps identify the source recording. An unmatched selection keeps the current scroll position. The split arrangements, phone-width fallback, highlighting and merged audio seeking passed on the Samsung with fictional fixtures. The three-pane layout still needs a larger-screen device check.
+- [x] **Adaptive recording detail.** Check Map, Transcript and Audio independently. Tabs remain the default. Checked panes stay visible on phones, with a stacked portrait layout and compact playback. Rotation remains manual. Selecting a node highlights a verified passage. Readers can scroll independently and use Back to source. Merged maps identify the source recording. The updated layout needs device verification.
 
 ## Home and Recording Library
 
 **Status:** Implemented on midnight-ice-home. The focused phone acceptance test passed with fictional recordings. Large display text still needs a separate check.
 
-- **Home.** Keep Record and the five newest recordings, regardless of folder. Add a clear Library entry and a small Select action beside Recent recordings.
+- **Home.** Keep Record and the five newest recordings, regardless of folder. Put Home and Library in the bottom navigation and keep a small Select action beside Recent recordings.
 - **Library.** Open to one list with folders alongside unfiled recordings. Give folders a folder icon and put them first by default. Tap a folder to open it and use Back to return to the Library. Search from the Library root matches both folder and recording names across the Library. A recording result shows its folder name when filed. Searching inside a folder starts with that folder, with an option to search the whole Library.
 - **Filters and sorting.** Keep these in one compact menu. Offer All items, Folders only, and Recordings only. At the Library root, Recordings only gives a flat list of recordings from all folders. Recording filters include Map ready and No map yet. Offer Newest first by default for recordings, Oldest first, Name A–Z, and Longest first.
 - **Folders.** Create folders from Library and rename or delete a folder from its row menu. Each recording can be in one optional folder. New recordings appear in the Library root. To organize several at once, use Select, mark the recordings, and choose Move to folder. Choose Unfiled to return a recording to the Library root. A move keeps each recording's audio, transcript, map, and source links together. Deleting a folder returns its recordings to the Library root. Start with a single folder level.

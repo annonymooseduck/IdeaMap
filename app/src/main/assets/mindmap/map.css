@@ -20,6 +20,12 @@ ul{padding-left:20px}#toggle{float:right;margin:0 0 6px 8px}.error{color:#ffb7af
  html[data-ready="true"] #status:not(.error){display:none}
 }
 
+/* The embedded pane already has an Android title and a full-width action. */
+html.embedded-map header{padding:4px 8px}
+html.embedded-map nav{margin-top:0;gap:6px}
+html.embedded-map nav button,html.embedded-map nav select{min-height:36px;padding:4px 8px}
+html.embedded-map h1,html.embedded-map[data-ready="true"] #status:not(.error){display:none}
+
 /* Layout controls keep the map's flexible height and scroll within their own view. */
 nav{overflow-x:auto;align-items:center;max-width:100%;padding:2px 0}nav>*{flex-shrink:0}select,textarea{font:inherit;color:#e5f2fe;background:#111e33;border:1px solid #486582;border-radius:8px;padding:8px;min-height:44px;max-width:100%}#layout{width:132px}#suggested{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #alternate{position:absolute;inset:0;overflow:auto;padding:12px}#alternate .view-note{font-size:13px;color:#a5b6ca;margin:0 0 12px}.node-card{padding:10px;background:#111e33;border:1px solid #304562;border-radius:10px;margin:8px 0;overflow-wrap:anywhere}.node-card p{font-size:14px}.node-label{text-align:left;white-space:normal;overflow-wrap:anywhere;max-width:100%}.outline-branch{padding:0 0 0 14px;border-left:2px solid #304562;margin:8px 0}.outline-branch summary{padding:4px 0}.outline-branch>p{font-size:14px}.board{display:flex;align-items:flex-start;gap:12px}.column{background:#112038;border-radius:12px;padding:10px;flex:1 0 240px;min-width:0}.column select{width:100%;font-size:13px}.empty-column{font-size:13px;color:#a5b6ca}#tier-editor{margin-bottom:12px}#tier-editor label,#tier-names{display:block;width:100%;margin-bottom:8px}.sequence{padding-left:26px}.diagram{height:calc(100% - 65px);min-height:200px;width:100%;touch-action:none}.diagram svg{display:block;max-width:none!important;width:100%;height:100%}.alternate-view #toggle{display:none!important}

@@ -4,6 +4,8 @@ Selected changes and verification notes, newest first.
 
 ## Unreleased
 
+- Home and Library have bottom navigation. Recording detail lets you check which panes to show. On phones, all three can stay open with a compact audio player. On narrower screens the map and transcript stack, and turning the phone manually puts them side by side when there is room. The embedded map fits itself again if its saved position would leave the pane blank.
+
 - Home shows the five newest recordings and opens a dedicated Library. Find folders and recordings by name, filter and sort the list, and move recordings into folders. Use Select on Home or Library to delete several recordings with one confirmation. Deleting a folder returns its recordings to the Library root.
 
 - Recording detail offers adaptive split layouts for Map, Transcript, and Audio. Selecting a map node highlights its verified transcript passage. Show in Audio jumps the shared recording timeline to the matching passage, including sources from merged recordings.

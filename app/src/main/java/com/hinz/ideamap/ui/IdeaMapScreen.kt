@@ -234,7 +234,7 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                     sessions = loadedSessions,
                     actionsEnabled = initialized && !busy,
                     deleting = deleting,
-                    onBack = { showLibrary = false },
+                    onHome = { showLibrary = false },
                     onOpen = { selectedId = it.id },
                     onDelete = { pendingDeleteIds = ArrayList(it) },
                     failedDeletionIds = failedDeletionIds.toSet(),
@@ -244,11 +244,21 @@ fun IdeaMapScreen(app: IdeaMapApp) {
             return@MaterialTheme
         }
         Scaffold(bottomBar = {
-            if (selectedId == null && selectingRecent) SelectionActions(
-                selectedCount = selectedRecent.size,
-                enabled = initialized && !busy && !deleting,
-                onDelete = { pendingDeleteIds = ArrayList(selectedRecent) },
-            )
+            if (selectedId == null) {
+                if (selectingRecent) {
+                    SelectionActions(
+                        selectedCount = selectedRecent.size,
+                        enabled = initialized && !busy && !deleting,
+                        onDelete = { pendingDeleteIds = ArrayList(selectedRecent) },
+                    )
+                } else {
+                    RecordingDestinations(
+                        librarySelected = false,
+                        enabled = initialized && !deleting,
+                        onOtherDestination = { showLibrary = true },
+                    )
+                }
+            }
         }) { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(if (selected == null) 0.dp else 16.dp), state = listState) {
                 item {
@@ -370,11 +380,6 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                                 }) { Text(if (selectingRecent) "Done" else "Select") }
                             }
                         }
-                        if (!selectingRecent) OutlinedButton(
-                            enabled = initialized && !deleting,
-                            onClick = { showLibrary = true },
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                        ) { Text("Library") }
                     }
                     if (recent.isEmpty()) item {
                         Text("Your recordings will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -70,7 +70,7 @@ internal fun RecordingLibraryScreen(
     sessions: List<Session>?,
     actionsEnabled: Boolean,
     deleting: Boolean,
-    onBack: () -> Unit,
+    onHome: () -> Unit,
     onOpen: (Session) -> Unit,
     onDelete: (List<String>) -> Unit,
     failedDeletionIds: Set<String> = emptySet(),
@@ -142,7 +142,7 @@ internal fun RecordingLibraryScreen(
         when {
             selecting -> clearSelection()
             !root -> openFolder(null)
-            else -> onBack()
+            else -> onHome()
         }
     }
 
@@ -226,27 +226,43 @@ internal fun RecordingLibraryScreen(
     }
 
     Scaffold(bottomBar = {
-        if (selecting) SelectionActions(
-            selectedCount = visibleSelection.size, enabled = canEdit,
-            onDelete = { onDelete(visibleSelection) },
-            onMove = { moveDestination = folderId; editor = "move"; error = null },
-        )
+        if (selecting) {
+            SelectionActions(
+                selectedCount = visibleSelection.size, enabled = canEdit,
+                onDelete = { onDelete(visibleSelection) },
+                onMove = { moveDestination = folderId; editor = "move"; error = null },
+            )
+        } else {
+            RecordingDestinations(
+                librarySelected = true,
+                enabled = !deleting && !saving,
+                onOtherDestination = onHome,
+            )
+        }
     }) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(enabled = !deleting && !saving, onClick = ::back) {
-                        Text(if (selecting) "Done" else if (root) "← Home" else "← Library")
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (loaded && !selecting && eligibleIds.isNotEmpty()) {
+                if (!root && !selecting) {
+                    TextButton(enabled = !deleting && !saving, onClick = ::back) { Text("← Library") }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = if (root) 12.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        folderNames[folderId] ?: "Library",
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selecting) {
+                        TextButton(enabled = !deleting && !saving, onClick = ::clearSelection) { Text("Done") }
+                    } else if (loaded && eligibleIds.isNotEmpty()) {
                         TextButton(enabled = canEdit, onClick = { selecting = true }) { Text("Select") }
                     }
                 }
-                Text(folderNames[folderId] ?: "Library", style = MaterialTheme.typography.headlineMedium)
             }
             item {
                 OutlinedTextField(

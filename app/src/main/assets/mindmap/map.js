@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   let mm, model, selected, viewport, lookup = new Map(), controlsBusy = false;
+  let loading = false, resize, viewportCheckPending = false;
   const el = id => document.getElementById(id);
   const words = text => (String(text).match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) || [])
     .map(word => word.toLowerCase().replaceAll('’', "'"));
@@ -165,6 +166,18 @@
     if (viewport) window.IdeaMapViewPrefs?.saveViewport?.(JSON.stringify(viewport));
   }
 
+  function viewportShowsLabel(map, transform) {
+    return mm.g.selectAll('g.markmap-node').data().some(node => {
+      const {x, y, width, height} = node.state.rect;
+      if (width <= 0 || height <= 0) return false;
+      const left = transform.applyX(x), top = transform.applyY(y);
+      const right = transform.applyX(x + width), bottom = transform.applyY(y + height);
+      const visibleWidth = Math.min(right, map.clientWidth) - Math.max(left, 0);
+      const visibleHeight = Math.min(bottom, map.clientHeight) - Math.max(top, 0);
+      return visibleWidth >= Math.min(8, right - left) && visibleHeight >= Math.min(8, bottom - top);
+    });
+  }
+
   function applyViewport(candidate) {
     const map = el('map');
     if (!mm || map.clientWidth <= 0 || map.clientHeight <= 0 || !candidate ||
@@ -173,6 +186,7 @@
       candidate.k < 0.01 || candidate.k > 100) return false;
     const {x, y, k} = candidate;
     const transform = d3.zoomIdentity.translate(map.clientWidth / 2 - x * k, map.clientHeight / 2 - y * k).scale(k);
+    if (!viewportShowsLabel(map, transform)) return false;
     mm.svg.call(mm.zoom.transform, transform);
     viewport = currentViewport();
     return true;
@@ -193,16 +207,21 @@
     const map = el('map');
     if (!mm || map.clientWidth <= 0 || map.clientHeight <= 0) return;
     const direction = map.clientWidth < 600 ? 'vertical' : 'horizontal';
-    if (map.dataset.direction !== direction) await mm.setData();
+    const {x1, y1, x2, y2} = mm.state.rect;
+    if (map.dataset.direction !== direction || x2 <= x1 || y2 <= y1) await mm.setData();
     if (!applyViewport(viewport)) await fitMap();
   }
 
   async function action(fn) {
     if (!mm || controlsBusy) return; controlsBusy = true;
     try { await fn(); if (selected) select(selected); } catch (_) { error(); }
-    finally { controlsBusy = false; }
+    finally {
+      controlsBusy = false;
+      if (viewportCheckPending) requestViewportCheck();
+    }
   }
   async function load(data) {
+    loading = true;
     try {
       model = data; selected = undefined; viewport = undefined; showDetails(false);
       const text = markdown(data.map);
@@ -235,6 +254,10 @@
       select(lookup.keys().next().value);
       document.documentElement.dataset.ready = 'true';
     } catch (_) { error(); document.documentElement.dataset.ready = 'error'; }
+    finally {
+      loading = false;
+      if (viewportCheckPending) requestViewportCheck();
+    }
   }
   el('map').addEventListener('click', event => {
     const link = event.target.closest('a'); if (!link) { requestAnimationFrame(() => { if (selected) select(selected); }); return; }
@@ -247,12 +270,20 @@
   el('expand').onclick = () => action(async () => { showDetails(false); walk(mm.state.data, n => { n.payload = {...n.payload,fold:0}; }); await mm.setData(); await fitMap(); });
   el('collapse').onclick = () => action(async () => { showDetails(false); walk(mm.state.data, (n,d) => { n.payload = {...n.payload,fold:d === 0 ? 0 : 1}; }); await mm.setData(); await fitMap(); });
   el('toggle').onclick = () => action(async () => { const item = treeNode(selected); if (item) { await mm.toggleNode(item); await fitMap(); } });
-  let resize;
-  new ResizeObserver(() => {
+  function requestViewportCheck() {
+    viewportCheckPending = true;
     clearTimeout(resize);
-    resize = setTimeout(() => action(showMindMap), 120);
-  }).observe(el('map'));
+    resize = setTimeout(() => {
+      if (!viewportCheckPending || loading || controlsBusy) return;
+      viewportCheckPending = false;
+      action(showMindMap);
+    }, 120);
+  }
+
+  new ResizeObserver(requestViewportCheck).observe(el('map'));
   window.ideaMap = {
+    setEmbeddedMode() { document.documentElement.classList.add('embedded-map'); },
+    requestViewportCheck,
     loadBase64(encoded) { return load(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded), c => c.charCodeAt(0))))); },
     // Pure conversion is also exercised by browser regression tests.
     markdown, select, audioAvailable, decorateMapLabels, restoreViewport, showMindMap

@@ -56,6 +56,12 @@ Record and transcribe locally with Whisper, review repetition suggestions or opt
 - Room version 11 adds folders and memberships. Deleting a folder unfiles its recordings. A failed recording deletion is reported per recording and can be retried.
 - Debug lint and both debug APK builds passed. The unit suite passed 244 of 245 tests, with the Windows symbolic-link fixture skipped. The host SQLite check upgraded a populated version 10 schema, verified the exported tables and indexes, and tested that each parent deletion only cascades to memberships. Build 60 was installed in place on the Samsung SM-S948B with a matching signer. Database and WAL, recordings, models, model settings, and the linked GGUF identity matched before first launch. The fictional phone test passed five recents including a filed recording, global and folder search, item and map-status filters, all four recording sort orders, folder creation, bulk move, rename and unfile, and bulk-delete confirmation and cancellation. Recording and model fingerprints still matched after fixture cleanup.
 
+## Bottom navigation and adaptive split update
+
+- Home and Library use bottom destinations. Selection mode shows its count and actions in the same area. Recording detail uses checkboxes for Map, Transcript and Audio. Manual rotation changes layout without changing the selected panes. On a phone, compact Audio stays visible below the reading panes or beneath Transcript beside Map, depending on the available width.
+- The embedded map checks whether a node is visible when restoring its saved position and when the pane resizes. If the saved position would leave a blank map, the viewer fits the map to the pane. Both offline browser suites passed, including recovery from an offscreen saved position and retention of a usable zoom and selected node.
+- Debug lint passed, the app and instrumentation APKs built, and 245 of 246 unit tests passed. Windows skipped the symbolic-link fixture. The prior phone results above are for the earlier interface. The updated navigation, embedded map and adaptive layout need an in-place phone check.
+
 ## Device testing follow-ups
 
 1. **If near-gate testing resumes, measure repeatability** before considering any lower threshold. Repeat privacy on longer fictional transcripts and run the deferred cleanup test if the phone naturally enters the test window. Record misses, over-redaction, corrections, numbers and negations. Test cancellation and reload.

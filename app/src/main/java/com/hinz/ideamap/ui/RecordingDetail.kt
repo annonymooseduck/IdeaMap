@@ -2,6 +2,7 @@ package com.hinz.ideamap.ui
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
 import android.media.MediaPlayer
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -10,7 +11,10 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -44,14 +50,7 @@ import java.io.File
 
 internal enum class DetailPane(val label: String) { AUDIO("Audio"), TRANSCRIPT("Transcript"), MAP("Map") }
 
-internal enum class DetailArrangement(val label: String, val panes: List<DetailPane>) {
-    TABS("Single pane", emptyList()),
-    MAP_TRANSCRIPT("Map + Transcript", listOf(DetailPane.MAP, DetailPane.TRANSCRIPT)),
-    MAP_AUDIO("Map + Audio", listOf(DetailPane.MAP, DetailPane.AUDIO)),
-    AUDIO_TRANSCRIPT("Audio + Transcript", listOf(DetailPane.AUDIO, DetailPane.TRANSCRIPT)),
-    ALL("Map + Transcript + Audio", listOf(DetailPane.MAP, DetailPane.TRANSCRIPT, DetailPane.AUDIO)),
-}
-
+private val detailReadingOrder = listOf(DetailPane.MAP, DetailPane.TRANSCRIPT, DetailPane.AUDIO)
 private const val MINIMUM_PANE_WIDTH_DP = 292f
 private const val PANE_DIVIDER_AND_GAPS_DP = 17f
 
@@ -61,20 +60,20 @@ internal fun detailPaneCapacity(widthDp: Float, fontScale: Float): Int {
     return (total / (paneWidth + PANE_DIVIDER_AND_GAPS_DP)).toInt().coerceIn(1, 3)
 }
 
-internal fun DetailArrangement.fittedPanes(capacity: Int): List<DetailPane> = when {
-    capacity < 2 -> emptyList()
-    this == DetailArrangement.ALL && capacity == 2 -> DetailArrangement.MAP_TRANSCRIPT.panes
-    else -> panes
+internal fun visibleDetailPanes(
+    preferred: Set<DetailPane>, tab: DetailPane, requested: DetailPane?,
+): List<DetailPane> {
+    if (preferred.size < 2) return listOf(tab)
+    return detailReadingOrder.filter { it in preferred || it == requested }
 }
 
-internal fun visibleDetailPanes(
-    fitted: List<DetailPane>, capacity: Int, tab: DetailPane, requested: DetailPane?,
-): List<DetailPane> = when {
-    fitted.isEmpty() -> listOf(tab)
-    requested == null || requested in fitted -> fitted
-    capacity == 3 -> DetailArrangement.ALL.panes
-    requested == DetailPane.AUDIO -> DetailArrangement.MAP_AUDIO.panes
-    else -> DetailArrangement.MAP_TRANSCRIPT.panes
+internal fun detailPaneColumns(
+    panes: List<DetailPane>, capacity: Int,
+): List<List<DetailPane>> = when {
+    capacity >= 3 && panes.size == 3 -> panes.map { listOf(it) }
+    capacity >= 2 && DetailPane.MAP in panes && DetailPane.TRANSCRIPT in panes ->
+        listOf(listOf(DetailPane.MAP), panes.filterNot { it == DetailPane.MAP })
+    else -> listOf(panes)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,11 +92,13 @@ internal fun RecordingDetailContent(
     val host = LocalActivity.current as? ComponentActivity ?: return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val paneState = rememberSaveableStateHolder()
-    var arrangement by rememberSaveable(session.id) { mutableStateOf(DetailArrangement.TABS.name) }
+    var preferredNames by rememberSaveable(session.id) { mutableStateOf(arrayListOf<String>()) }
+    val preferred = preferredNames.mapTo(mutableSetOf(), DetailPane::valueOf)
     var requestedPane by rememberSaveable(session.id) { mutableStateOf<String?>(null) }
-    var showArrangements by remember { mutableStateOf(false) }
+    var showArrangements by rememberSaveable(session.id) { mutableStateOf(false) }
+    var draftNames by rememberSaveable(session.id) { mutableStateOf(arrayListOf<String>()) }
     var showMapDetails by rememberSaveable(session.id) { mutableStateOf(false) }
-    var transcriptBelowMap by rememberSaveable(session.id) { mutableStateOf(false) }
+
     var returnToMap by rememberSaveable(session.id) { mutableStateOf(false) }
     var sourceId by rememberSaveable(session.id) { mutableStateOf<String?>(null) }
     var sourceQuote by rememberSaveable(session.id) { mutableStateOf<String?>(null) }
@@ -122,14 +123,18 @@ internal fun RecordingDetailContent(
     val followSource by rememberUpdatedState<(MapSource?) -> Unit>(::follow)
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val configuration = LocalConfiguration.current
         val capacity = detailPaneCapacity(maxWidth.value, LocalDensity.current.fontScale)
-        val chosen = DetailArrangement.valueOf(arrangement)
-        val fitted = chosen.fittedPanes(capacity)
         val requested = requestedPane?.let(DetailPane::valueOf)
-        val panes = visibleDetailPanes(fitted, capacity, DetailPane.entries[tab], requested)
+        val panes = visibleDetailPanes(preferred, DetailPane.entries[tab], requested)
+        val columns = detailPaneColumns(panes, capacity)
         val split = panes.size > 1
-        val canStackTranscript = !split && tab == DetailPane.MAP.ordinal &&
-            chosen in listOf(DetailArrangement.MAP_TRANSCRIPT, DetailArrangement.ALL)
+        val compactAudio = split && columns.size < 3
+        val stackedReading = columns.any { DetailPane.MAP in it && DetailPane.TRANSCRIPT in it }
+        val splitViewport = remember { BringIntoViewRequester() }
+        LaunchedEffect(panes, columns.size) {
+            if (split) splitViewport.bringIntoView()
+        }
 
         BackHandler(returnToMap && !split && tab == DetailPane.AUDIO.ordinal) {
             returnToMap = false
@@ -139,7 +144,7 @@ internal fun RecordingDetailContent(
         fun showPane(pane: DetailPane) {
             if (pane != DetailPane.AUDIO) returnToMap = false
             onTab(pane.ordinal)
-            requestedPane = pane.name.takeIf { split && pane !in fitted }
+            requestedPane = pane.name.takeIf { split && pane !in preferred }
         }
 
         fun seek(match: MapSource, resume: Boolean = audio.wantsPlayback) {
@@ -221,22 +226,58 @@ internal fun RecordingDetailContent(
             while (audio.playing) { audio.updatePosition(); delay(200) }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.align(Alignment.End)) {
-                TextButton(onClick = { showArrangements = true }) {
-                    Text(if (chosen == DetailArrangement.TABS) "Split view" else "Split view · " + chosen.label)
-                }
-                DropdownMenu(expanded = showArrangements, onDismissRequest = { showArrangements = false }) {
-                    for (choice in DetailArrangement.entries) {
-                        DropdownMenuItem(text = { Text(choice.label) }, onClick = {
-                            arrangement = choice.name
-                            requestedPane = null
-                            showArrangements = false
-                        })
+        if (showArrangements) AlertDialog(
+            onDismissRequest = { showArrangements = false },
+            title = { Text("Split view") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    detailReadingOrder.forEach { pane ->
+                        val checked = pane.name in draftNames
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                                value = checked, role = Role.Checkbox,
+                                onValueChange = { selected ->
+                                    draftNames = ArrayList(if (selected) draftNames + pane.name else draftNames - pane.name)
+                                },
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Checkbox(checked = checked, onCheckedChange = null)
+                            Text(pane.label)
+                        }
                     }
                 }
+            },
+            confirmButton = {
+                TextButton(enabled = draftNames.isNotEmpty(), onClick = {
+                    preferredNames = ArrayList(draftNames)
+                    requestedPane = null
+                    returnToMap = false
+                    draftNames.singleOrNull()?.let { onTab(DetailPane.valueOf(it).ordinal) }
+                    showArrangements = false
+                }) { Text("Apply") }
+            },
+            dismissButton = { TextButton(onClick = { showArrangements = false }) { Text("Cancel") } },
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(
+                onClick = {
+                    draftNames = ArrayList((if (preferred.size > 1) preferred else setOf(DetailPane.entries[tab])).map { it.name })
+                    showArrangements = true
+                },
+                modifier = Modifier.align(Alignment.End),
+            ) { Text("Split view") }
+            if (stackedReading) {
+                Text(
+                    if (configuration.orientation == Configuration.ORIENTATION_PORTRAIT) "Rotate for side-by-side view"
+                    else "Map and transcript are stacked at this width",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            if (split && requested != null && panes != fitted) {
+            if (split && requested != null && requested !in preferred) {
                 TextButton(onClick = { requestedPane = null }) { Text("Restore split arrangement") }
             }
             if (!split) {
@@ -246,73 +287,77 @@ internal fun RecordingDetailContent(
                     }
                 }
             }
-            val minimumHeight = if (canStackTranscript && transcriptBelowMap && !showMapDetails) 500.dp else 240.dp
-            val height = (LocalConfiguration.current.screenHeightDp.dp - if (split) 120.dp else 155.dp)
+            val minimumHeight = when {
+                stackedReading -> if (compactAudio && DetailPane.AUDIO in panes) 580.dp else 480.dp
+                else -> 260.dp
+            }
+            val height = (configuration.screenHeightDp.dp - if (split) 110.dp else 155.dp)
                 .coerceAtLeast(minimumHeight)
-            Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(if (split) 8.dp else 0.dp)) {
-                panes.forEachIndexed { index, pane ->
-                    key(pane) {
-                        if (index > 0) VerticalDivider(Modifier.fillMaxHeight())
-                        Column(Modifier.weight(1f).fillMaxHeight()) {
-                            if (split) Text(pane.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
-                            paneState.SaveableStateProvider(pane.name) {
-                                when (pane) {
-                                    DetailPane.AUDIO -> {
-                                        val audioSession = sessions.firstOrNull { it.id == audioId.value } ?: session
-                                        AudioTimeline(
-                                            audioSession, session, audio, enabled,
-                                            onOriginal = { audio.seekSource(session, 0, audio.wantsPlayback) },
-                                            onTranscript = { showPane(DetailPane.TRANSCRIPT) },
-                                            onMap = if (panel != null) ({ showPane(DetailPane.MAP) }) else null,
-                                            onImprove = onImproveAudio,
-                                        )
-                                    }
-                                    DetailPane.TRANSCRIPT -> RecordingTranscript(
-                                        app, session, source, selectionCount, enabled, onTranscribe, onModels,
-                                        onMap = { showPane(DetailPane.MAP) },
-                                        modifier = Modifier.fillMaxSize(),
+            Row(
+                Modifier.fillMaxWidth().height(height).bringIntoViewRequester(splitViewport),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                columns.forEachIndexed { index, column ->
+                    if (index > 0) VerticalDivider(Modifier.fillMaxHeight())
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        column.forEachIndexed { row, pane ->
+                            key(pane) {
+                                if (row > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                val compact = pane == DetailPane.AUDIO && compactAudio
+                                val modifier = if (compact) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().weight(1f)
+                                Column(modifier) {
+                                    if (split && !compact) Text(
+                                        pane.label, style = MaterialTheme.typography.titleMedium,
+                                        modifier = Modifier.padding(bottom = 4.dp),
                                     )
-                                    DetailPane.MAP -> {
-                                        val viewer = panel
-                                        if (viewer != null && !showMapDetails) {
-                                            key(viewer) {
-                                                AndroidView(
-                                                    factory = {
-                                                        (viewer.view.parent as? ViewGroup)?.removeView(viewer.view)
-                                                        viewer.view
-                                                    },
-                                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    paneState.SaveableStateProvider(pane.name) {
+                                        when (pane) {
+                                            DetailPane.AUDIO -> {
+                                                val audioSession = recordings.firstOrNull { it.id == audioId.value } ?: session
+                                                val original = { audio.seekSource(session, 0, audio.wantsPlayback) }
+                                                if (compact) CompactAudio(
+                                                    audioSession, session, audio, enabled, original,
+                                                ) else AudioTimeline(
+                                                    audioSession, session, audio, enabled,
+                                                    onOriginal = original,
+                                                    onTranscript = { showPane(DetailPane.TRANSCRIPT) },
+                                                    onMap = if (panel != null) ({ showPane(DetailPane.MAP) }) else null,
+                                                    onImprove = onImproveAudio,
                                                 )
                                             }
-                                            TextButton(onClick = { showMapDetails = true }) { Text("Map details") }
-                                            if (canStackTranscript) {
-                                                TextButton(onClick = { transcriptBelowMap = !transcriptBelowMap }) {
-                                                    Text(if (transcriptBelowMap) "Hide transcript below map" else "Show transcript below map")
-                                                }
-                                                if (transcriptBelowMap) {
-                                                    HorizontalDivider()
-                                                    paneState.SaveableStateProvider(DetailPane.TRANSCRIPT.name) {
-                                                        RecordingTranscript(
-                                                            app, session, source, selectionCount, enabled, onTranscribe, onModels,
-                                                            onMap = { showPane(DetailPane.MAP) },
-                                                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                                            DetailPane.TRANSCRIPT -> RecordingTranscript(
+                                                app, session, source, selectionCount, enabled, onTranscribe, onModels,
+                                                onMap = { showPane(DetailPane.MAP) },
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                            DetailPane.MAP -> {
+                                                val viewer = panel
+                                                if (viewer != null && !showMapDetails) {
+                                                    key(viewer) {
+                                                        AndroidView(
+                                                            factory = {
+                                                                (viewer.view.parent as? ViewGroup)?.removeView(viewer.view)
+                                                                viewer.view
+                                                            },
+                                                            modifier = Modifier.fillMaxWidth().weight(1f),
+                                                        )
+                                                    }
+                                                    TextButton(onClick = { showMapDetails = true }) { Text("Map details") }
+                                                } else {
+                                                    if (viewer != null) {
+                                                        TextButton(onClick = { showMapDetails = false }) { Text("Back to map view") }
+                                                    }
+                                                    Column(
+                                                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                                    ) {
+                                                        CleanupPanel(
+                                                            app, session, enabled, onModels, mapOnly = true,
+                                                            onReview = { showPane(DetailPane.TRANSCRIPT) },
+                                                            onOpenMap = { openMap() },
                                                         )
                                                     }
                                                 }
-                                            }
-                                        } else {
-                                            if (viewer != null) {
-                                                TextButton(onClick = { showMapDetails = false }) { Text("Back to map view") }
-                                            }
-                                            Column(
-                                                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                            ) {
-                                                CleanupPanel(
-                                                    app, session, enabled, onModels, mapOnly = true,
-                                                    onReview = { showPane(DetailPane.TRANSCRIPT) },
-                                                    onOpenMap = { openMap() },
-                                                )
                                             }
                                         }
                                     }
@@ -327,11 +372,31 @@ internal fun RecordingDetailContent(
 }
 
 @Composable
+private fun CompactAudio(
+    recording: Session, base: Session, audio: DetailAudio, enabled: Boolean, onOriginal: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (recording.id == base.id) "Audio" else "Source recording · " + recording.displayName(),
+                modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (recording.id != base.id) {
+                TextButton(onClick = onOriginal, enabled = enabled) { Text("Original") }
+            }
+        }
+        PlaybackControls(recording, audio, enabled)
+        audio.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
 private fun AudioTimeline(
     recording: Session, base: Session, audio: DetailAudio, enabled: Boolean,
     onOriginal: () -> Unit, onTranscript: () -> Unit, onMap: (() -> Unit)?, onImprove: () -> Unit,
 ) {
-    val canPlay = enabled && recording.status != RecordingStatus.RECORDING && recording.durationMs > 0
+
     var linkStatus by remember(base.id) { mutableIntStateOf(0) }
     LaunchedEffect(base.id, enabled, base.rawTranscript) {
         if (enabled && base.transcriptionStatus == TranscriptionStatus.DONE) {
@@ -350,25 +415,7 @@ private fun AudioTimeline(
             Text("Source recording · " + recording.displayName(), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = onOriginal, enabled = enabled) { Text("Return to original recording") }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledIconButton(enabled = canPlay, onClick = { audio.toggle(recording) }) {
-                Icon(painterResource(if (audio.wantsPlayback) R.drawable.ic_pause else R.drawable.ic_play),
-                    contentDescription = if (audio.wantsPlayback) "Pause" else "Play recording")
-            }
-            Column(Modifier.weight(1f)) {
-                val end = recording.durationMs.coerceAtLeast(1)
-                Slider(
-                    value = audio.position.coerceIn(0, end).toFloat(),
-                    onValueChange = { audio.seekSource(recording, it.toLong(), audio.wantsPlayback) },
-                    valueRange = 0f..end.toFloat(),
-                    enabled = canPlay,
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(duration(audio.position), style = MaterialTheme.typography.bodySmall)
-                    Text(duration(recording.durationMs), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
+        PlaybackControls(recording, audio, enabled)
         audio.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (!enabled) Text("Playback is available after local processing stops.")
         if (recording.id == base.id && base.transcriptionStatus == TranscriptionStatus.DONE) {
@@ -383,6 +430,30 @@ private fun AudioTimeline(
         }
         OutlinedButton(onClick = onTranscript) { Text("Review transcript") }
         onMap?.let { TextButton(onClick = it) { Text("Back to map") } }
+    }
+}
+
+@Composable
+private fun PlaybackControls(recording: Session, audio: DetailAudio, enabled: Boolean) {
+    val canPlay = enabled && recording.status != RecordingStatus.RECORDING && recording.durationMs > 0
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FilledIconButton(enabled = canPlay, onClick = { audio.toggle(recording) }) {
+            Icon(painterResource(if (audio.wantsPlayback) R.drawable.ic_pause else R.drawable.ic_play),
+                contentDescription = if (audio.wantsPlayback) "Pause" else "Play recording")
+        }
+        Column(Modifier.weight(1f)) {
+            val end = recording.durationMs.coerceAtLeast(1)
+            Slider(
+                value = audio.position.coerceIn(0, end).toFloat(),
+                onValueChange = { audio.seekSource(recording, it.toLong(), audio.wantsPlayback) },
+                valueRange = 0f..end.toFloat(),
+                enabled = canPlay,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(duration(audio.position), style = MaterialTheme.typography.bodySmall)
+                Text(duration(recording.durationMs), style = MaterialTheme.typography.bodySmall)
+            }
+        }
     }
 }
 

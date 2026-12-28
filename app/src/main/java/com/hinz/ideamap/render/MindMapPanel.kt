@@ -34,6 +34,7 @@ internal class MindMapPanel(
     panelKey: String? = null,
 ) {
     val view: View
+    private val embedded = onOpenFull != null
     private val frame: FrameLayout
     private val status: TextView
     private val reload: Button
@@ -91,6 +92,18 @@ internal class MindMapPanel(
     private var closed = false
     private var loaded = false
     private var failed = false
+    private val checkViewport = Runnable {
+        val current = web ?: return@Runnable
+        if (loaded && !closed && !failed && current.isAttachedToWindow && current.width > 0 && current.height > 0) {
+            current.evaluateJavascript("window.ideaMap?.requestViewportCheck();", null)
+        }
+    }
+
+    private fun requestViewportCheck() {
+        if (!embedded || !loaded) return
+        handler.removeCallbacks(checkViewport)
+        handler.post(checkViewport)
+    }
 
     init {
         stateKey?.let { key ->
@@ -279,6 +292,9 @@ internal class MindMapPanel(
                     val currentView=runCatching{ViewerSettings.clean(preferences.getString(preferenceKey,"{}")?:"{}",nodeIds)}.getOrDefault("{}")
                     val viewport = preferences.getString("$preferenceKey:viewport", null)?.let(::cleanViewport)
                     val viewportJson = JSONObject.quote(viewport ?: "null")
+                    if (embedded) {
+                        view.evaluateJavascript("window.ideaMap?.setEmbeddedMode();", null)
+                    }
                     val script = "window.ideaMap ? (window.ideaMap.loadBase64(${JSONObject.quote(data)}, ${JSONObject.quote(currentView)}, JSON.parse($viewportJson)), 'started') : 'missing';"
                     view.evaluateJavascript(script) { result ->
                         if (web === view && result == "\"missing\"") fail("MAP_SCRIPT", "The local scripts did not initialize. Try Reload or view JSON.")
@@ -299,6 +315,17 @@ internal class MindMapPanel(
                     return true
                 }
             }
+            if (embedded) {
+                view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(v: View) = requestViewportCheck()
+                    override fun onViewDetachedFromWindow(v: View) {
+                        handler.removeCallbacks(checkViewport)
+                    }
+                })
+                view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                    if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) requestViewportCheck()
+                }
+            }
             frame.addView(view, FrameLayout.LayoutParams(-1, -1))
             val started = SystemClock.elapsedRealtime()
             val watch = object : Runnable {
@@ -312,6 +339,7 @@ internal class MindMapPanel(
                         if (result == "\"true\"") {
                             loaded = true; status.text = "Offline map · screenshots enabled"
                             status.visibility = View.GONE
+                            requestViewportCheck()
                         } else if (result == "\"error\"") fail("MAP_RENDER", "This map could not be drawn. View JSON or try Reload.")
                     }
                     handler.postDelayed(this, 300)

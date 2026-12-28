@@ -39,18 +39,18 @@ adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.ui.Recording
 ~~~
 
 - Run the debug unit suite for Library search, item and status filters, sort order, and partial failure with a retry in confirmed bulk deletion. The Android MigrationTest opens a populated version 1 database, upgrades to the current schema, checks transactional folder moves and verifies that deleting a folder preserves the recording, transcript and privacy draft.
-- On an authorized phone, use at least six fictional recordings and several folders. Verify that Home shows five newest across folders and Library shows folders beside unfiled recordings. Check Library-wide and folder-scoped search, Folders only, Recordings only, and sorting with a map-status filter.
+- On an authorized phone, use at least six fictional recordings and several folders. Verify that Home shows five newest across folders and Library shows folders beside unfiled recordings. Switch with the bottom destinations, confirm Library retains its position, and check that selection actions take the bottom area during Select. Check Library-wide and folder-scoped search, Folders only, Recordings only, and sorting with a map-status filter.
 - Move a fictional recording with a saved map into a folder and open it from Home and Library. Rename and delete the folder and reopen the same recording from Library root. Check recording and folder paths in search results. From Home and Library, cancel a bulk delete, then confirm a deletion of fictional recordings and check the count and remaining rows. Repeat the navigation and selection checks with large Android display text.
 
 ## Adaptive recording detail and shared timeline
 
-On a fictional saved recording, open each Split view arrangement at a width that fits. Rotate or resize the window and verify the selected arrangement returns when it fits. On a narrow screen, use the tabs and try expanding the transcript below the saved map. Repeat with large text. Check independent scrolling, full-width map access, and retained map viewport and audio position.
+On a fictional saved recording, open Split view and check Map, Transcript and Audio. Use Apply and verify all three are visible. Verify Map and Transcript stack in portrait, and manually rotate to put Map beside Transcript with compact playback beneath Transcript. On a wide screen, check all three columns. Reopen the picker, deselect panes and verify their choices survive manual rotation. Repeat with large text. Check that a map node is visible inside the embedded viewport on opening and after rotation. Check independent scrolling, full-width map access, and retained audio position.
 
 Select a node, read around the highlight, then use Back to source. Select an ambiguous or ungrounded node and check that the transcript keeps its scroll position. In a merged map, confirm the source recording label and try the original recording and a follow-up. Use Show in Audio for forward and backward jumps while paused and while playing. Exercise visible and hidden Audio, returning to Map, missing audio, and resolved answers. Verify that only one recording plays.
 
 Test naming focus, Skip, rotation, and save failure. Scroll a long privacy preview and check that the review and approval controls remain reachable. Repeat privacy editing and explicit final confirmation from the split Map pane.
 
-The fictional RecordingSplitPhoneTest.followsBaseAndMergedSourcesIntoMainAudio case exercises the recording-detail screen, all two-pane pairings, phone-width fallback, and the shared timeline. It verifies both picker choices and preserves paused or playing intent as applicable. Run it after the in-place update checks.
+The fictional RecordingSplitPhoneTest.followsBaseAndMergedSourcesIntoMainAudio case exercises the recording-detail screen, all two-pane pairings, the compact three-pane phone layout, and the shared timeline. It verifies both picker choices and preserves paused or playing intent as applicable. Run it after the in-place update checks.
 
 ```powershell
 adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.ui.RecordingSplitPhoneTest#followsBaseAndMergedSourcesIntoMainAudio' com.hinz.ideamap.test/androidx.test.runner.AndroidJUnitRunner

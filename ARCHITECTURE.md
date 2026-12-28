@@ -20,6 +20,7 @@ IdeaMap is an Android application (API 29+, arm64) for local recording and trans
 
 ## Runtime and storage
 
+- Home and Library share bottom navigation. Selection mode uses the bottom area for its recording actions. Recording detail stores the chosen panes separately from their placement. Available width and font scale determine the arrangement. All selected panes stay available, and split audio uses the same playback controls and timeline as the full Audio tab.
 - The recording Library stores folders and optional memberships in separate Room tables. A move updates memberships in one transaction. Deleting a folder removes its memberships and returns the recordings to the Library root. Home and Library send confirmed recording IDs through the same application-scoped deletion queue and report failures by recording.
 - Room stores sessions, tests, drafts and merge revisions in `databases/ideamap.db`. WAV files live under `files/recordings/`. Managed weights use `no_backup/models/<model-id>/`. Whisper handles speech and Qwen3 4B GGUF handles cleanup and privacy. Older model-selection preferences have no effect. The persisted GGUF document URI remains in `local-models` and the linked file remains user-owned. Historical model IDs in Room still describe their original runs.
 - Local models can reclaim retired model storage with confirmation. The inventory and removal target only known retired model directories, their scoped LiteRT caches, and recognized shared XNNPACK files. The action never traverses symbolic links.

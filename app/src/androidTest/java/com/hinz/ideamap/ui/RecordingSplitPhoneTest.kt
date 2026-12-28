@@ -108,34 +108,38 @@ class RecordingSplitPhoneTest {
                 scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
                 await("portrait orientation") { orientation(scenario) == Configuration.ORIENTATION_PORTRAIT }
                 click(baseName)
-                click("Split view")
-                click("Map + Transcript")
-                await("Map tab or embedded map panel") { find("Map") != null || find("Full-width map") != null }
-                if (find("Full-width map") == null) click("Map")
+                choosePanes(setOf("Map", "Transcript"))
                 awaitMap(scenario)
-                if (find("Back to source") == null && find("Hide transcript below map") == null) {
-                    bringIntoView("Show transcript below map")
-                    click("Show transcript below map")
-                }
+                assertEmbeddedMapFits(scenario)
                 selectNode(scenario, "Cedar box")
                 awaitLabel("Source at 00:03")
                 awaitLabel(baseQuote)
                 awaitLabel("Back to source")
-                Log.i("IdeaMapPhoneCheck", "Fictional base source followed at 00:03 in portrait")
+                Log.i("IdeaMapPhoneCheck", "Checkbox split showed a fitted embedded map and transcript in portrait")
 
+                val portraitBounds = viewBounds(scenario)
                 scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
                 await("landscape orientation") { orientation(scenario) == Configuration.ORIENTATION_LANDSCAPE }
                 awaitMap(scenario)
-                bringIntoView("Split view · Map + Transcript")
-                awaitLabel("Split view · Map + Transcript")
-                if (find("Show transcript below map") != null) click("Show transcript below map")
+                assertEmbeddedMapFits(scenario)
+                val mapAfterRotation = viewBounds(scenario)
+                scenario.onActivity { activity ->
+                    assertTrue(
+                        "The embedded map remains visible after rotation",
+                        activity.findViewById<WebView>(R.id.map_web)?.isShown == true,
+                    )
+                }
+                assertTrue(
+                    "The embedded viewport changed size after rotation",
+                    portraitBounds.width() != mapAfterRotation.width() ||
+                        portraitBounds.height() != mapAfterRotation.height(),
+                )
                 selectNode(scenario, "Cedar box")
                 bringIntoView("Back to source")
                 val transcriptBounds = awaitLabel("Back to source").let { Rect().also(it::getBoundsInScreen) }
                 val mapBounds = viewBounds(scenario)
-                val sideBySide = transcriptBounds.left >= mapBounds.right - 2
-                assertTrue("The test phone should show both landscape panes side by side", sideBySide)
-                Log.i("IdeaMapPhoneCheck", "Fictional Map and Transcript verified side by side")
+                assertTrue("The landscape panes should be side by side", transcriptBounds.left >= mapBounds.right - 2)
+                Log.i("IdeaMapPhoneCheck", "Checkbox split showed the embedded map fitted and side by side in landscape")
 
                 var mapBefore: WebView? = null
                 scenario.onActivity { mapBefore = it.findViewById(R.id.map_web) }
@@ -144,61 +148,77 @@ class RecordingSplitPhoneTest {
                 click(baseName + "\n" + baseQuote)
                 awaitLabel("Play recording")
                 awaitTimeline(17_000, 3_000..3_000)
-                if (sideBySide) {
-                    scenario.onActivity {
-                        assertTrue("Audio reveal keeps the same map visible",
-                            it.findViewById<WebView>(R.id.map_web) === mapBefore && mapBefore.isShown)
-                    }
+                awaitLabel("Restore split arrangement")
+                scenario.onActivity {
+                    assertTrue(
+                        "Audio seeking keeps the compact player beside the embedded map",
+                        it.findViewById<WebView>(R.id.map_web) === mapBefore && mapBefore?.isShown == true,
+                    )
                 }
-                Log.i("IdeaMapPhoneCheck", "Fictional base source sought to 00:03 while paused")
+                Log.i("IdeaMapPhoneCheck", "Fictional base source sought to 00:03 in compact audio")
 
                 click("Play recording")
                 awaitLabel("Pause")
-                click(if (sideBySide) "Restore split arrangement" else "Back to map")
+                click("Restore split arrangement")
                 awaitMap(scenario)
                 selectNode(scenario, "Brass bell")
-                bringIntoView("Source recording · " + mergedName)
+                bringIntoView("Back to source")
                 awaitLabel("Source recording · " + mergedName)
                 awaitLabel("Source at 00:08")
                 awaitLabel(mergedQuote)
                 awaitLabel("Back to source")
                 showInAudio(scenario, "Brass bell")
-                awaitLabel("Return to original recording")
+                awaitLabel("Source recording · " + mergedName)
+                click("Original")
+                awaitLabel("Audio")
+                awaitLabel("Pause")
+                awaitTimeline(17_000, 0..1_000)
+                click("Restore split arrangement")
+                awaitMap(scenario)
+                selectNode(scenario, "Brass bell")
+                showInAudio(scenario, "Brass bell")
                 awaitLabel("Source recording · " + mergedName)
                 awaitLabel("Pause")
-                awaitTimeline(27_000, 9_000..15_999)
+                awaitTimeline(27_000, 8_000..8_999)
                 click("Pause")
-                awaitLabel("Play recording")
-                Log.i("IdeaMapPhoneCheck", "Fictional merged source followed at 00:08 and shared playback advanced")
-                click(if (sideBySide) "Restore split arrangement" else "Back to map")
+                Log.i("IdeaMapPhoneCheck", "Compact audio switched from original to merged source while playing")
+                click("Restore split arrangement")
                 awaitMap(scenario)
+                selectNode(scenario, "Cedar box")
                 showInAudio(scenario, "Cedar box")
                 awaitLabel("Choose source audio")
                 click(mergedName + "\n" + supportQuote)
                 awaitTimeline(27_000, 15_000..15_000)
-                awaitLabel("Play recording")
-                Log.i("IdeaMapPhoneCheck", "Shared timeline verified both source-picker choices")
+                awaitLabel("Restore split arrangement")
+                Log.i("IdeaMapPhoneCheck", "Compact shared timeline verified the selected merged source offset")
 
-                bringIntoView("Split view · Map + Transcript", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-                click("Split view · Map + Transcript")
-                click("Map + Audio")
+                choosePanes(setOf("Map", "Audio"))
                 awaitMap(scenario)
                 awaitLabel("Play recording")
-                bringIntoView("Split view · Map + Audio", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-                click("Split view · Map + Audio")
-                click("Audio + Transcript")
-                awaitLabel("Play recording")
-                awaitLabel("Back to source")
+                awaitLabel("Source recording · " + mergedName)
                 scenario.onActivity {
-                    assertEquals("The Audio + Transcript pair detaches the map", null, it.findViewById<WebView>(R.id.map_web))
+                    assertTrue("Map and compact audio remain together", it.findViewById<WebView>(R.id.map_web)?.isShown == true)
                 }
-                bringIntoView("Split view · Audio + Transcript", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-                click("Split view · Audio + Transcript")
-                click("Map + Transcript + Audio")
+                Log.i("IdeaMapPhoneCheck", "Checkbox Map and Audio pair used compact controls")
+
+                choosePanes(setOf("Transcript", "Audio"))
+                awaitLabel("Play recording")
+                awaitLabel("Source recording · " + mergedName)
+                scenario.onActivity {
+                    assertEquals("Transcript and compact Audio do not attach a hidden map", null, it.findViewById<WebView>(R.id.map_web))
+                }
+                Log.i("IdeaMapPhoneCheck", "Checkbox Transcript and Audio pair used compact controls")
+
+                choosePanes(setOf("Map", "Transcript", "Audio"))
                 awaitMap(scenario)
                 awaitLabel("Back to source")
-                assertTrue("The three-pane choice falls back to two at phone width", find("Play recording") == null)
-                Log.i("IdeaMapPhoneCheck", "Verified all two-pane pairings and the phone-width fallback")
+                awaitLabel("Play recording")
+                awaitLabel("Source recording · " + mergedName)
+                scenario.onActivity {
+                    assertTrue("All three panes keep the map visible", it.findViewById<WebView>(R.id.map_web)?.isShown == true)
+                }
+                assertEmbeddedMapFits(scenario)
+                Log.i("IdeaMapPhoneCheck", "All three panes showed Map, Transcript, and compact Audio")
             }
         } finally {
             try {
@@ -215,6 +235,60 @@ class RecordingSplitPhoneTest {
         }
     }
 
+    private fun choosePanes(labels: Set<String>) {
+        click("Split view")
+        awaitLabel("Apply")
+        for (label in listOf("Map", "Transcript", "Audio")) {
+            setPaneChecked(label, label in labels)
+        }
+        click("Apply")
+        instrumentation.waitForIdleSync()
+    }
+
+    private fun setPaneChecked(label: String, wanted: Boolean) {
+        await("checkbox " + label) {
+            val box = checkbox(label) ?: return@await false
+            if (box.isChecked == wanted) true
+            else box.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+    }
+
+    private fun checkbox(label: String): AccessibilityNodeInfo? {
+        val automation = instrumentation.uiAutomation
+        if (Build.VERSION.SDK_INT >= 33) automation.clearCache()
+        fun findTarget(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null) return null
+            if (node.isVisibleToUser && node.text?.toString() == label) {
+                var row: AccessibilityNodeInfo? = node
+                repeat(5) {
+                    if (row?.isCheckable == true) return row
+                    row = row?.parent
+                }
+            }
+            for (index in 0 until node.childCount) findTarget(node.getChild(index))?.let { return it }
+            return null
+        }
+        return findTarget(automation.rootInActiveWindow)
+    }
+
+    private fun assertEmbeddedMapFits(scenario: ActivityScenario<MainActivity>) {
+        val script = """(() => {
+            const svg = document.getElementById('map');
+            if (!svg) return false;
+            const viewport = svg.getBoundingClientRect();
+            const links = [...svg.querySelectorAll('.markmap-node a')];
+            return viewport.width > 0 && viewport.height > 0 && links.length > 0 &&
+                links.every(link => {
+                    const node = link.getBoundingClientRect();
+                    return node.width > 0 && node.height > 0 &&
+                        node.left >= viewport.left - 1 && node.right <= viewport.right + 1 &&
+                        node.top >= viewport.top - 1 && node.bottom <= viewport.bottom + 1;
+                });
+        })()"""
+        await("embedded map nodes fit within the visible map pane", 12_000) {
+            javascript(scenario, script) == "true"
+        }
+    }
     private fun orientation(scenario: ActivityScenario<MainActivity>): Int {
         var orientation = Configuration.ORIENTATION_UNDEFINED
         scenario.onActivity { orientation = it.resources.configuration.orientation }
