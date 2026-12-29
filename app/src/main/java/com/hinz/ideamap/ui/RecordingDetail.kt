@@ -89,6 +89,8 @@ internal fun RecordingDetailContent(
     onTranscribe: () -> Unit,
     onImproveAudio: () -> Unit,
     onModels: () -> Unit,
+    canExportTranscript: Boolean,
+    onExportTranscript: () -> Unit,
 ) {
     val host = LocalActivity.current as? ComponentActivity ?: return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -352,6 +354,8 @@ internal fun RecordingDetailContent(
                                                 onFollowAudio = { followAudio.value = true },
                                                 onReturnToOriginal = { followAudio.value = false },
                                                 onMap = { showPane(DetailPane.MAP) },
+                                                canExportTranscript = canExportTranscript,
+                                                onExportTranscript = onExportTranscript,
                                                 modifier = Modifier.fillMaxSize(),
                                             )
                                             DetailPane.MAP -> {

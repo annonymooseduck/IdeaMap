@@ -42,6 +42,8 @@ import com.hinz.ideamap.R
 import com.hinz.ideamap.audio.*
 import com.hinz.ideamap.batch.BatchStage
 import com.hinz.ideamap.data.*
+import com.hinz.ideamap.render.MindMapActivity
+import com.hinz.ideamap.render.TranscriptMarkdown
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import java.text.SimpleDateFormat
@@ -136,6 +138,24 @@ fun IdeaMapScreen(app: IdeaMapApp) {
         }
     }
     val selected = sessions.firstOrNull { it.id == selectedId }
+    val exportRecording = rememberRecordingExporter(app)
+    val hasMap: Boolean
+    val hasReviewedTranscript: Boolean
+    if (selected != null) {
+        val drafts by app.redactions.drafts.collectAsStateWithLifecycle(initialValue = emptyList())
+        val cleanupResults by remember(app) { app.cleanup.observe() }
+            .collectAsStateWithLifecycle(initialValue = emptyList())
+        hasMap = drafts.any { it.sessionId == selected.id && it.state == "SUCCEEDED" && !it.resultJson.isNullOrBlank() }
+        val savedTranscript = cleanupResults.firstOrNull { it.sessionId == selected.id }
+        hasReviewedTranscript = remember(selected, savedTranscript) {
+            TranscriptMarkdown.selected(selected, savedTranscript) != null
+        }
+    } else {
+        hasMap = false
+        hasReviewedTranscript = false
+    }
+    var showExport by rememberSaveable(selectedId) { mutableStateOf(false) }
+    val exportEnabled = initialized && !deleting && !busy && selected?.status != RecordingStatus.RECORDING
     var detailTab by rememberSaveable(selectedId) { mutableIntStateOf(batchDetailTab ?: if (selected?.transcriptionStatus == TranscriptionStatus.DONE) 1 else 0) }
     var recordingMenuOpen by remember(selectedId) { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -176,6 +196,23 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                 }, onModels = { showModels = true })
             }
             return@MaterialTheme
+        }
+        if (showExport && selected != null) {
+            RecordingExportDialog(
+                hasMap = hasMap && exportEnabled,
+                hasTranscript = hasReviewedTranscript && exportEnabled,
+                onExport = { content, format ->
+                    showExport = false
+                    exportRecording(selected.id, content, format)
+                },
+                onPng = {
+                    showExport = false
+                    context.startActivity(Intent(context, MindMapActivity::class.java)
+                        .putExtra(MindMapActivity.SESSION_ID, selected.id)
+                        .putExtra(MindMapActivity.OFFER_PNG_EXPORT, true))
+                },
+                onDismiss = { showExport = false },
+            )
         }
         if (renameId != null) AlertDialog(
             onDismissRequest = { if (!renaming) renameId = null },
@@ -294,6 +331,11 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                                         onClick = { recordingMenuOpen = false; beginRename(selected) },
                                     )
                                     DropdownMenuItem(
+                                        text = { Text("Export…") },
+                                        enabled = exportEnabled && (hasMap || hasReviewedTranscript),
+                                        onClick = { recordingMenuOpen = false; showExport = true },
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("Delete recording", color = if (busy) Color.Unspecified else MaterialTheme.colorScheme.error) },
                                         enabled = !busy && selected.status != RecordingStatus.RECORDING,
                                         onClick = { recordingMenuOpen = false; pendingDeleteIds = arrayListOf(selected.id) },
@@ -359,6 +401,10 @@ fun IdeaMapScreen(app: IdeaMapApp) {
                             onTranscribe = { message = null; transcriber.start(selected.id) },
                             onImproveAudio = { transcriber.start(selected.id, linksOnly = true) },
                             onModels = { showModels = true },
+                            canExportTranscript = exportEnabled && hasReviewedTranscript,
+                            onExportTranscript = {
+                                exportRecording(selected.id, RecordingExportContent.TRANSCRIPT, RecordingExportFormat.OBSIDIAN)
+                            },
                         )
                     }
                 } else {

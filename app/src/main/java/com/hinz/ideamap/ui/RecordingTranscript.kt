@@ -71,6 +71,8 @@ internal fun RecordingTranscript(
     onFollowAudio: () -> Unit,
     onReturnToOriginal: () -> Unit,
     onMap: () -> Unit,
+    canExportTranscript: Boolean,
+    onExportTranscript: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val list = rememberLazyListState()
@@ -231,6 +233,11 @@ internal fun RecordingTranscript(
             ) {
                 item(key = "transcript-header") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = onExportTranscript,
+                            enabled = canExportTranscript && sameRecording,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Export transcript to Obsidian") }
                         val complete = recording.transcriptionStatus == TranscriptionStatus.DONE
                         if (!complete && sameRecording) {
                             Text(

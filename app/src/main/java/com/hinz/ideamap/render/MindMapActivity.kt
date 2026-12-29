@@ -14,6 +14,7 @@ class MindMapActivity : ComponentActivity() {
         const val TEST_ID = "syntheticTestId"
         const val SESSION_ID = "recordingSessionId"
         const val ROUTE_SOURCE_TO_DETAIL = "routeSourceToDetail"
+        const val OFFER_PNG_EXPORT = "offerPngExport"
         const val SOURCE_RECORDING_ID = "sourceRecordingId"
         const val SOURCE_START_MS = "sourceStartMs"
         const val SOURCE_QUOTE = "sourceQuote"
@@ -42,6 +43,7 @@ class MindMapActivity : ComponentActivity() {
         panel = MindMapPanel(
             this, sessionId, intent.getStringExtra(TEST_ID),
             onSource = route, onBack = ::finish, restoredState = savedInstanceState,
+            offerPngExport = sessionId != null && intent.getBooleanExtra(OFFER_PNG_EXPORT, false),
         )
         ViewCompat.setOnApplyWindowInsetsListener(panel.view) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())

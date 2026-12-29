@@ -56,6 +56,7 @@ internal class MapExtras(
     private val onSourceMessage: (String?) -> Unit,
     private val registrationId: String?,
     restoredState: Bundle?,
+    private val standaloneExport: Boolean,
 ) {
     var json: String? = null
     var transcript: String? = null
@@ -208,7 +209,7 @@ internal class MapExtras(
         val target = mergeTarget
         val actions = buildList<Pair<String, () -> Unit>> {
             addAll(viewActions)
-            add("Export map" to { exportMenu() })
+            if (standaloneExport) add("Export map" to { exportMenu() })
             add("Open questions" to { questions() })
             if (target != null) {
                 add("Add recording" to {
@@ -240,16 +241,8 @@ internal class MapExtras(
     private fun answerId(index: Int, gap: JSONObject): String =
         mapQuestionId(index, gap, isMerged = index in groundedMergeQuestions)
 
-    private fun answers(): Map<Int, Pair<String, Boolean>> {
-        val gaps = JSONObject(checkNotNull(json)).getJSONArray("gaps").objects()
-        val resolutions = mergeTarget?.map?.resolutions.orEmpty()
-        return gaps.mapIndexed { index, gap ->
-            val id = answerId(index, gap)
-            val saved = prefs.getString("$key:answer:$id", "").orEmpty()
-            val resolution = resolutions[index]
-            index to (saved.ifBlank { resolution?.quote.orEmpty() } to (index in resolutions || prefs.getBoolean("$key:resolved:$id", false)))
-        }.toMap()
-    }
+    private fun answers() =
+        mapExportAnswers(checkNotNull(json), prefs.all, key, mergeTarget?.map?.resolutions.orEmpty(), groundedMergeQuestions)
     private fun exportMenu() {
         AlertDialog.Builder(host).setTitle("Export map").setMessage("Exports include restored names. Audio and the private replacement key are excluded. Markdown includes your local question answers. For Obsidian, choose a folder inside your vault. PNG captures only the visible map view. Use Fit first if needed.")
             .setPositiveButton("Choose format") { _, _ ->

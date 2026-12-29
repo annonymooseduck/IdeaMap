@@ -34,12 +34,14 @@ internal class MindMapPanel(
     onBack: (() -> Unit)? = null,
     restoredState: Bundle? = null,
     panelKey: String? = null,
+    offerPngExport: Boolean = false,
 ) {
     val view: View
     private val embedded = onOpenFull != null
     private val frame: FrameLayout
     private val status: TextView
     private val reload: Button
+    private val pngButton: Button?
     private val toolbar: LinearLayout
     private var split = false
     private val jsonButton: Button
@@ -50,6 +52,7 @@ internal class MindMapPanel(
     internal val extras = MapExtras(
         host, { web }, ::loadMap, onSource, onSelection, ::showSourceMessage,
         stateKey, stateKey?.let(host.savedStateRegistry::consumeRestoredStateForKey) ?: restoredState,
+        standaloneExport = sessionId == null,
     )
     private var loadJob: Job? = null
     private var nodeIds:Set<String> = emptySet()
@@ -149,7 +152,15 @@ internal class MindMapPanel(
             isEnabled = false
             setOnClickListener { showJson() }
         }
-        if (onBack != null) toolbar.addView(jsonButton, LinearLayout.LayoutParams(height, height))
+        if (onBack != null && !offerPngExport) toolbar.addView(jsonButton, LinearLayout.LayoutParams(height, height))
+        pngButton = if (offerPngExport) {
+            toolbarButton().apply {
+                text = "Save PNG"
+                isAllCaps = false
+                isEnabled = false
+                setOnClickListener { extras.export(3) }
+            }.also { toolbar.addView(it, LinearLayout.LayoutParams(height, height)) }
+        } else null
         reload = toolbarButton().apply {
             id = R.id.map_reload
             text = "Reload"
@@ -199,6 +210,7 @@ internal class MindMapPanel(
 
     private fun updateToolbarVisibility() {
         toolbar.visibility = if (split && loaded && !failed) View.GONE else View.VISIBLE
+        pngButton?.isEnabled = loaded && !failed
     }
 
     fun refresh() = loadMap()
@@ -209,8 +221,8 @@ internal class MindMapPanel(
         releaseWeb()
         frame.removeAllViews()
         failed = false
-        updateToolbarVisibility()
         loaded = false
+        updateToolbarVisibility()
         status.setTextColor(Color.rgb(141, 216, 255))
         status.text = "Preparing saved map…"
         status.visibility = View.VISIBLE

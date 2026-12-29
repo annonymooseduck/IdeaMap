@@ -1,21 +1,25 @@
 package com.hinz.ideamap.render
 
 import android.app.Instrumentation
+import android.content.Context
 import android.content.Intent
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.TextView
-import androidx.annotation.RequiresApi
 import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hinz.ideamap.IdeaMapApp
-import com.hinz.ideamap.R
+import com.hinz.ideamap.MainActivity
+import com.hinz.ideamap.audio.WavFile
+import com.hinz.ideamap.cleanup.CleanupResult
 import com.hinz.ideamap.data.*
+import com.hinz.ideamap.redaction.RedactionDraft
+import com.hinz.ideamap.stt.AudioLinks
+import com.hinz.ideamap.stt.TimedSection
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -26,11 +30,11 @@ import java.util.UUID
 /** Real Storage Access Framework coverage for the Obsidian folder export. */
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 31)
-@RequiresApi(31)
 class ObsidianExportDeviceTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
 
     private fun visibleNodes(): List<AccessibilityNodeInfo> {
+        if (android.os.Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.clearCache()
         val result = mutableListOf<AccessibilityNodeInfo>()
         fun visit(node: AccessibilityNodeInfo?) {
             if (node == null) return
@@ -41,9 +45,13 @@ class ObsidianExportDeviceTest {
         return result.filter { it.isVisibleToUser }
     }
 
+    private fun find(label: String): AccessibilityNodeInfo? = visibleNodes().firstOrNull {
+        it.text?.toString()?.equals(label, ignoreCase = true) == true ||
+            it.contentDescription?.toString()?.equals(label, ignoreCase = true) == true
+    }
+
     private fun action(label: String, action: Int = AccessibilityNodeInfo.ACTION_CLICK): Boolean {
-        val node = visibleNodes().firstOrNull { it.text?.toString()?.equals(label, ignoreCase = true) == true }
-            ?: return false
+        val node = find(label) ?: return false
         var target: AccessibilityNodeInfo? = node
         while (target != null) {
             if (target.isClickable && target.performAction(action)) return true
@@ -58,26 +66,27 @@ class ObsidianExportDeviceTest {
             if (action(label)) return
             Thread.sleep(100)
         }
-        error("Timed out waiting to activate picker label: $label")
+        error("Timed out waiting to activate $label")
     }
 
     private fun awaitLabel(label: String, timeoutMs: Long = 12_000): AccessibilityNodeInfo {
         val until = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < until) {
-            visibleNodes().firstOrNull { it.text?.toString()?.equals(label, ignoreCase = true) == true }
-                ?.let { return it }
+            find(label)?.let { return it }
             Thread.sleep(100)
         }
-        error("Timed out waiting for picker label: $label")
+        error("Timed out waiting for $label")
     }
 
-    private fun snapshotNames(context: android.content.Context): Set<String> =
-        context.cacheDir.listFiles().orEmpty().filter { it.name.startsWith("map-export-") }.map { it.name }.toSet()
+    private fun snapshotNames(context: Context): Set<String> =
+        context.cacheDir.listFiles().orEmpty().filter { it.name.startsWith("recording-export-") }.map { it.name }.toSet()
 
-    private fun awaitSnapshot(context: android.content.Context, before: Set<String>): File {
+    private fun awaitSnapshot(context: Context, before: Set<String>, folder: String): File {
+        awaitLabel(folder)
         val until = System.currentTimeMillis() + 8_000
         while (System.currentTimeMillis() < until) {
-            context.cacheDir.listFiles().orEmpty().firstOrNull { it.name.startsWith("map-export-") && it.name !in before }
+            context.cacheDir.listFiles().orEmpty()
+                .firstOrNull { it.name.startsWith("recording-export-") && it.name !in before }
                 ?.let { return it }
             Thread.sleep(100)
         }
@@ -100,11 +109,18 @@ class ObsidianExportDeviceTest {
 
     private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    private fun openExportPicker() {
-        awaitAction("More")
-        awaitAction("Export map")
+    private fun openMapExportPicker() {
+        openRecordingExport()
+        awaitAction("Map")
         awaitAction("Choose format")
-        awaitAction("Obsidian · Markdown note")
+        awaitLabel("Obsidian · Markdown note")
+        awaitAction("Choose vault folder")
+    }
+
+    private fun openRecordingExport() {
+        awaitAction("Recording options")
+        awaitAction("Export…")
+        awaitLabel("Export recording")
     }
 
     private fun openGeneratedFolder(folder: String) {
@@ -140,36 +156,54 @@ class ObsidianExportDeviceTest {
             }
         }
         val json = """{"title":"Fictional garden","summary":"A garden plan.","nodes":[{"id":"n1","label":"Garden","detail":"Bring chairs","tier":0,"parent_id":null,"tags":[],"source_quote":"garden"}],"cross_links":[],"gaps":[],"suggested_layout":"mind_map"}"""
+        val title = "Fictional garden recording"
+        val rate = 16_000
+        val timedText = "The garden needs chairs."
+        val oldText = "Bring old tools."
+        val reviewedText = "Bring the folding table."
+        val raw = "$timedText\n\n$oldText"
+        val reviewed = "$timedText\n\n$reviewedText"
+        val audio = File(context.filesDir, "recordings/$id.wav")
         val expectedMarkdown = MapExports.markdown(json).toByteArray(Charsets.UTF_8)
-        val secondJson = json.replace("Bring chairs", "Bring a folding table")
-        val secondMarkdown = MapExports.markdown(secondJson).toByteArray(Charsets.UTF_8)
+        val transcriptBody = "**00:02** $timedText\n\n$reviewedText"
+        val expectedTranscript = "# $title\n\n$transcriptBody".toByteArray(Charsets.UTF_8)
+        val expectedCombined = buildString {
+            append("# $title\n\n## Map\n\n")
+            append(MapExports.markdown(json, headingLevel = 3).trimEnd())
+            append("\n\n## Reviewed transcript\n\n$transcriptBody")
+        }.toByteArray(Charsets.UTF_8)
         var folderCreated = false
         val testNoteNames = mutableSetOf<String>()
         try {
-            db.syntheticTests().insert(SyntheticTest(id, "extras-test", "A garden", "test-only", System.currentTimeMillis(), "SUCCEEDED", json))
+            check(audio.parentFile!!.isDirectory || audio.parentFile!!.mkdirs())
+            val frames = rate * 6
+            audio.writeBytes(WavFile.header(rate, frames * 2L) + ByteArray(frames * 2))
+            AudioLinks.save(audio, rate, listOf(
+                TimedSection("", 0, 2L * rate),
+                TimedSection(timedText, 2L * rate, 4L * rate),
+                TimedSection(oldText, 4L * rate, 6L * rate),
+            ))
+            db.sessions().insert(Session(
+                id, System.currentTimeMillis() + 60_000, audio.path, rate, 6_000, RecordingStatus.RECORDED,
+                rawTranscript = raw, transcriptionStatus = TranscriptionStatus.DONE, name = title,
+            ))
+            db.cleanup().save(CleanupResult(id, status = "REVIEW", input = raw, cleanText = reviewed))
+            db.redactions().insert(RedactionDraft(id, UUID.randomUUID().toString(), reviewed, reviewed, "{}",
+                state = "SUCCEEDED", resultJson = json))
             folderCreated = shell("mkdir " + quote(absoluteFolder) + "; echo $?").decodeToString().trim() == "0"
             assertTrue("Generated test folder created", folderCreated)
             instrumentation.addMonitor(pickerStart)
 
-            ActivityScenario.launch<MindMapActivity>(
-                Intent(context, MindMapActivity::class.java).putExtra(MindMapActivity.TEST_ID, id)
-            ).use { scenario ->
-                var loaded = false
-                val loadUntil = System.currentTimeMillis() + 25_000
-                while (System.currentTimeMillis() < loadUntil && !loaded) {
-                    scenario.onActivity { loaded = it.findViewById<TextView>(R.id.map_status).text.toString().startsWith("Offline map") }
-                    Thread.sleep(100)
-                }
-                assertTrue("Synthetic map loaded", loaded)
+            ActivityScenario.launch(MainActivity::class.java).use {
+                awaitAction(title)
 
                 // Backing out of the real picker must discard the staged Markdown.
                 var before = snapshotNames(context)
-                openExportPicker()
-                val cancelledSnapshot = awaitSnapshot(context, before)
-                awaitLabel(folder)
+                openMapExportPicker()
+                val cancelledSnapshot = awaitSnapshot(context, before, folder)
                 awaitLabel("Use this folder")
                 repeat(5) {
-                    val pickerVisible = visibleNodes().any { node -> node.text?.toString()?.equals("Use this folder", ignoreCase = true) == true }
+                    val pickerVisible = find("Use this folder") != null
                     if (cancelledSnapshot.exists() && pickerVisible) {
                         instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
                         Thread.sleep(350)
@@ -181,45 +215,79 @@ class ObsidianExportDeviceTest {
 
                 // First save into the isolated generated folder.
                 before = snapshotNames(context)
-                openExportPicker()
-                val firstSnapshot = awaitSnapshot(context, before)
+                openMapExportPicker()
+                val firstSnapshot = awaitSnapshot(context, before, folder)
                 assertArrayEquals("Staged content matches the Markdown renderer", expectedMarkdown, firstSnapshot.readBytes())
-                openGeneratedFolder(folder)
-                waitForSnapshotRemoved(firstSnapshot)
                 val noteName = obsidianNoteName("Fictional garden")
                 testNoteNames += noteName
+                openGeneratedFolder(folder)
+                waitForSnapshotRemoved(firstSnapshot)
                 val firstPath = "$absoluteFolder/$noteName"
                 assertArrayEquals("Saved note is the expected UTF-8 Markdown", expectedMarkdown, shell("cat " + quote(firstPath)))
 
-                // A changed second payload makes accidental replacement observable.
+                // An edit to the existing note makes later accidental replacement observable.
+                val editedNote = "Edited by the vault owner."
+                shell("printf '%s' " + quote(editedNote) + " > " + quote(firstPath))
+                assertEquals(editedNote, shell("cat " + quote(firstPath)).decodeToString())
                 val filesBeforeSecondSave = shell("ls -1 " + quote(absoluteFolder)).decodeToString().lineSequence().filter { it.isNotBlank() }.toSet()
                 before = snapshotNames(context)
-                scenario.onActivity { it.extras.json = secondJson }
-                openExportPicker()
-                val secondSnapshot = awaitSnapshot(context, before)
-                assertArrayEquals("Second staged content reflects the changed map", secondMarkdown, secondSnapshot.readBytes())
+                openMapExportPicker()
+                val secondSnapshot = awaitSnapshot(context, before, folder)
+                assertArrayEquals("The repeated export stages the map Markdown", expectedMarkdown, secondSnapshot.readBytes())
                 openGeneratedFolder(folder)
                 waitForSnapshotRemoved(secondSnapshot)
-                assertArrayEquals("An existing vault note is never replaced", expectedMarkdown, shell("cat " + quote(firstPath)))
+                assertEquals("An existing vault note is never replaced", editedNote, shell("cat " + quote(firstPath)).decodeToString())
                 val listing = shell("ls -1 " + quote(absoluteFolder)).decodeToString().lineSequence().filter { it.isNotBlank() }.toList()
                 val newName = listing.singleOrNull { it !in filesBeforeSecondSave }
                 assertNotNull("Second export gets a distinct filename", newName)
                 val secondName = checkNotNull(newName)
                 assertTrue("The new file is a Markdown note", secondName.endsWith(".md") && '/' !in secondName)
                 testNoteNames += secondName
-                assertArrayEquals("Second file contains the changed UTF-8 Markdown", secondMarkdown, shell("cat " + quote("$absoluteFolder/$secondName")))
-                Log.i("IdeaMapObsidianTest", "Saved $noteName and $secondName. Both matched the expected Markdown bytes.")
+                assertArrayEquals("Second file contains the expected UTF-8 Markdown", expectedMarkdown, shell("cat " + quote("$absoluteFolder/$secondName")))
+                Log.i("IdeaMapObsidianTest", "Saved both map notes and preserved the edit made to the first note.")
+
+                before = snapshotNames(context)
+                openRecordingExport()
+                awaitLabel("Map and transcript")
+                awaitAction("Choose vault folder")
+                val combinedSnapshot = awaitSnapshot(context, before, folder)
+                val combinedName = obsidianNoteName(title)
+                testNoteNames += combinedName
+                assertArrayEquals("Combined note contains the map and timestamped reviewed transcript",
+                    expectedCombined, combinedSnapshot.readBytes())
+                openGeneratedFolder(folder)
+                waitForSnapshotRemoved(combinedSnapshot)
+                assertArrayEquals("Folder receives the combined note bytes", expectedCombined,
+                    shell("cat " + quote("$absoluteFolder/$combinedName")))
+
+                before = snapshotNames(context)
+                awaitAction("Export transcript to Obsidian")
+                val transcriptSnapshot = awaitSnapshot(context, before, folder)
+                val transcriptName = obsidianNoteName("$title - Transcript")
+                testNoteNames += transcriptName
+                assertArrayEquals("Transcript shortcut stages only the reviewed text and verified timestamp",
+                    expectedTranscript, transcriptSnapshot.readBytes())
+                openGeneratedFolder(folder)
+                waitForSnapshotRemoved(transcriptSnapshot)
+                assertArrayEquals("Folder receives the reviewed transcript bytes", expectedTranscript,
+                    shell("cat " + quote("$absoluteFolder/$transcriptName")))
+                Log.i("IdeaMapObsidianTest", "Saved the combined note and the reviewed transcript with the verified 00:02 timestamp.")
             }
         } finally {
             instrumentation.removeMonitor(pickerStart)
-            // Delete only notes this test created. rmdir leaves unexpected content untouched.
-            if (folderCreated) {
-                testNoteNames.forEach { shell("rm -f " + quote("$absoluteFolder/$it")) }
-                assertEquals("Removed the isolated export folder", "0", shell("rmdir " + quote(absoluteFolder) + "; echo $?").decodeToString().trim())
+            try {
+                // Delete only notes this test created. rmdir leaves unexpected content untouched.
+                if (folderCreated) {
+                    testNoteNames.forEach { shell("rm -f " + quote("$absoluteFolder/$it")) }
+                    assertEquals("Removed the isolated export folder", "0", shell("rmdir " + quote(absoluteFolder) + "; echo $?").decodeToString().trim())
+                }
+            } finally {
+                db.sessions().delete(id)
+                AudioLinks.file(audio).delete()
+                audio.delete()
+                app.clearMapViews(id)
+                db.close()
             }
-            db.syntheticTests().delete(id)
-            app.clearMapViews(id, true)
-            db.close()
         }
     }
 }

@@ -9,10 +9,18 @@ object MapExports {
     private fun mermaidLabel(s: String) = buildString {
         s.forEach { c -> if (c.isLetterOrDigit() || c == ' ') append(c) else append("#${c.code};") }
     }
-    fun markdown(json: String, answers: Map<Int, Pair<String, Boolean>> = emptyMap(), transcript: String? = null, groundedMergeQuestions: Set<Int> = emptySet()): String {
+    fun markdown(
+        json: String,
+        answers: Map<Int, Pair<String, Boolean>> = emptyMap(),
+        transcript: String? = null,
+        groundedMergeQuestions: Set<Int> = emptySet(),
+        headingLevel: Int = 1,
+    ): String {
+        require(headingLevel in 1..5)
+        val heading = "#".repeat(headingLevel)
         val map = JSONObject(json); val nodes = map.getJSONArray("nodes"); val gaps = map.getJSONArray("gaps")
         return buildString {
-            append("# ${md(map.getString("title"))}\n\n${md(map.getString("summary"))}\n\n")
+            append("$heading ${md(map.getString("title"))}\n\n${md(map.getString("summary"))}\n\n")
             fun visit(parent: String?, depth: Int) {
                 require(depth < 500)
                 for (i in 0 until nodes.length()) {
@@ -28,12 +36,12 @@ object MapExports {
             visit(null, 0)
             val links = map.getJSONArray("cross_links")
             val labels = (0 until nodes.length()).associate { nodes.getJSONObject(it).let { n -> n.getString("id") to n.getString("label") } }
-            if (links.length() > 0) append("\n## Connections\n\n")
+            if (links.length() > 0) append("\n${heading}# Connections\n\n")
             for (i in 0 until links.length()) {
                 val link = links.getJSONObject(i)
                 append("- ${md(labels[link.getString("from")].orEmpty())} → ${md(labels[link.getString("to")].orEmpty())}: ${md(link.getString("relation"))} (${md(link.getString("confidence"))})\n")
             }
-            if (gaps.length() > 0) append("\n## Open questions\n\n")
+            if (gaps.length() > 0) append("\n${heading}# Open questions\n\n")
             for (i in 0 until gaps.length()) {
                 val answer = answers[i]
                 append("- [${if (answer?.second == true) "x" else " "}] ${md(gaps.getJSONObject(i).getString("question"))}\n")

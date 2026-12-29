@@ -4,7 +4,7 @@ Selected changes and verification notes, newest first.
 
 ## Unreleased
 
-- Export a map to Obsidian as a Markdown note in a vault folder you choose. The note uses the map title and keeps its hierarchy, source excerpts and local question answers.
+- Recording options offers **Export…** for the map, reviewed transcript, or both. Export transcripts with verified timestamps to an Obsidian vault folder from either the menu or the Transcript tab. The combined export saves one note with separate map and transcript sections. Map export formats are available under Recording options.
 
 - Transcript playback follows individual sentences where local audio checks verify their timing. Other parts of the recording keep passage following. Older recordings can check for sentence timing through the Audio tab.
 

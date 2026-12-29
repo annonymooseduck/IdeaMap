@@ -5,7 +5,7 @@ import com.hinz.ideamap.stt.verifiedSentenceSpans
 
 /** Only passages that match the text being read are eligible for playback highlighting. */
 internal class TranscriptPlaybackTiming(
-    private val passages: List<Passage>,
+    internal val passages: List<Passage>,
     private val rate: Int,
 ) {
     internal data class Passage(
