@@ -74,7 +74,7 @@ On an authorized Android test device, open a fictional recording with a saved ma
 
 Use the **Export transcript to Obsidian** shortcut in Transcript and the **Reviewed transcript** option in Recording options. Check the original wording of the saved selection, a timestamp beside the timed passage, and the edited passage without a timestamp. Choose **Map and transcript** and verify both named sections appear in one Markdown note. Try a recording with only a map, only a reviewed transcript, and neither, and check that unavailable choices are disabled. Try map JSON, Markdown, Mermaid, and **PNG · visible view** from Recording options. In the PNG preview, adjust the view and use **Save PNG**. Check that recorded maps in either viewer have no Export map item.
 
-The Android 12+ fixture uses the real system folder picker in a generated Documents folder. It checks cancellation, duplicate map exports, combined export, the Transcript shortcut, and the exact Markdown bytes. It removes its fictional recording and notes.
+The Android 12+ fixture uses the real system folder picker in a generated Documents folder. It checks cancellation, duplicate map exports, reviewed transcript from the menu and Transcript shortcut, combined export, verified timestamps in the saved Markdown bytes, and disabled choices for missing export sources. It removes its fictional recordings and notes.
 
 ~~~powershell
 adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.render.ObsidianExportDeviceTest' com.hinz.ideamap.test/androidx.test.runner.AndroidJUnitRunner
