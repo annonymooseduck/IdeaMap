@@ -72,7 +72,7 @@ For local Whisper verification, use a short fictional recording with two clearly
 
 On an authorized Android test device, open a fictional saved map with a local question answer. Choose **Map tools → Export map → Choose format → Obsidian · Markdown note**. Select a scratch subfolder in a test vault through the Android folder picker. Check that the title-derived Markdown note opens in Obsidian and includes the map hierarchy, source excerpts and local answer. Compare its bytes with a regular Markdown export from the same map. Export the map again to the same folder and verify both notes are present and the first note is unchanged. Cancel the folder picker once, then export again. Verify cancellation leaves the destination untouched and the next export succeeds. Repeat from the embedded map and full-width viewer.
 
-The isolated-device fixture exercises the system picker, cancellation, and two saves into a generated folder under Documents. It checks the Markdown bytes from both saves and removes its fixture.
+The isolated-device fixture requires Android 12 or newer. It opens the real system picker in a generated folder under Documents, then checks cancellation and two saves from the full-width viewer. It compares the Markdown bytes from both saves and removes its fixture.
 
 ~~~powershell
 adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.render.ObsidianExportDeviceTest' com.hinz.ideamap.test/androidx.test.runner.AndroidJUnitRunner

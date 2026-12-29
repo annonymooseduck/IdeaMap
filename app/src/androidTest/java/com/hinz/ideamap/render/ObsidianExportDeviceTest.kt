@@ -1,11 +1,17 @@
 package com.hinz.ideamap.render
 
+import android.app.Instrumentation
 import android.content.Intent
+import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
+import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
+import androidx.annotation.RequiresApi
 import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hinz.ideamap.IdeaMapApp
 import com.hinz.ideamap.R
@@ -19,6 +25,8 @@ import java.util.UUID
 
 /** Real Storage Access Framework coverage for the Obsidian folder export. */
 @RunWith(AndroidJUnit4::class)
+@SdkSuppress(minSdkVersion = 31)
+@RequiresApi(31)
 class ObsidianExportDeviceTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
 
@@ -82,26 +90,25 @@ class ObsidianExportDeviceTest {
         assertFalse("This export's staging file is removed after completion or cancellation", file.exists())
     }
 
-    private fun shell(command: String): ByteArray =
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(
-            instrumentation.uiAutomation.executeShellCommand(command)
-        ).use { it.readBytes() }
+    private fun shell(command: String): ByteArray {
+        val (output, input) = instrumentation.uiAutomation.executeShellCommandRw("sh")
+        return ParcelFileDescriptor.AutoCloseInputStream(output).use { result ->
+            ParcelFileDescriptor.AutoCloseOutputStream(input).use { it.write("$command\n".toByteArray()) }
+            result.readBytes()
+        }
+    }
+
+    private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+    private fun openExportPicker() {
+        awaitAction("More")
+        awaitAction("Export map")
+        awaitAction("Choose format")
+        awaitAction("Obsidian · Markdown note")
+    }
 
     private fun openGeneratedFolder(folder: String) {
-        // ACTION_OPEN_DOCUMENT_TREE is rendered by DocumentsUI on the supported test device.
-        // The test folder is uniquely generated under public Documents and contains no user data.
-        val rootButton = visibleNodes().firstOrNull {
-            it.contentDescription?.toString()?.contains("Show roots", ignoreCase = true) == true ||
-                it.text?.toString()?.contains("Show roots", ignoreCase = true) == true
-        }
-        if (rootButton != null) {
-            var target: AccessibilityNodeInfo? = rootButton
-            while (target != null && !target.isClickable) target = target.parent
-            target?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        }
-        awaitAction("Internal storage")
-        awaitAction("Documents")
-        awaitAction(folder)
+        awaitLabel(folder)
         awaitAction("Use this folder")
         // Android asks once before granting access to a selected directory.
         val allowUntil = System.currentTimeMillis() + 3_000
@@ -111,7 +118,7 @@ class ObsidianExportDeviceTest {
         }
     }
 
-    @Test fun folderExportCancelsCleansAndSavesMarkdownWithoutReplacement() = runBlocking {
+    @Test fun folderExportCancelsCleansAndSavesMarkdownWithoutReplacement(): Unit = runBlocking {
         val context = instrumentation.targetContext
         val app = context.applicationContext as IdeaMapApp
         app.ready.await()
@@ -122,6 +129,16 @@ class ObsidianExportDeviceTest {
         val id = "obsidian-export-test-" + UUID.randomUUID()
         val folder = "IdeaMap-Obsidian-" + UUID.randomUUID().toString().take(8)
         val absoluteFolder = "/sdcard/Documents/$folder"
+        val initialFolder = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents/$folder")
+        // Start the real picker in the isolated folder rather than browsing the owner's folders.
+        val pickerStart = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action == Intent.ACTION_OPEN_DOCUMENT_TREE) {
+                    intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialFolder)
+                }
+                return null
+            }
+        }
         val json = """{"title":"Fictional garden","summary":"A garden plan.","nodes":[{"id":"n1","label":"Garden","detail":"Bring chairs","tier":0,"parent_id":null,"tags":[],"source_quote":"garden"}],"cross_links":[],"gaps":[],"suggested_layout":"mind_map"}"""
         val expectedMarkdown = MapExports.markdown(json).toByteArray(Charsets.UTF_8)
         val secondJson = json.replace("Bring chairs", "Bring a folding table")
@@ -130,8 +147,9 @@ class ObsidianExportDeviceTest {
         val testNoteNames = mutableSetOf<String>()
         try {
             db.syntheticTests().insert(SyntheticTest(id, "extras-test", "A garden", "test-only", System.currentTimeMillis(), "SUCCEEDED", json))
-            folderCreated = shell("mkdir '$absoluteFolder' 2>/dev/null; echo $? ").decodeToString().trim() == "0"
+            folderCreated = shell("mkdir " + quote(absoluteFolder) + "; echo $?").decodeToString().trim() == "0"
             assertTrue("Generated test folder created", folderCreated)
+            instrumentation.addMonitor(pickerStart)
 
             ActivityScenario.launch<MindMapActivity>(
                 Intent(context, MindMapActivity::class.java).putExtra(MindMapActivity.TEST_ID, id)
@@ -146,15 +164,24 @@ class ObsidianExportDeviceTest {
 
                 // Backing out of the real picker must discard the staged Markdown.
                 var before = snapshotNames(context)
-                scenario.onActivity { it.extras.export(4) }
+                openExportPicker()
                 val cancelledSnapshot = awaitSnapshot(context, before)
+                awaitLabel(folder)
                 awaitLabel("Use this folder")
-                instrumentation.uiAutomation.performGlobalAction(1)
+                repeat(5) {
+                    val pickerVisible = visibleNodes().any { node -> node.text?.toString()?.equals("Use this folder", ignoreCase = true) == true }
+                    if (cancelledSnapshot.exists() && pickerVisible) {
+                        instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                        Thread.sleep(350)
+                    }
+                }
                 waitForSnapshotRemoved(cancelledSnapshot)
+                assertEquals("Cancellation leaves the test folder empty", "", shell("ls -A " + quote(absoluteFolder)).decodeToString().trim())
+                Log.i("IdeaMapObsidianTest", "Canceled the folder picker. Snapshot removed and fixture folder stayed empty.")
 
                 // First save into the isolated generated folder.
                 before = snapshotNames(context)
-                scenario.onActivity { it.extras.export(4) }
+                openExportPicker()
                 val firstSnapshot = awaitSnapshot(context, before)
                 assertArrayEquals("Staged content matches the Markdown renderer", expectedMarkdown, firstSnapshot.readBytes())
                 openGeneratedFolder(folder)
@@ -162,28 +189,33 @@ class ObsidianExportDeviceTest {
                 val noteName = obsidianNoteName("Fictional garden")
                 testNoteNames += noteName
                 val firstPath = "$absoluteFolder/$noteName"
-                assertArrayEquals("Saved note is the expected UTF-8 Markdown", expectedMarkdown, shell("cat '$firstPath'"))
+                assertArrayEquals("Saved note is the expected UTF-8 Markdown", expectedMarkdown, shell("cat " + quote(firstPath)))
 
                 // A changed second payload makes accidental replacement observable.
-                val filesBeforeSecondSave = shell("ls -1 '$absoluteFolder'").decodeToString().lineSequence().filter { it.isNotBlank() }.toSet()
+                val filesBeforeSecondSave = shell("ls -1 " + quote(absoluteFolder)).decodeToString().lineSequence().filter { it.isNotBlank() }.toSet()
                 before = snapshotNames(context)
-                scenario.onActivity { it.extras.json = secondJson; it.extras.export(4) }
+                scenario.onActivity { it.extras.json = secondJson }
+                openExportPicker()
                 val secondSnapshot = awaitSnapshot(context, before)
                 assertArrayEquals("Second staged content reflects the changed map", secondMarkdown, secondSnapshot.readBytes())
                 openGeneratedFolder(folder)
                 waitForSnapshotRemoved(secondSnapshot)
-                assertArrayEquals("An existing vault note is never replaced", expectedMarkdown, shell("cat '$firstPath'"))
-                val listing = shell("ls -1 '$absoluteFolder'").decodeToString().lineSequence().filter { it.isNotBlank() }.toList()
+                assertArrayEquals("An existing vault note is never replaced", expectedMarkdown, shell("cat " + quote(firstPath)))
+                val listing = shell("ls -1 " + quote(absoluteFolder)).decodeToString().lineSequence().filter { it.isNotBlank() }.toList()
                 val newName = listing.singleOrNull { it !in filesBeforeSecondSave }
                 assertNotNull("Second export gets a distinct filename", newName)
-                testNoteNames += checkNotNull(newName)
-                assertArrayEquals("Second file contains the changed UTF-8 Markdown", secondMarkdown, shell("cat '$absoluteFolder/$newName'"))
+                val secondName = checkNotNull(newName)
+                assertTrue("The new file is a Markdown note", secondName.endsWith(".md") && '/' !in secondName)
+                testNoteNames += secondName
+                assertArrayEquals("Second file contains the changed UTF-8 Markdown", secondMarkdown, shell("cat " + quote("$absoluteFolder/$secondName")))
+                Log.i("IdeaMapObsidianTest", "Saved $noteName and $secondName. Both matched the expected Markdown bytes.")
             }
         } finally {
-            // Delete only notes this test created; rmdir leaves unexpected content untouched.
+            instrumentation.removeMonitor(pickerStart)
+            // Delete only notes this test created. rmdir leaves unexpected content untouched.
             if (folderCreated) {
-                testNoteNames.forEach { shell("rm -f '$absoluteFolder/$it'") }
-                shell("rmdir '$absoluteFolder' 2>/dev/null")
+                testNoteNames.forEach { shell("rm -f " + quote("$absoluteFolder/$it")) }
+                assertEquals("Removed the isolated export folder", "0", shell("rmdir " + quote(absoluteFolder) + "; echo $?").decodeToString().trim())
             }
             db.syntheticTests().delete(id)
             app.clearMapViews(id, true)
