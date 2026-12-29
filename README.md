@@ -23,7 +23,8 @@ choose **More → Add recording**.
 
 Saved maps offer several layouts, local open-question answers, and source-audio
 playback where an excerpt can be matched. **More → Export map** offers JSON,
-Markdown, Mermaid, and a PNG of the visible view. Exports can include restored names.
+Markdown, Mermaid, and a PNG of the visible view. Choose **Obsidian · Markdown note**
+to save a new Markdown note in a vault folder you pick. Exports can include restored names.
 
 ## Privacy
 

@@ -52,6 +52,8 @@ existing per-recording approval, offline queue and retry workflow.
 
 - [x] **Adaptive recording detail.** Check Map, Transcript and Audio independently. Tabs remain the default. Checked panes stay visible on phones, with a stacked portrait layout and compact playback. Rotation remains manual. Selecting a node highlights a verified passage. The transcript shows a timestamp beside the source and remains independently scrollable. Merged maps identify the source recording. The updated layout passed on the Samsung with all three panes in portrait and landscape and a visible embedded map in both.
 
+- [x] **Obsidian export.** Choose a vault folder and save the map as a Markdown note. The Samsung full-width map test verified cancellation, the exact Markdown bytes, and a second save that preserved the first note. The tested implementation is on feature/obsidian-export. See the [verification procedure](../TESTING.md#obsidian-export).
+
 ## Home and Recording Library
 
 **Status:** Implemented and merged into local main. The focused phone acceptance test passed with fictional recordings. The Home and Library layout passed a separate Samsung check at 200% and a regression run at 108% on the large-text fix branch.

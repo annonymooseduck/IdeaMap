@@ -2,7 +2,7 @@
 
 ## Start here
 
-- Obsidian export is on feature/obsidian-export. From either map viewer, open Map tools and choose Export map → Choose format → Obsidian · Markdown note. Pick a vault folder and IdeaMap creates a new title-derived note using the existing Markdown format. Repeat exports use a separate document. The app uses the folder grant for that save.
+- Obsidian export is on feature/obsidian-export, with the tested app at 4676963 and the passing Samsung fixture recorded at 97c93d5. The branch starts from main at 30a7036. From either map viewer, open Map tools and choose Export map → Choose format → Obsidian · Markdown note. Pick a vault folder and IdeaMap creates a new title-derived note using the existing Markdown format. Repeat exports use a separate document. The app uses the folder grant for that save.
 - Both debug APKs built. Debug lint and APK 16 KiB alignment passed. The unit suite passed 268 of 269 tests, with the Windows symbolic-link fixture skipped. Build 60 from 4676963 was installed in place on SM-S948B / Android 17 with its original signer. The Obsidian action in the full-width map passed the real folder-picker test with a fictional map. Cancel removed the snapshot and left the generated Documents folder empty. Two saves produced Fictional garden.md and Fictional garden (1).md with the expected Markdown bytes. The second save preserved the first note.
 - Database and WAL, recordings, model settings, managed models and linked GGUF matched before first launch. After the fixture removed its notes and folder, recording and model fingerprints and linked GGUF identity still matched. The phone stayed at 108% text size.
 
