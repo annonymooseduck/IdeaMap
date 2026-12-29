@@ -72,7 +72,13 @@ internal class MapExtras(
     internal val resolvedMergeQuestions get() = mergeTarget?.map?.resolutions?.keys.orEmpty()
     internal val playableNodes get() = sources.filterValues { clips -> clips.any { it.range != null } }.keys + ranges.keys
     private val prefs get() = host.getSharedPreferences("map-views", 0)
-    private var pending = restoredState?.getString("mapExport")?.takeIf { safeFile(it)?.isFile == true }
+    private data class PendingExport(val cacheName: String, val obsidianName: String?)
+
+    private var pending = restoredState?.let { state ->
+        state.getString("mapExport")?.takeIf { safeFile(it)?.isFile == true }
+            ?.let { PendingExport(it, state.getString("mapExportObsidianName")) }
+    }
+    private var savingExport = false
     private var closed = false
     private val sourcePlayer = (host as? MindMapActivity)?.takeIf { onSource == null }
         ?.let { MapSourcePlayer(it, ::playbackAvailable) }
@@ -92,33 +98,66 @@ internal class MapExtras(
         }
     }
     private val destination = registerAction("export") { result ->
-        val name = pending; pending = null
-        val file = name?.let { safeFile(it) }
+        finishExport(result, toObsidian = false)
+    }
+    private val obsidianFolder = registerAction("exportObsidian") { result ->
+        finishExport(result, toObsidian = true)
+    }
+
+    private fun finishExport(result: ActivityResult, toObsidian: Boolean) {
+        val export = pending ?: return
+        if ((export.obsidianName != null) != toObsidian) return
+        pending = null
+        val file = safeFile(export.cacheName) ?: return
         val uri = result.data?.data
-        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null && file != null) {
-            host.lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) {
-                        checkNotNull(host.contentResolver.openOutputStream(uri, "wt")).use { out -> file.inputStream().use { it.copyTo(out) } }
+        if (closed || result.resultCode != android.app.Activity.RESULT_OK || uri == null) {
+            file.delete()
+            return
+        }
+        savingExport = true
+        host.lifecycleScope.launch {
+            try {
+                val savedName = withContext(Dispatchers.IO) {
+                    val resolver = host.contentResolver
+                    if (export.obsidianName != null) {
+                        saveObsidianNote(resolver, uri, export.obsidianName, file)
+                    } else {
+                        checkNotNull(resolver.openOutputStream(uri, "wt")).use { out -> file.inputStream().use { it.copyTo(out) } }
+                        null
                     }
-                    message("Export saved")
-                } catch (_: Exception) { message("Could not save the export. Try again or choose another location.") }
-                finally { file.delete() }
+                }
+                message(if (savedName == null) "Export saved" else "Saved $savedName to the selected folder")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                message(
+                    if (toObsidian) "Could not save the Obsidian note. Try again or choose another folder."
+                    else "Could not save the export. Try again or choose another location."
+                )
+            } finally {
+                file.delete()
+                savingExport = false
             }
-        } else file?.delete()
+        }
     }
     private fun safeFile(name: String): File? = name.takeIf { it.matches(Regex("map-export-[a-f0-9-]+\\.tmp")) }?.let { File(host.cacheDir, it) }
     fun pruneOldExports() {
-        host.cacheDir.listFiles()?.filter { it.name.startsWith("map-export-") && it.name != pending && it.lastModified() < System.currentTimeMillis() - 86_400_000 }?.forEach { it.delete() }
+        host.cacheDir.listFiles()?.filter { it.name.startsWith("map-export-") && it.name != pending?.cacheName && it.lastModified() < System.currentTimeMillis() - 86_400_000 }?.forEach { it.delete() }
     }
-    fun save(state: Bundle) { state.putString("mapExport", pending) }
+    fun save(state: Bundle) {
+        state.putString("mapExport", pending?.cacheName)
+        state.putString("mapExportObsidianName", pending?.obsidianName)
+    }
 
     fun close() {
         closed = true
         if (registrationId != null) {
             merge.unregister()
             destination.unregister()
-            if (!host.isChangingConfigurations) pending?.let { safeFile(it)?.delete() }
+            obsidianFolder.unregister()
+        }
+        if (!host.isChangingConfigurations && (registrationId != null || host.isFinishing)) {
+            pending?.let { safeFile(it.cacheName)?.delete() }
         }
     }
 
@@ -212,13 +251,14 @@ internal class MapExtras(
         }.toMap()
     }
     private fun exportMenu() {
-        AlertDialog.Builder(host).setTitle("Export map").setMessage("Exports include restored names. Audio and the private replacement key are excluded. Markdown includes your local question answers. PNG captures only the visible map view; use Fit first if needed.")
+        AlertDialog.Builder(host).setTitle("Export map").setMessage("Exports include restored names. Audio and the private replacement key are excluded. Markdown includes your local question answers. For Obsidian, choose a folder inside your vault. PNG captures only the visible map view. Use Fit first if needed.")
             .setPositiveButton("Choose format") { _, _ ->
-                AlertDialog.Builder(host).setTitle("Export format").setItems(arrayOf("JSON", "Markdown", "Mermaid", "PNG · visible view")) { _, which -> export(which) }.setNegativeButton("Cancel", null).show()
+                AlertDialog.Builder(host).setTitle("Export format").setItems(arrayOf("JSON", "Markdown", "Mermaid", "PNG · visible view", "Obsidian · Markdown note")) { _, which -> export(which) }.setNegativeButton("Cancel", null).show()
             }.setNegativeButton("Cancel", null).show()
     }
     internal fun export(which: Int) {
-        if (pending != null) { message("Finish the current export first."); return }
+        if (closed) return
+        if (pending != null || savingExport) { message("Finish the current export first."); return }
         val source = json ?: return
         val name = "map-export-${UUID.randomUUID()}.tmp"
         val file = checkNotNull(safeFile(name))
@@ -226,7 +266,7 @@ internal class MapExtras(
             val ext: String; val mime: String
             when (which) {
                 0 -> { file.writeText(source); ext = "json"; mime = "application/json" }
-                1 -> { file.writeText(MapExports.markdown(source, answers(), transcript, groundedMergeQuestions)); ext = "md"; mime = "text/markdown" }
+                1, 4 -> { file.writeText(MapExports.markdown(source, answers(), transcript, groundedMergeQuestions)); ext = "md"; mime = "text/markdown" }
                 2 -> { file.writeText(MapExports.mermaid(source)); ext = "mmd"; mime = "application/octet-stream" }
                 3 -> {
                     val view = checkNotNull(web()) { "Reload the map before exporting an image." }
@@ -241,8 +281,13 @@ internal class MapExtras(
                 }
                 else -> return
             }
-            pending = name
-            destination.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE, "IdeaMap.$ext"))
+            val obsidianName = if (which == 4) obsidianNoteName(JSONObject(source).getString("title")) else null
+            pending = PendingExport(name, obsidianName)
+            if (obsidianName != null) {
+                obsidianFolder.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE))
+            } else {
+                destination.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE, "IdeaMap.$ext"))
+            }
         } catch (_: Exception) { pending = null; file.delete(); message("Could not prepare export. Reload the map and try again.") }
     }
     fun questions() {

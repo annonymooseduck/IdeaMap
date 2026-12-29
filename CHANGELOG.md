@@ -4,6 +4,8 @@ Selected changes and verification notes, newest first.
 
 ## Unreleased
 
+- Export a map to Obsidian as a Markdown note in a vault folder you choose. The note uses the map title and keeps its hierarchy, source excerpts and local question answers.
+
 - Transcript playback follows individual sentences where local audio checks verify their timing. Other parts of the recording keep passage following. Older recordings can check for sentence timing through the Audio tab.
 
 - Home keeps the full IdeaMap title when header actions wrap. At larger text sizes, Library queries, folder names and recording titles can wrap. Bulk delete shows a scroll hint when its confirmation content exceeds the available space.

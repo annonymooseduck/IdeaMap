@@ -68,6 +68,16 @@ adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.ui.Recording
 
 For local Whisper verification, use a short fictional recording with two clearly spoken sentences of different lengths and a deliberate pause between them. Transcribe it and play or seek in the Transcript and Audio split. Check that the correct sentence is highlighted, the pause has no highlight, a swipe suspends automatic scrolling, and Resume following audio returns to the active sentence. Repeat with a continuous passage where sentence checking fails and confirm passage following still works. Open an older recording with short links and use **Audio → Improve transcript timing locally**. Cancel once, then retry. Confirm the saved transcript and map remain available. The seeded instrumentation fixture verifies playback and does not measure recognition accuracy or alignment coverage.
 
+## Obsidian export
+
+On an authorized Android test device, open a fictional saved map with a local question answer. Choose **Map tools → Export map → Choose format → Obsidian · Markdown note**. Select a scratch subfolder in a test vault through the Android folder picker. Check that the title-derived Markdown note opens in Obsidian and includes the map hierarchy, source excerpts and local answer. Compare its bytes with a regular Markdown export from the same map. Export the map again to the same folder and verify both notes are present and the first note is unchanged. Cancel the folder picker once, then export again. Verify cancellation leaves the destination untouched and the next export succeeds. Repeat from the embedded map and full-width viewer.
+
+The isolated-device fixture exercises the system picker, cancellation, and two saves into a generated folder under Documents. It checks the Markdown bytes from both saves and removes its fixture.
+
+~~~powershell
+adb -s $device shell am instrument -w -r -e class 'com.hinz.ideamap.render.ObsidianExportDeviceTest' com.hinz.ideamap.test/androidx.test.runner.AndroidJUnitRunner
+~~~
+
 ## Privacy review
 
 Use a fictional preview with a name replacement and a second appearance of the first name. Confirm the exact outgoing note is readable and placeholders are highlighted. Open the local replacement key, hide another phrase, and restore a manual replacement. Confirm each edit produces a new preview that requires fresh approval. Before completing review, after changing the selected transcript, and after editing or changing the destination model, check that an old confirmation cannot queue the note. Cancel a confirmation and verify the preview stays available. Check that sent and queued notes are read-only and still offer their relevant actions.
